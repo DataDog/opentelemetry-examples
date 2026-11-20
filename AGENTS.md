@@ -33,6 +33,35 @@ three rules above:
 
 The other rules above still apply to these files.
 
+### Snippets and their sources
+
+In the files that coding agents read:
+
+- **Make snippets complete for the rule.** A snippet can be long when the rule needs it, for example the full `env` list of a container. Show it as a fragment to merge into existing configuration, and still don't copy whole files.
+- **Mark the source of each snippet** that comes from a file of this repository, with a `snippet-source` comment on the line right before its code fence, and state that the files win when a snippet and its source disagree. Use one comment per source node:
+
+  ```markdown
+  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.instrumentation.env mode=subset sha=d743bf605b4b -->
+  ```
+
+  - `file` is relative to the repository root, and `path` selects the quoted node in a yq-like syntax, such as `.defaultCRConfig.config.processors["resource_detection/env"]` or `.instrumentation.env[name=OTEL_EXPORTER_OTLP_PROTOCOL]`. Point to the smallest node the snippet quotes. Add `snippet-path` when the snippet wraps the node in other keys.
+  - `mode` is `exact` when the snippet equals the node, `subset` when it shows only some of its keys or list items, and `adapted` when it rewrites the node, for example the raw Collector configuration behind a chart preset. Placeholders such as `<CLUSTER_NAME>` match any value.
+  - `sha` is a hash of the source node at the last review of the snippet. Don't write it by hand: `make check-doc-snippets ARGS=--update-hashes` stores it, and doesn't store it for a snippet that doesn't match its source.
+- **Show the raw configuration behind chart presets.** When a rule relies on a preset of the OpenTelemetry Kube Stack Helm chart, such as `presets.kubernetesAttributes`, also show the Collector configuration it produces, for readers who don't use the chart.
+- **Update snippets with their source.** Don't add comments about the guides to the source files. Run these commands in `guides/kubernetes/configuration/opentelemetry-kube-stack/`:
+  - Before changing a source file, list the snippets that quote it with `make doc-snippets-for FILE=<file>`, for example `FILE=values.yaml.tmpl`.
+  - After changing it, run `make check-doc-snippets`. CI runs the same check, which fails when a snippet no longer matches its source, and when a quoted node changed since the last review of its snippet. Review the reported snippets, update them in the same change, then store the new hashes with `make check-doc-snippets ARGS=--update-hashes`.
+
+### Writing rules for coding agents
+
+In the files that coding agents read:
+
+- **Spell out exact names and values.** Write environment variables, resource attributes, and configuration keys in full, in code format. When a setting accepts a fixed set of values, list the other supported values next to the example value, for example "`DD_DBM_PROPAGATION_MODE=service` (other supported values: `full`, `disabled`)".
+- **State version requirements as minimums,** for example "`v2.12.0` or later". Agents take the pinned image versions from `values.yaml` and `datadog-agent.yaml`, which change more often than the guides.
+- **Use placeholders such as `<CLUSTER_NAME>`** for values the reader must provide. Never show real keys or secrets.
+- **Link to files of this repository with absolute URLs,** such as `https://raw.githubusercontent.com/DataDog/opentelemetry-examples/main/...`, so that an agent that only fetched the guide can open them.
+- **Give a way to verify each rule,** such as a `kubectl` command or what to look for in Datadog.
+
 ## Skills that read the guide
 
 The `dd-apm` skills of [datadog-labs/agent-skills](https://github.com/datadog-labs/agent-skills), in `dd-apm/k8s-otel/`,
@@ -45,6 +74,20 @@ their exact `##` and `###` headings, and cite rules by ID, such as `C-14`. When 
 - Skill content that waits on a pull request of this repository names it, for example "remove when `GUIDE_REV`
   includes DataDog/opentelemetry-examples#592". `tools/check-k8s-otel-guide.sh` in datadog-labs/agent-skills checks
   the headings and rule IDs that the skills cite at a revision, and lists the pull requests that the revision includes.
+
+## Terminology
+
+- **DDOT SDK:** write "DDOT SDK", for example "the DDOT SDK for Java". Never write "Datadog OpenTelemetry SDK", which readers can confuse with the upstream OpenTelemetry SDKs or with the Datadog SDKs. At the first mention in a file, describe the DDOT SDKs as "Datadog's version of the OpenTelemetry APM SDKs".
+- **Version and distribution:** describe the DDOT SDKs as Datadog's "version" of the OpenTelemetry APM SDKs, never as a "distribution". Keep "distribution" for the Datadog host profiler, Datadog's distribution of the OpenTelemetry eBPF profiler.
+- **OpenTelemetry SDK and OpenTelemetry Collector:** always say which version you mean, because the guidance sometimes differs between them:
+  - the upstream version, from the OpenTelemetry project: "upstream OpenTelemetry SDK", for example "the upstream OpenTelemetry SDK for Go", or "upstream OpenTelemetry Collector";
+  - the DDOT version: "DDOT SDK" or "DDOT Collector";
+  - either of them: say so, for example "any OpenTelemetry SDK, upstream or DDOT".
+
+  When a text uses "OpenTelemetry SDK" or "OpenTelemetry Collector" without a qualifier, read it as the upstream version.
+- **Datadog SDK:** "Datadog SDK" means the `dd-trace-*` libraries used without the DDOT SDK configuration. Write "Datadog SDK", never "Datadog APM SDK". Name the three kinds of SDK as "Datadog SDK", "DDOT SDK", and "upstream OpenTelemetry SDK", and don't describe them as modes, such as "default mode" or "OpenTelemetry mode".
+- **OpenTelemetry Kube Stack Helm chart:** write "OpenTelemetry Kube Stack Helm chart", or `opentelemetry-kube-stack` in code format, at least at the first mention in a section. Never write "kube-stack chart" or "kube-stack preset", which readers can confuse with the Prometheus Community [`kube-prometheus-stack`](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) chart. After the full name, "the chart" is fine. Directory and file names such as `opentelemetry-kube-stack/` stay as they are.
+- **Java agents:** never write "agent" alone for a Java agent loaded with `-javaagent`, which readers can confuse with the Datadog Agent. Say which one, for example "DDOT SDK Java agent", "Datadog `dd-trace-java` agent" or `dd-java-agent`, and "upstream OpenTelemetry SDK Java agent". The `-javaagent` JVM option and file names such as `dd-java-agent.jar` stay as they are.
 
 # Generated files
 
