@@ -205,10 +205,12 @@ collected by the OpenTelemetry Collector use the same identity
 When migrating existing Datadog instrumentation to OpenTelemetry mode, migrate `DD_SERVICE`, `DD_ENV`, `DD_VERSION`,
 and compatible `DD_TAGS` values to `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`. On Kubernetes, also align the
 Unified Service Tagging labels ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). Convert Datadog tag syntax to
-OpenTelemetry resource-attribute syntax instead of copying the `DD_TAGS` string. Remove overlapping identity keys from
-the `DD_*` settings because they can take precedence over the OpenTelemetry values. Keep a `DD_*` identity setting only
-while a remaining Datadog-specific feature or native transport requires it, and keep its value aligned with the
-canonical OpenTelemetry identity. Verify that both paths produce the same `service`, `env`, and `version`. Merge
+OpenTelemetry resource-attribute syntax instead of copying the `DD_TAGS` string. The `DD_*` identity settings can take
+precedence over the OpenTelemetry values, so keep their values aligned with the canonical OpenTelemetry identity.
+On Kubernetes, don't delete the `DD_SERVICE`, `DD_VERSION`, and `DD_ENV` variables: read them from the
+`tags.datadoghq.com/*` labels, and mark them as removable
+([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). Verify that both
+paths produce the same `service`, `env`, and `version`. Merge
 existing resource attributes instead of replacing them. See [OpenTelemetry environment variable
 interoperability][dd-otel-env] for mappings and precedence.
 
@@ -1799,9 +1801,12 @@ OTLP mode without sampling settings, whether they only export the sampled traces
     [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator). In a shared Helm chart, use the
     same chart value for both. Keep the labels while the Datadog Agent collects telemetry about these workloads, with
     the same values: a label and an annotation can't read each other.
-  - When you add `tags.datadoghq.com/*` labels, or OpenTelemetry annotations, from `DD_SERVICE`, `DD_VERSION`, or
-    `DD_ENV` variables that you remove, say in a comment where each value comes from, for example the variable and the
-    ConfigMap that it read, so that reviewers can check the values and find what changed:
+  - When you add `tags.datadoghq.com/*` labels from existing `DD_SERVICE`, `DD_VERSION`, or `DD_ENV` variables, don't
+    delete the variables: removing them can cause regressions that users can't predict, for example in a Datadog
+    feature or a startup script that reads them. Keep each variable, with its value read from the label with the
+    downward API, and say in its comment that it can be removed, because the label replaces it. In the comment of
+    each label, say where its value comes from, for example the variable and the ConfigMap that it read, so that
+    reviewers can check the values:
 
     ```yaml
     spec:
@@ -1810,9 +1815,9 @@ OTLP mode without sampling settings, whether they only export the sampled traces
           labels:
             # Same values as the resource.opentelemetry.io/* annotations, for the telemetry that the Datadog Agent
             # collects about the containers.
-            # From `DD_SERVICE: <service name>` of the container env, removed.
+            # From `DD_SERVICE: <service name>` of the container env, which now reads this label.
             tags.datadoghq.com/service: <service name>
-            # From `DD_VERSION: <service version>` of the container env, removed.
+            # From `DD_VERSION: <service version>` of the container env, which now reads this label.
             tags.datadoghq.com/version: <service version>
           annotations:
             resource.opentelemetry.io/service.name: <service name>
@@ -1828,13 +1833,21 @@ OTLP mode without sampling settings, whether they only export the sampled traces
                   valueFrom:
                     fieldRef:
                       fieldPath: metadata.annotations['resource.opentelemetry.io/service.version']
+                # Kept to avoid any regression, but removable: the tags.datadoghq.com/* labels replace them.
+                - name: DD_SERVICE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.labels['tags.datadoghq.com/service']
+                - name: DD_VERSION
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.labels['tags.datadoghq.com/version']
     ```
 
-  - Remove the `DD_SERVICE`, `DD_VERSION`, and `DD_ENV` variables that the manifests set, after copying their values
-    to the OpenTelemetry variables and annotations, and to the matching `tags.datadoghq.com/*` labels when the
-    workload doesn't have them: the Datadog Agent tags the telemetry it collects about the containers from the labels
-    or these variables. Keep the variables when a remaining Datadog-specific feature requires them, as the [application
-    workflow](#3-move-compatible-configuration-to-environment-variables) describes. Then check the injected ones: the
+  - Copy the values of the `DD_SERVICE`, `DD_VERSION`, and `DD_ENV` variables that the manifests set to the
+    OpenTelemetry annotations, and to the matching `tags.datadoghq.com/*` labels when the workload doesn't have them:
+    the Datadog Agent tags the telemetry it collects about the containers from the labels or these variables. Then
+    make the variables read the labels, as above, instead of deleting them. Then check the injected ones: the
     Datadog Cluster Agent's Admission Controller doesn't mutate pods that have the
     `admission.datadoghq.com/enabled: "false"` label
     ([O-05](#o-05-annotate-workloads-and-prevent-double-instrumentation),
