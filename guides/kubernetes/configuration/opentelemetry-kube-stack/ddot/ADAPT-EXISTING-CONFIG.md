@@ -1119,6 +1119,13 @@ environment when the SDK is installed and configured manually.
 - **Requirement:** point each enabled signal at the `daemon` OpenTelemetry Collector endpoint from
   [O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector). Use the SDK's documented protocol default when the endpoint
   accepts it. Set a shared or signal-specific protocol only when the selected SDK or destination requires an override.
+- **Python, without the OpenTelemetry Operator:** set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` with an HTTP
+  endpoint, such as port `4318` ([S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator)).
+  `ddtrace` 4.17.2 exports traces over `http/protobuf` by default, but logs and metrics over `grpc`, and their export
+  to an HTTP endpoint fails without any error. This is a workaround: comment the variable as such
+  ([instructions for coding agents](#instructions-for-coding-agents), step 7), and remove it once `ddtrace` defaults
+  every signal to `http/protobuf`. The OpenTelemetry Operator's Python injection already sets this variable when the
+  workload doesn't.
 - **Conflicts:** inspect signal-specific endpoint and protocol settings as well as the shared settings. Change a gRPC
   endpoint on port `4317` to HTTP on port `4318` only together with a compatible HTTP protocol. Check the current
   [OTLP export support matrix][dd-otlp-export].
@@ -1258,7 +1265,8 @@ OTLP mode without sampling settings, whether they only export the sampled traces
     ([O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector)), the delta temporality
     ([S-04](#s-04-export-delta-metrics)), and the stable semantic conventions
     ([S-05](#s-05-use-the-stable-semantic-conventions)). The SDK's default OTLP protocol applies: only set
-    `OTEL_EXPORTER_OTLP_PROTOCOL` when the SDK requires an override ([S-03](#s-03-use-a-compatible-otlp-transport)).
+    `OTEL_EXPORTER_OTLP_PROTOCOL` when the SDK requires an override, such as the DDOT SDK for Python
+    ([S-03](#s-03-use-a-compatible-otlp-transport)).
   - **Resource attributes**, for all OpenTelemetry SDKs, following the
     [OpenTelemetry Kubernetes conventions][otel-semconv-k8s-attributes].
   - **DDOT SDK configuration**, only for the DDOT SDKs: the OpenTelemetry mode
@@ -1881,7 +1889,8 @@ OTLP mode without sampling settings, whether they only export the sampled traces
              otel-agent:
                env:
                  # Workaround: the Datadog Operator doesn't give the otel-agent container the node name, which the
-                 # k8s_attributes processor needs (filter.node_from_env_var). Remove when the Operator adds it.
+                 # k8s_attributes processor needs (filter.node_from_env_var). Remove when the Operator adds it
+                 # (https://github.com/DataDog/datadog-operator/issues/3863).
                  - name: K8S_NODE_NAME
                    valueFrom:
                      fieldRef:
@@ -1903,7 +1912,8 @@ OTLP mode without sampling settings, whether they only export the sampled traces
 
      ```yaml
      # Workaround: the Datadog Operator doesn't grant the permissions of the k8s_attributes processor to the
-     # otel-agent container of the Datadog Agent DaemonSet. Remove this file when the Operator grants them.
+     # otel-agent container of the Datadog Agent DaemonSet. Remove this file when the Operator grants them
+     # (https://github.com/DataDog/datadog-operator/issues/3862).
      apiVersion: rbac.authorization.k8s.io/v1
      kind: ClusterRole
      metadata:
@@ -2004,8 +2014,9 @@ OTLP mode without sampling settings, whether they only export the sampled traces
               verbs: ["get", "watch", "list"]
     ```
 
-  - **Node name:** the chart doesn't give the `otel-agent` container the node name either: add `K8S_NODE_NAME` with
-    `agents.containers.otelAgent.env`, as in the second change above, with the same workaround comment.
+  - **Node name:** the chart doesn't give the `otel-agent` container the node name either
+    ([helm-charts#3118][helm-charts-3118]): add `K8S_NODE_NAME` with `agents.containers.otelAgent.env`, as in the
+    second change above, with a workaround comment that links the issue.
   - **Pod logs:** this guide keeps the Datadog Agent tailing the pod logs at this level. When the bundled DDOT
     Collector tails them instead, with a `file_log` receiver and `datadog.otelCollector.logs.enabled: true`, the chart
     only mounts the log directories of the node, such as `/var/log/pods`, into the `otel-agent` container when the
@@ -2569,6 +2580,7 @@ does not appear.
 [dd-helm-chart]: https://github.com/DataDog/helm-charts/tree/main/charts/datadog
 [helm-charts-3111]: https://github.com/DataDog/helm-charts/issues/3111
 [helm-charts-3114]: https://github.com/DataDog/helm-charts/issues/3114
+[helm-charts-3118]: https://github.com/DataDog/helm-charts/issues/3118
 [examples-rendered]: ./examples/default/rendered/
 [troubleshooting]: ./TROUBLESHOOTING.md
 [architecture]: ./assets/deployment-architecture-diagram_k8s_ddot-with-dd-agent.svg.png
