@@ -2059,9 +2059,10 @@ OTLP mode without sampling settings, whether they only export the sampled traces
   - **Pod logs:** this guide keeps the Datadog Agent tailing the pod logs at this level. When the bundled DDOT
     Collector tails them instead, with a `file_log` receiver and `datadog.otelCollector.logs.enabled: true`, the chart
     only mounts the log directories of the node, such as `/var/log/pods`, into the `otel-agent` container when the
-    receiver's name starts with `filelog`, the deprecated name of `file_log`
-    ([helm-charts#3114][helm-charts-3114]). Until it's fixed, mount them with `agents.volumes` and
-    `agents.containers.otelAgent.volumeMounts`, with a comment that links the issue, as for the RBAC above.
+    receiver's name starts with `filelog`, the deprecated name of `file_log` ([helm-charts#3114][helm-charts-3114],
+    fixed by [helm-charts#3121][helm-charts-3121]). Until the deployed chart includes the fix, mount them with
+    `agents.volumes` and `agents.containers.otelAgent.volumeMounts`, with a comment that links the issue and the fix,
+    as for the RBAC above.
 - **Without `k8s_attributes`: the limits of the `infraattributes` processor.** When you can't add `k8s_attributes`
   to the bundled DDOT Collector, its `infraattributes` processor is the only enrichment
   ([`infraattributes` processor][dd-infraattributes]):
@@ -2620,6 +2621,7 @@ does not appear.
 [helm-charts-3111]: https://github.com/DataDog/helm-charts/issues/3111
 [helm-charts-3120]: https://github.com/DataDog/helm-charts/pull/3120
 [helm-charts-3114]: https://github.com/DataDog/helm-charts/issues/3114
+[helm-charts-3121]: https://github.com/DataDog/helm-charts/pull/3121
 [helm-charts-3118]: https://github.com/DataDog/helm-charts/issues/3118
 [helm-charts-3119]: https://github.com/DataDog/helm-charts/pull/3119
 [examples-rendered]: ./examples/default/rendered/
