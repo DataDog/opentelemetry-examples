@@ -1669,7 +1669,7 @@ OTLP mode without sampling settings, whether they only export the sampled traces
   | Python   | Python's `logging` module: the SDK attaches an OpenTelemetry `LoggingHandler` to the root logger | Set `DD_LOGS_OTEL_ENABLED=false`, or export over OTLP and stop tailing |
   | .NET     | `ILogger` (`Microsoft.Extensions.Logging`): the SDK adds a logger provider to the application's `LoggerFactory`. Not Serilog, NLog, or log4net | Same as Python for `ILogger` |
   | Java     | None: not Log4j 2, Logback, or `java.util.logging` | Keep `DD_LOGS_OTEL_ENABLED=true` |
-  | Node.js  | None: not winston, pino, or bunyan | Keep `DD_LOGS_OTEL_ENABLED=true` |
+  | Node.js  | None: not winston, pino, or bunyan. `dd-trace` also turns off log injection when `DD_LOGS_OTEL_ENABLED=true` | Set `DD_LOGS_OTEL_ENABLED=false` to keep the trace and span IDs in the log lines, unless the application emits logs with the OpenTelemetry Logs API |
   | Go       | None: logs are only exported after the application sets up the OpenTelemetry logger provider | Keep `DD_LOGS_OTEL_ENABLED=true` |
   | Ruby     | None: not Ruby's `Logger` | Keep `DD_LOGS_OTEL_ENABLED=true` |
   | PHP      | Monolog, only when the application attaches the OpenTelemetry Monolog handler to a logger | Keep `DD_LOGS_OTEL_ENABLED=true`, unless that handler and a standard output handler are both attached |
@@ -2038,12 +2038,20 @@ OTLP mode without sampling settings, whether they only export the sampled traces
 
 - **Requirement:** when the workloads already run Datadog SDKs in their default mode, switch them to the OpenTelemetry
   mode of the DDOT SDKs one workload at a time, and check what changes for each workload:
-  - **Unchanged:** the APM operation names, for example `servlet.request` in Java, and the service-level RED metrics
-    based on them, such as `trace.servlet.request.hits`, stay the same, so the monitors and dashboards based on them
-    keep working. The DDOT SDK exports the Datadog operation name in the `operation.name` attribute of the OTLP spans,
-    which Datadog uses as the operation name. This requires the same service name: take
-    `service.name` from the existing `DD_SERVICE` or `tags.datadoghq.com/service` value, or from the service name in
-    effect today ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)).
+  - **Operation names:** in Java, the APM operation names, for example `servlet.request`, and the service-level RED
+    metrics based on them, such as `trace.servlet.request.hits`, stay the same, so the monitors and dashboards based on
+    them keep working. The DDOT SDK Java agent exports the Datadog operation name in the `operation.name` attribute of
+    the OTLP spans, which Datadog uses as the operation name. In Python and Node.js, some HTTP spans take OpenTelemetry
+    operation names instead, and so do their trace metrics. For example, with `ddtrace` 4.17.2 and `dd-trace` 6.23.0:
+    - Python: the `flask.request` spans become `http.server.request`, and `trace.flask.request.hits` becomes
+      `trace.http.server.request.hits`;
+    - Node.js: part of the `web.request` and `http.request` spans become `http.server.request`,
+      `http.client.request`, and `client.request`.
+
+    Before switching a Python or Node.js workload, list the monitors, SLOs, and dashboards that use its trace metrics
+    or filter on `operation_name`, and update them with the resource names below. The service name must also stay the
+    same: take `service.name` from the existing `DD_SERVICE` or `tags.datadoghq.com/service` value, or from the service
+    name in effect today ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)).
     Otherwise, the migrated workload appears as a new APM service.
   - **Resource names and HTTP tags:** with the OpenTelemetry semantic conventions of
     [S-01](#s-01-enable-the-opentelemetry-mode-of-the-ddot-sdks), `DD_TRACE_OTEL_SEMANTICS_ENABLED=true`, some
@@ -2132,7 +2140,9 @@ OTLP mode without sampling settings, whether they only export the sampled traces
       guide's `install` script deploys it with `DD_HOST_PROFILER_ENABLED=true` ([host profiler][host-profiler]).
   - **Trace and log correlation:** keep `DD_LOGS_INJECTION=true` in the DDOT SDKs, the same way as with the Datadog
     SDKs, so that the log lines carry the trace and span IDs, and check that the logs still link to the traces after
-    the migration, whichever log path the workload uses ([S-10](#s-10-send-each-log-line-to-datadog-once)).
+    the migration, whichever log path the workload uses ([S-10](#s-10-send-each-log-line-to-datadog-once)). In
+    Node.js, `DD_LOGS_OTEL_ENABLED=true` turns off log injection: set it to `false` for the workloads whose logs are
+    tailed.
   - **Infrastructure telemetry,** when the OpenTelemetry Collectors replace the Datadog Agent's collection
     ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) level 1, with
     [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)): the Kubernetes metrics and the pod
@@ -2251,7 +2261,8 @@ OTLP mode without sampling settings, whether they only export the sampled traces
 - **Verify:** for each migrated workload, compare its APM service before and after the migration: the same `service`
   and `env` tags as the values recorded before the switch
   ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)), a `version` tag, the
-  same operation names, and connected traces with the workloads it calls and the ones that call it.
+  same operation names, or the expected OpenTelemetry ones in Python and Node.js, and connected traces with the
+  workloads it calls and the ones that call it.
 
 FIXME document the other enrichments that the Datadog Agent adds to the pod logs it collects, and that the logs tailed
 by the `daemon` OpenTelemetry Collector don't get, and how to restore them. To restore the `source` tag, which selects
