@@ -71,7 +71,7 @@ Run the coding agent from the repository that owns the applications and deployme
    Without access to the cluster, ask the user how the Datadog Agent is installed, with the Datadog Operator or the
    `datadog` Helm chart, and its version, whether an OpenTelemetry Collector or the OpenTelemetry Operator exists, and
    who owns each of them. Until the user answers, report the rules that depend on them as `blocked`. Apply the rules of
-   the components that live in other repositories as `blocked` changes for their owner (step 7): don't skip them.
+   the components that live in other repositories as `blocked` changes for their owner (step 8): don't skip them.
    Before the workloads export OTLP, check that the OTLP endpoint answers from their namespace. For a Service
    endpoint, send an empty OTLP request from a one-off pod: any HTTP status code proves that the endpoint is
    reachable, and `000` means that it isn't:
@@ -104,7 +104,12 @@ Run the coding agent from the repository that owns the applications and deployme
    and application keys.
 6. **Use current reference versions.** Read image versions from [`values.yaml`][values] and
    [`datadog-agent.yaml`][dd-agent-yaml] instead of copying versions from prose.
-7. **Report** every rule as `applied`, `already satisfied`, `skipped` with a reason, or `blocked` by a known gap or
+7. **Explain workarounds in the generated files.** When a setting only works around a missing feature or a known issue
+   of a tool, for example a Helm chart that doesn't detect the new name of an OpenTelemetry Collector component, add a
+   comment next to it. The comment says what the setting works around, links the issue when one exists, and says what
+   to remove once it's fixed. Users then know why the setting is there, and can remove it later. The rules mark these
+   settings as workarounds.
+8. **Report** every rule as `applied`, `already satisfied`, `skipped` with a reason, or `blocked` by a known gap or
    missing value. Report a change that another repository or team owns as `blocked`, with the owner and the change
    needed, for example "base image: remove `${JAVA_TOOL_OPTIONS}` from the `java` command of the startup script
    (S-09)", instead of skipping it.
@@ -1875,11 +1880,16 @@ OTLP mode without sampling settings, whether they only export the sampled traces
            containers:
              otel-agent:
                env:
+                 # Workaround: the Datadog Operator doesn't give the otel-agent container the node name, which the
+                 # k8s_attributes processor needs (filter.node_from_env_var). Remove when the Operator adds it.
                  - name: K8S_NODE_NAME
                    valueFrom:
                      fieldRef:
                        fieldPath: spec.nodeName
      ```
+
+     This is a workaround ([instructions for coding agents](#instructions-for-coding-agents), step 7). The
+     OpenTelemetry Kube Stack Helm chart, for comparison, adds `K8S_NODE_NAME` to its OpenTelemetry Collectors itself.
 
   3. **The RBAC:** grant the ServiceAccount of the Datadog Agent DaemonSet the permissions of the
      [`k8s_attributes` RBAC][otel-k8sattributes-rbac], the same ones that the Datadog Operator grants its OpenTelemetry
@@ -1888,7 +1898,12 @@ OTLP mode without sampling settings, whether they only export the sampled traces
      ServiceAccount name with
      `kubectl get daemonset --namespace <Datadog Agent namespace> -o jsonpath='{.items[*].spec.template.spec.serviceAccountName}'`:
 
+     This is also a workaround: the Datadog Operator only grants these permissions to its OpenTelemetry Agent Gateway,
+     whatever the name of the processor, and not to the `otel-agent` container of the Datadog Agent DaemonSet.
+
      ```yaml
+     # Workaround: the Datadog Operator doesn't grant the permissions of the k8s_attributes processor to the
+     # otel-agent container of the Datadog Agent DaemonSet. Remove this file when the Operator grants them.
      apiVersion: rbac.authorization.k8s.io/v1
      kind: ClusterRole
      metadata:
@@ -1967,12 +1982,36 @@ OTLP mode without sampling settings, whether they only export the sampled traces
     Datadog Agent 7.67.0 (`datadog.otelCollector.useStandaloneImage: true`, the default). The chart rejects a tag with
     the `-full` suffix in this mode.
   - **Configuration:** `datadog.otelCollector.config` replaces the default configuration, as `configData` does.
-  - **RBAC:** when `datadog.otelCollector.config` has a `k8s_attributes` processor, the chart creates the ClusterRole
-    of its pods, namespaces, and ReplicaSets itself (`datadog.otelCollector.rbac.create: true`, the default), so you
-    can skip the third change above. Add `nodes` with `datadog.otelCollector.rbac.rules` if you extract node metadata.
-    The chart doesn't detect the processor in a ConfigMap of `datadog.otelCollector.configMap`: add the rules there.
+  - **RBAC:** the chart creates the ClusterRole of the pods, namespaces, and ReplicaSets itself
+    (`datadog.otelCollector.rbac.create: true`, the default) when `datadog.otelCollector.config` has a processor whose
+    name starts with `k8sattributes`, the deprecated name of `k8s_attributes`. It doesn't detect the `k8s_attributes`
+    name ([helm-charts#3111][helm-charts-3111]), nor the processor in a ConfigMap of
+    `datadog.otelCollector.configMap`. Until it does, add the rules of the third change above with
+    `datadog.otelCollector.rbac.rules`, plus `nodes` if you extract node metadata, as a workaround:
+
+    ```yaml
+    datadog:
+      otelCollector:
+        rbac:
+          # Workaround: the chart only creates the RBAC of the k8s_attributes processor for its deprecated name,
+          # k8sattributes (https://github.com/DataDog/helm-charts/issues/3111). Remove these rules once it's fixed.
+          rules:
+            - apiGroups: [""]
+              resources: ["pods", "namespaces"]
+              verbs: ["get", "watch", "list"]
+            - apiGroups: ["apps"]
+              resources: ["replicasets"]
+              verbs: ["get", "watch", "list"]
+    ```
+
   - **Node name:** the chart doesn't give the `otel-agent` container the node name either: add `K8S_NODE_NAME` with
-    `agents.containers.otelAgent.env`, as in the second change above.
+    `agents.containers.otelAgent.env`, as in the second change above, with the same workaround comment.
+  - **Pod logs:** this guide keeps the Datadog Agent tailing the pod logs at this level. When the bundled DDOT
+    Collector tails them instead, with a `file_log` receiver and `datadog.otelCollector.logs.enabled: true`, the chart
+    only mounts the log directories of the node, such as `/var/log/pods`, into the `otel-agent` container when the
+    receiver's name starts with `filelog`, the deprecated name of `file_log`
+    ([helm-charts#3114][helm-charts-3114]). Until it's fixed, mount them with `agents.volumes` and
+    `agents.containers.otelAgent.volumeMounts`, with a comment that links the issue, as for the RBAC above.
 - **Without `k8s_attributes`: the limits of the `infraattributes` processor.** When you can't add `k8s_attributes`
   to the bundled DDOT Collector, its `infraattributes` processor is the only enrichment
   ([`infraattributes` processor][dd-infraattributes]):
@@ -2528,6 +2567,8 @@ does not appear.
 [cert-manager]: https://cert-manager.io/
 [kube-stack-2577]: https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2577
 [dd-helm-chart]: https://github.com/DataDog/helm-charts/tree/main/charts/datadog
+[helm-charts-3111]: https://github.com/DataDog/helm-charts/issues/3111
+[helm-charts-3114]: https://github.com/DataDog/helm-charts/issues/3114
 [examples-rendered]: ./examples/default/rendered/
 [troubleshooting]: ./TROUBLESHOOTING.md
 [architecture]: ./assets/deployment-architecture-diagram_k8s_ddot-with-dd-agent.svg.png
