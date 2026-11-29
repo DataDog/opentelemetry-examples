@@ -1948,7 +1948,9 @@ OTLP mode without sampling settings, whether they only export the sampled traces
      ```yaml
      # Workaround: the Datadog Operator doesn't grant the permissions of the k8s_attributes processor to the
      # otel-agent container of the Datadog Agent DaemonSet. Remove this file when the Operator grants them
-     # (https://github.com/DataDog/datadog-operator/issues/3862).
+     # (https://github.com/DataDog/datadog-operator/issues/3862, fixed by
+     # https://github.com/DataDog/datadog-operator/pull/3865 for the k8s_attributes processors of configData; keep it
+     # for a configuration in a ConfigMap, which the Operator doesn't inspect).
      apiVersion: rbac.authorization.k8s.io/v1
      kind: ClusterRole
      metadata:
