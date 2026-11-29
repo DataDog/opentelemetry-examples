@@ -1924,7 +1924,8 @@ OTLP mode without sampling settings, whether they only export the sampled traces
                env:
                  # Workaround: the Datadog Operator doesn't give the otel-agent container the node name, which the
                  # k8s_attributes processor needs (filter.node_from_env_var). Remove when the Operator adds it
-                 # (https://github.com/DataDog/datadog-operator/issues/3863).
+                 # (https://github.com/DataDog/datadog-operator/issues/3863, fixed by
+                 # https://github.com/DataDog/datadog-operator/pull/3864).
                  - name: K8S_NODE_NAME
                    valueFrom:
                      fieldRef:
@@ -2049,8 +2050,9 @@ OTLP mode without sampling settings, whether they only export the sampled traces
     ```
 
   - **Node name:** the chart doesn't give the `otel-agent` container the node name either
-    ([helm-charts#3118][helm-charts-3118]): add `K8S_NODE_NAME` with `agents.containers.otelAgent.env`, as in the
-    second change above, with a workaround comment that links the issue.
+    ([helm-charts#3118][helm-charts-3118], fixed by [helm-charts#3119][helm-charts-3119]): add `K8S_NODE_NAME` with
+    `agents.containers.otelAgent.env`, as in the second change above, with a workaround comment that links the issue
+    and the fix. Remove it once the deployed chart version includes the fix.
   - **Pod logs:** this guide keeps the Datadog Agent tailing the pod logs at this level. When the bundled DDOT
     Collector tails them instead, with a `file_log` receiver and `datadog.otelCollector.logs.enabled: true`, the chart
     only mounts the log directories of the node, such as `/var/log/pods`, into the `otel-agent` container when the
@@ -2615,6 +2617,7 @@ does not appear.
 [helm-charts-3111]: https://github.com/DataDog/helm-charts/issues/3111
 [helm-charts-3114]: https://github.com/DataDog/helm-charts/issues/3114
 [helm-charts-3118]: https://github.com/DataDog/helm-charts/issues/3118
+[helm-charts-3119]: https://github.com/DataDog/helm-charts/pull/3119
 [examples-rendered]: ./examples/default/rendered/
 [troubleshooting]: ./TROUBLESHOOTING.md
 [architecture]: ./assets/deployment-architecture-diagram_k8s_ddot-with-dd-agent.svg.png
