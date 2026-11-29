@@ -85,6 +85,9 @@ Run the coding agent from the repository that owns the applications and deployme
    For the node IP endpoint of
    [S-12](#s-12-send-otlp-to-the-datadog-agent-instead-of-standalone-opentelemetry-collectors), which differs per
    node, switch one canary workload first, and check that its traces arrive in Datadog.
+   When no OTLP receiver exists yet, for example on a cluster that only runs a Datadog Agent, run this check after
+   deploying the receiver that [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) selects, and
+   before switching the first workload.
    For Docker Compose or another non-Kubernetes deployment, find the application commands and environment,
    OpenTelemetry Collector service and configuration, and any Datadog Agent service, then apply only the application
    workflow and public OpenTelemetry Collector setup.
@@ -148,6 +151,10 @@ Datadog Agent-backed features require it, as described in
 | Python | [Python tracing setup][python-setup] |
 | .NET | [.NET tracing setup][dotnet-setup] |
 | Go | [Go tracing setup][go-setup] and [Orchestrion][orchestrion] |
+
+Ruby, PHP, and the Datadog modules of web servers and proxies, for example `nginx-datadog`, have no DDOT SDK. Keep
+their workloads on the Datadog SDK, sending to the Datadog Agent, and check that their traces stay connected with the
+migrated workloads ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
 
 Check [OpenTelemetry API support][dd-otel-api] and the [OTLP export support matrix][dd-otlp-export] for the selected
 version. Use the application's package manager and lockfile, pin the resolved version, and verify that exactly one
@@ -1082,8 +1089,10 @@ environment when the SDK is installed and configured manually.
   OpenTelemetry Collector computes the APM trace metrics of every service
   ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
 - **Fix:** merge the variables from `instrumentation.env` in [`values.yaml`][values], preserving other list entries.
-  Enable traces, metrics, and logs. Install the packages required by the selected SDK for those signals. For logs,
-  also choose one log path per workload ([S-10](#s-10-send-each-log-line-to-datadog-once)).
+  Enable traces, metrics, and logs. Install the packages required by the selected SDK for those signals, from the
+  [OpenTelemetry API support][dd-otel-api] page. For example, the DDOT SDK for Python needs the `opentelemetry-sdk`
+  and `opentelemetry-exporter-otlp` packages for metrics and logs, which the `ddtrace` package doesn't install. For
+  logs, also choose one log path per workload ([S-10](#s-10-send-each-log-line-to-datadog-once)).
 - **Conflicts:** preserve explicit disables, `TracerProvider`, `MeterProvider`, or `LoggerProvider` registrations in
   application code, and alternative exporters until the user approves the migration. Record a signal-specific exception
   when the selected SDK cannot export that signal. Use the [OpenTelemetry API support][dd-otel-api] and
@@ -1151,6 +1160,7 @@ in [`values.yaml`][values] list them:
 | [App & API Protection][dd-aap]             | `DD_APPSEC_ENABLED=true`                                                               |
 | [Code Security IAST][dd-iast]              | `DD_IAST_ENABLED=true`                                                                 |
 | [Code Security SCA][dd-sca]                | `DD_APPSEC_SCA_ENABLED=true`                                                           |
+| [Continuous Profiler][dd-profiler]         | `DD_PROFILING_ENABLED=true`. The profiles go to the Datadog Agent ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)), in the Datadog profile format |
 
 - **Conflicts:** if the user's workloads already set any of these, keep their values.
 - **Requirement:** when migrating a workload from the Datadog SDKs
@@ -1166,8 +1176,8 @@ in [`values.yaml`][values] list them:
     `kubectl get pod <pod> --namespace <namespace> -o yaml | grep -E 'DD_(APPSEC|IAST|PROFILING|DATA_STREAMS|DBM)'`.
 
   The `admission.datadoghq.com/enabled: "false"` label of S-08 stops these injections: without explicit variables, the
-  migrated workload silently loses these features. For `DD_PROFILING_ENABLED`, see the Continuous Profiler item of
-  S-13.
+  migrated workload silently loses these features, including the Continuous Profiler
+  ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
 - **Precedence:** before changing a variable, find every definition for the workload. The effective order, from highest
   to lowest precedence, is:
   1. the container's `env` in the pod manifest;
@@ -1209,6 +1219,8 @@ in [`values.yaml`][values] list them:
   Kafka JMX metrics, and custom JMXFetch configurations, always go through DogStatsD: keep UDP `8125` of the Datadog
   Agent reachable for them, or report them as `blocked`. Datadog maps the OpenTelemetry names for the service page and
   the default runtime dashboards ([OpenTelemetry runtime metrics][dd-otel-runtime-metrics]).
+- **Python:** the runtime metrics of `ddtrace` go through DogStatsD, also in the OpenTelemetry mode
+  ([OpenTelemetry API support][dd-otel-api]): keep the DogStatsD path to the Datadog Agent, UDP `8125` or its socket.
 - **Compatibility:** follow the [runtime metrics documentation][dd-runtime-metrics]. If the SDK sends runtime metrics
   only through DogStatsD, keep the existing reachable Datadog Agent path. For a setup without a Datadog Agent, report
   runtime-metrics delivery as `blocked` until a supported delivery path is configured.
@@ -1223,7 +1235,7 @@ SDK DogStatsD metric paths in Java, Python, Node.js, Go, and .NET and the creati
 Update this section as affected versions and supported delivery paths are verified. Until then, preserve the
 DogStatsD paths required by the workload.
 
-FIXME check in the source code of the other DDOT SDKs (Python, Node.js, Go, .NET, Ruby, PHP) whether runtime
+FIXME check in the source code of the other DDOT SDKs (Python, Node.js, Go, .NET) whether runtime
 metrics go over OTLP or DogStatsD in the OpenTelemetry mode, from which version, with which metric names, and whether
 `DD_RUNTIME_METRICS_ENABLED` is needed. Then add a per-language item, as for Java. Also check which sampler they use in
 OTLP mode without sampling settings, whether they only export the sampled traces with their probability in the
@@ -1314,8 +1326,9 @@ OTLP mode without sampling settings, whether they only export the sampled traces
             value: "true"
           - name: DD_TRACE_OTEL_SEMANTICS_ENABLED
             value: "true"
+          # The local Service of the Datadog Agent, for example datadog-agent.datadog.svc.cluster.local
           - name: DD_AGENT_HOST
-            value: <Datadog Agent Service DNS name, typically datadog-agent.datadog.svc.cluster.local>
+            value: <DatadogAgent name>-agent.<Datadog Agent namespace>.svc.cluster.local
           # Let the Collector compute the span stats, so every service gets trace.* metrics
           - name: OTEL_TRACES_SPAN_METRICS_ENABLED
             value: "false"
@@ -1346,7 +1359,12 @@ OTLP mode without sampling settings, whether they only export the sampled traces
     `DD_TRACE_AGENT_URL` and `DD_DOGSTATSD_URL` variables and the volumes of the Datadog Agent's sockets, in its
     `socket` and `csi` modes. The `DD_AGENT_HOST` of the variables above replaces them with the local Service of the
     Datadog Agent: this is tested with the default configuration of the Datadog Operator, where the pods used the
-    sockets before, for Live Debugger, Feature Flag Management, Data Streams Monitoring, and App & API Protection;
+    sockets before, for Live Debugger, Feature Flag Management, Data Streams Monitoring, and App & API Protection.
+    The label doesn't remove what the manifest itself sets, such as a `hostPath` volume of the Datadog Agent's socket
+    directory, `/var/run/datadog`, or `DD_TRACE_AGENT_URL`. With the volume, the SDK can keep using the sockets, for
+    example for DogStatsD. Check the path that the SDK uses in its startup configuration, such as `agent_url`, keep
+    the volume while a remaining feature uses the sockets, and remove the `DD_TRACE_AGENT_URL` that conflicts with
+    `DD_AGENT_HOST`;
   - the `DD_ENTITY_ID`, `DD_EXTERNAL_ENV`, and `DD_INTERNAL_POD_UID` variables, which the Datadog Agent uses for the
     origin detection of what the SDK sends to it. The telemetry that the SDK exports over OTLP gets its Kubernetes
     attributes from the variables above. When a migrated workload still sends DogStatsD metrics to the Datadog Agent,
@@ -1459,8 +1477,8 @@ OTLP mode without sampling settings, whether they only export the sampled traces
     Keep the `resource.opentelemetry.io/*` annotations on for all the services: they're harmless before the
     migration, and the OpenTelemetry Collector can use them for the pod logs and metrics of every service.
 
-    **At the end of the migration,** some services can stay on the Datadog SDK on purpose, for example the ones that
-    need memory or lock profiling ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)), or whose monitors aren't
+    **At the end of the migration,** some services can stay on the Datadog SDK on purpose, for example the ones in a
+    language without a DDOT SDK ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)), or whose monitors aren't
     ready. Turning the switches on by default would move them silently. So, before changing the default:
     1. list the services that don't set the switches in their own values, and rely on the default;
     2. set an explicit value for each of them: `true` for the migrated ones, `false` for the ones that stay on the
@@ -1583,9 +1601,9 @@ OTLP mode without sampling settings, whether they only export the sampled traces
   - check that no other definition sets the same variable with another value, such as the chart, an `envFrom`, the
     image, or the Datadog Cluster Agent's Admission Controller: unlike the system property, the variable doesn't win
     over them ([S-06](#s-06-enable-optional-datadog-features-per-workload) precedence);
-  - don't carry `-Ddd.profiling.enabled=true` into the configuration of the DDOT SDK, which doesn't support
-    in-process profiling ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)): remove it from the workloads that
-    move to the DDOT SDK, and keep it on the ones that stay on the Datadog SDK.
+  - carry `-Ddd.profiling.enabled=true` and the other `-Ddd.profiling.*` properties over as `DD_PROFILING_*`
+    variables: the DDOT SDK Java agent keeps profiling, and sends the profiles to the Datadog Agent
+    ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
 
   Keep the JVM options
   that don't configure the telemetry, such as memory settings, and the `-Ddatadog.*` properties, which configure the
@@ -1646,7 +1664,7 @@ OTLP mode without sampling settings, whether they only export the sampled traces
   application's usual logging library, in parallel with its existing output, such as the standard output. Their log
   lines then reach Datadog twice when that output is also tailed:
 
-  | DDOT SDK | Logging library captured with `DD_LOGS_OTEL_ENABLED=true` | When the standard output is tailed |
+  | SDK      | Logging library captured with `DD_LOGS_OTEL_ENABLED=true` | When the standard output is tailed |
   |----------|-----------------------------------------------------------|------------------------------------|
   | Python   | Python's `logging` module: the SDK attaches an OpenTelemetry `LoggingHandler` to the root logger | Set `DD_LOGS_OTEL_ENABLED=false`, or export over OTLP and stop tailing |
   | .NET     | `ILogger` (`Microsoft.Extensions.Logging`): the SDK adds a logger provider to the application's `LoggerFactory`. Not Serilog, NLog, or log4net | Same as Python for `ILogger` |
@@ -1660,7 +1678,8 @@ OTLP mode without sampling settings, whether they only export the sampled traces
   `DD_LOGS_INJECTION=true`, and keeps `DD_LOGS_OTEL_ENABLED=true` for the logs it emits with the OpenTelemetry Logs
   API. Check that the log lines still carry the trace and span IDs. The Python, .NET, Java, and Node.js rows are read
   from the source code of the Datadog SDKs; the Go, Ruby, and PHP rows come from the
-  [OpenTelemetry API support][dd-otel-api] page.
+  [OpenTelemetry API support][dd-otel-api] page. Ruby and PHP have no DDOT SDK: their rows apply to the Datadog SDKs,
+  which support the OpenTelemetry Logs API ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
 - **Conflicts:** don't disable `file_log` for all the pods: it also collects the logs of the workloads that don't
   export logs over OTLP. Record the path chosen for each workload.
 - **Conflicts:** the `ad.datadoghq.com/logs_exclude: "true"` annotation only stops the Datadog Agent from collecting
@@ -1867,7 +1886,7 @@ OTLP mode without sampling settings, whether they only export the sampled traces
      Agent Gateway, plus `get`, `list`, and `watch` on `nodes` if you extract node metadata, such as `k8s.node.uid`
      or node labels ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)). Find the
      ServiceAccount name with
-     `kubectl get daemonset --namespace datadog -o jsonpath='{.items[*].spec.template.spec.serviceAccountName}'`:
+     `kubectl get daemonset --namespace <Datadog Agent namespace> -o jsonpath='{.items[*].spec.template.spec.serviceAccountName}'`:
 
      ```yaml
      apiVersion: rbac.authorization.k8s.io/v1
@@ -1893,7 +1912,7 @@ OTLP mode without sampling settings, whether they only export the sampled traces
      subjects:
        - kind: ServiceAccount
          name: <ServiceAccount of the Datadog Agent DaemonSet>
-         namespace: datadog
+         namespace: <Datadog Agent namespace>
      ```
 
 - **The starting configuration of the bundled DDOT Collector.** `configData` replaces the
@@ -2099,17 +2118,18 @@ OTLP mode without sampling settings, whether they only export the sampled traces
 
     Keep the existing `DD_TRACE_SAMPLE_RATE`, `DD_TRACE_SAMPLING_RULES`, and `-Ddd.trace.sampl*` settings: they still
     apply ([S-09](#s-09-configure-a-java-agent-bundled-in-the-container-image)).
-  - **Continuous Profiler:** it stops for the migrated workloads, because in-process profiling isn't available in the
-    DDOT SDKs, such as the CPU, memory, and lock profiling of the Datadog SDKs. A workload uses it when
-    `DD_PROFILING_ENABLED=true` or `-Ddd.profiling.enabled=true` is set or injected today
+  - **Continuous Profiler:** it keeps working in the DDOT SDKs. The profiles stay in the Datadog profile format, and
+    the SDK sends them to the Datadog Agent, through `DD_AGENT_HOST`
+    ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)), instead of exporting them over OTLP: the
+    OpenTelemetry profiles signal is in alpha ([OTLP export support matrix][dd-otlp-export]). A workload uses the
+    profiler when `DD_PROFILING_ENABLED=true` or `-Ddd.profiling.enabled=true` is set or injected today
     ([S-06](#s-06-enable-optional-datadog-features-per-workload)). For these workloads:
-    - **Switch to the DDOT Full Host Profiler,** the recommendation. It profiles the CPU usage of every process of the
-      node with eBPF, and this guide's `install` script deploys it with `DD_HOST_PROFILER_ENABLED=true`
-      ([host profiler][host-profiler]). The workload can then adopt the OpenTelemetry instrumentation, but with less
-      visibility than the in-process profiler of the Datadog SDKs: there's no memory or lock profiling. Tell the user
-      about this switch in the report, and don't carry `DD_PROFILING_ENABLED` into the configuration of the DDOT SDK.
-    - **Only for the workloads that depend on memory or lock profiling,** keep them on the Datadog SDKs in their
-      default mode.
+    - set `DD_PROFILING_ENABLED=true`, and the other `DD_PROFILING_*` settings in effect today, explicitly in the
+      container `env`: the `admission.datadoghq.com/enabled: "false"` label of
+      [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) stops their injection;
+    - without a Datadog Agent, report the profiler as `blocked`. The DDOT Full Host Profiler is the alternative: it
+      profiles the CPU usage of every process of the node with eBPF, without memory or lock profiling, and this
+      guide's `install` script deploys it with `DD_HOST_PROFILER_ENABLED=true` ([host profiler][host-profiler]).
   - **Trace and log correlation:** keep `DD_LOGS_INJECTION=true` in the DDOT SDKs, the same way as with the Datadog
     SDKs, so that the log lines carry the trace and span IDs, and check that the logs still link to the traces after
     the migration, whichever log path the workload uses ([S-10](#s-10-send-each-log-line-to-datadog-once)).
@@ -2120,6 +2140,14 @@ OTLP mode without sampling settings, whether they only export the sampled traces
     the Datadog Agent sets, such as `kube_namespace` or `source`. Check the monitors, dashboards, and log pipelines that
     filter on the Datadog Agent's tags before disabling its features. Set the `source` tag with the
     `datadog.log.source` resource attribute ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)).
+- **Requirement: keep the workloads without a DDOT SDK on the Datadog SDK.** DDOT SDKs exist for Java, .NET,
+  Node.js, Python, and Go ([OTLP export support matrix][dd-otlp-export]). The Datadog SDKs for Ruby and PHP support
+  some OpenTelemetry APIs ([OpenTelemetry API support][dd-otel-api]), but don't export traces over OTLP, and neither do
+  the Datadog modules of web servers and proxies, such as `nginx-datadog`. For these workloads:
+  - report them as `skipped`, with the reason, and leave them in their default mode, sending to the Datadog Agent. Keep
+    the Datadog Agent, its APM port, 8126, and its path for them, such as the sockets or `DD_AGENT_HOST`;
+  - check their propagation configuration, as the next requirement describes, so that their traces stay connected
+    with the migrated workloads.
 - **Requirement:** every propagation configuration includes the W3C Trace Context (`tracecontext`) and W3C Baggage
   (`baggage`) styles, in the DDOT SDKs and in the Datadog SDKs that still run in their default mode:
   `DD_TRACE_PROPAGATION_STYLE`, `DD_TRACE_PROPAGATION_STYLE_EXTRACT`, `DD_TRACE_PROPAGATION_STYLE_INJECT`,
@@ -2454,7 +2482,7 @@ For Kubernetes deployments, also verify:
 
    ```sh
    kubectl get pods --namespace <collectors-namespace>
-   kubectl get pods --namespace datadog
+   kubectl get pods --namespace <Datadog Agent namespace>
    kubectl get pod <instrumented-pod> --namespace <namespace> -o yaml | grep -E 'image:|OTEL_|DD_'
    ```
 
@@ -2522,6 +2550,7 @@ does not appear.
 [dd-otel-env]: https://docs.datadoghq.com/opentelemetry/config/environment_variable_support/
 [dd-otel-api]: https://docs.datadoghq.com/opentelemetry/instrument/dd_sdks/api_support/
 [dd-otlp-export]: https://docs.datadoghq.com/opentelemetry/instrument/dd_sdks/otlp_trace_export/
+[dd-profiler]: https://docs.datadoghq.com/profiler/
 [dd-java-config]: https://docs.datadoghq.com/tracing/trace_collection/library_config/java/
 [dd-otlp-ingest]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/?tab=kubernetesoperator
 [dd-ddot-collector-agent]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/install/kubernetes_daemonset/
