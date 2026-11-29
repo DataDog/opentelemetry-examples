@@ -2032,8 +2032,8 @@ OTLP mode without sampling settings, whether they only export the sampled traces
   - **RBAC:** the chart creates the ClusterRole of the pods, namespaces, and ReplicaSets itself
     (`datadog.otelCollector.rbac.create: true`, the default) when `datadog.otelCollector.config` has a processor whose
     name starts with `k8sattributes`, the deprecated name of `k8s_attributes`. It doesn't detect the `k8s_attributes`
-    name ([helm-charts#3111][helm-charts-3111]), nor the processor in a ConfigMap of
-    `datadog.otelCollector.configMap`. Until it does, add the rules of the third change above with
+    name ([helm-charts#3111][helm-charts-3111], fixed by [helm-charts#3120][helm-charts-3120]), nor the processor in
+    a ConfigMap of `datadog.otelCollector.configMap`. Until it does, add the rules of the third change above with
     `datadog.otelCollector.rbac.rules`, plus `nodes` if you extract node metadata, as a workaround:
 
     ```yaml
@@ -2041,7 +2041,8 @@ OTLP mode without sampling settings, whether they only export the sampled traces
       otelCollector:
         rbac:
           # Workaround: the chart only creates the RBAC of the k8s_attributes processor for its deprecated name,
-          # k8sattributes (https://github.com/DataDog/helm-charts/issues/3111). Remove these rules once it's fixed.
+          # k8sattributes (https://github.com/DataDog/helm-charts/issues/3111, fixed by
+          # https://github.com/DataDog/helm-charts/pull/3120). Remove these rules once the deployed chart includes it.
           rules:
             - apiGroups: [""]
               resources: ["pods", "namespaces"]
@@ -2617,6 +2618,7 @@ does not appear.
 [kube-stack-2577]: https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2577
 [dd-helm-chart]: https://github.com/DataDog/helm-charts/tree/main/charts/datadog
 [helm-charts-3111]: https://github.com/DataDog/helm-charts/issues/3111
+[helm-charts-3120]: https://github.com/DataDog/helm-charts/pull/3120
 [helm-charts-3114]: https://github.com/DataDog/helm-charts/issues/3114
 [helm-charts-3118]: https://github.com/DataDog/helm-charts/issues/3118
 [helm-charts-3119]: https://github.com/DataDog/helm-charts/pull/3119
