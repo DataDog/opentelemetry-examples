@@ -440,8 +440,10 @@ configures one OpenTelemetry Collector.
     template. Datadog maps this attribute to the `source` log tag, which activates the matching Datadog
     [log integration pipeline][dd-log-integration-pipelines], for example `java`, `go`, `python`, `nodejs`, `csharp`,
     `postgresql`, or `kafka`. Use the source of the integration pipeline that parses the logs of the container: the
-    language of an application, or the middleware, such as a database or a message broker. `k8s_attributes` with
-    `extract.otel_annotations: true` adds the attribute to the logs that the SDKs export over OTLP and to the pod logs
+    language of an application, or the middleware, such as a database or a message broker. When the pod template has
+    a Datadog `ad.datadoghq.com/<container name>.logs` annotation with a `source`, such as
+    `'[{"source": "java"}]'`, always add this annotation with the same value: it's the OpenTelemetry equivalent.
+    `k8s_attributes` with `extract.otel_annotations: true` adds the attribute to the logs that the SDKs export over OTLP and to the pod logs
     that the `daemon` OpenTelemetry Collector tails:
 
     ```yaml
@@ -1291,17 +1293,25 @@ OTLP mode without sampling settings, whether they only export the sampled traces
             value: http,database,rpc,messaging
 
           ## Resource attributes to implement https://opentelemetry.io/docs/specs/semconv/non-normative/k8s-attributes/
+          # The service identity comes from the resource.opentelemetry.io/* annotations of the pod (see below), so
+          # that each value is set once.
           - name: OTEL_SERVICE_NAME
-            value: <service name>
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.annotations['resource.opentelemetry.io/service.name']
           # Only when the workload has a Datadog env, tags.datadoghq.com/env or DD_ENV, with its value (S-11), when
           # the OpenTelemetry Collector can't set deployment.environment.name, or when a configuration management
           # solution, such as the OpenTelemetry Kube Stack Helm chart, sets it in both the OpenTelemetry Collector and
           # the SDKs, with the same value (C-11). When you remove this variable, also remove the
-          # deployment.environment.name entry of OTEL_RESOURCE_ATTRIBUTES below.
+          # deployment.environment.name entry of OTEL_RESOURCE_ATTRIBUTES below, and its annotation.
           - name: OTEL_RESOURCE_ATTRIBUTES_DEPLOYMENT_ENVIRONMENT_NAME
-            value: <deployment environment name>
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.annotations['resource.opentelemetry.io/deployment.environment.name']
           - name: OTEL_RESOURCE_ATTRIBUTES_SERVICE_VERSION
-            value: <service version>
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.annotations['resource.opentelemetry.io/service.version']
           # Must equal this container's name in the pod spec: the downward API can't read it.
           - name: OTEL_RESOURCE_ATTRIBUTES_CONTAINER_NAME
             value: <name of this container>
@@ -1385,31 +1395,34 @@ OTLP mode without sampling settings, whether they only export the sampled traces
     downward API, as the Admission Controller does: `DD_ENTITY_ID` from `metadata.uid`, and `DD_EXTERNAL_ENV` with
     the value `it-false,cn-<name of this container>,pu-$(OTEL_RESOURCE_ATTRIBUTES_POD_UID)`, after
     `OTEL_RESOURCE_ATTRIBUTES_POD_UID`.
-- **Requirement:** in addition to the resource attribute variables above, which only configure the SDK, annotate
-  the pod template with the `resource.opentelemetry.io/*` annotations, such as
+- **Requirement:** annotate the pod template with the `resource.opentelemetry.io/*` annotations, such as
   `resource.opentelemetry.io/service.name` and `resource.opentelemetry.io/service.version`
-  ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)). Use the same values as in the
-  environment variables. The OpenTelemetry Collector produces telemetry about the same pod, such as its logs,
-  metrics, and Kubernetes events, and can't read the SDK's environment variables. With the `k8s_attributes`
-  processor and `extract.otel_annotations: true`, the Collector reads the annotations and enriches this telemetry
-  with the same resource attributes, following the [OpenTelemetry Kubernetes conventions][otel-semconv-k8s-attributes].
-  Add the annotations to the pod template of the workload, for example of a Deployment:
+  ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)). The annotations are the source of
+  the service identity: the variables above read them with the downward API, so each value is set once. The
+  OpenTelemetry Collector produces telemetry about the same pod, such as its logs, metrics, and Kubernetes events,
+  and can't read the SDK's environment variables. With the `k8s_attributes` processor and
+  `extract.otel_annotations: true`, the Collector reads the annotations and enriches this telemetry with the same
+  resource attributes, following the [OpenTelemetry Kubernetes conventions][otel-semconv-k8s-attributes]. Add the
+  annotations to the pod template of the workload, for example of a Deployment:
 
   ```yaml
   spec:
     template:
       metadata:
         annotations:
-          resource.opentelemetry.io/service.name: <service name, the value of OTEL_SERVICE_NAME>
-          resource.opentelemetry.io/service.version: <service version, the value of OTEL_RESOURCE_ATTRIBUTES_SERVICE_VERSION>
+          resource.opentelemetry.io/service.name: <service name>
+          resource.opentelemetry.io/service.version: <service version>
           # Only when the workload has a Datadog env, with its value (S-11), when the OpenTelemetry Collector can't
           # set deployment.environment.name, or when a configuration management solution, such as the OpenTelemetry
           # Kube Stack Helm chart, sets it in both the OpenTelemetry Collector and the SDKs, with the same value (C-11)
-          resource.opentelemetry.io/deployment.environment.name: <deployment environment name, the value of OTEL_RESOURCE_ATTRIBUTES_DEPLOYMENT_ENVIRONMENT_NAME>
+          resource.opentelemetry.io/deployment.environment.name: <deployment environment name>
+          # Only when the pod template has a Datadog ad.datadoghq.com/<container name>.logs annotation: the value of
+          # its "source" (C-03)
+          resource.opentelemetry.io/datadog.log.source: <log source, such as java>
   ```
 
-  Update `resource.opentelemetry.io/service.version` together with `OTEL_RESOURCE_ATTRIBUTES_SERVICE_VERSION` on every
-  release. Don't set the `resource.opentelemetry.io/service.instance.id` annotation: the environment variables already
+  Update `resource.opentelemetry.io/service.version` on every release: `OTEL_RESOURCE_ATTRIBUTES_SERVICE_VERSION`
+  follows it. Don't set the `resource.opentelemetry.io/service.instance.id` annotation: the environment variables already
   compute `service.instance.id` with the conventions' default, `<namespace>.<pod>.<container>`. With the annotation,
   the OpenTelemetry Collector would use its value instead, which can differ from the SDK's.
 - **Why:** on Kubernetes, the OpenTelemetry Operator sets the resource attributes of the SDKs it configures, following
@@ -1718,14 +1731,14 @@ OTLP mode without sampling settings, whether they only export the sampled traces
   tags, and Datadog can't correlate them.
 - **Requirement, strongly recommended:** when a workload already has a Datadog value, a `tags.datadoghq.com/*` label
   or a `DD_SERVICE`, `DD_VERSION`, or `DD_ENV` variable, that value is the source of the OpenTelemetry service
-  identity. Set it, with the same value, in both:
-  - the SDK variables of [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator), which
-    configure the SDK: `OTEL_SERVICE_NAME`, and the `service.version` and `deployment.environment.name` entries of
-    `OTEL_RESOURCE_ATTRIBUTES`. The `admission.datadoghq.com/enabled: "false"` label of S-08 stops the Datadog Cluster
-    Agent's Admission Controller from injecting the `DD_*` variables from the labels, so the SDK only gets these
-    values from the variables you set;
-  - the `resource.opentelemetry.io/*` pod annotations, which the `k8s_attributes` processor reads for the telemetry
-    that the OpenTelemetry Collector collects about the pod, such as its logs, metrics, and Kubernetes events
+  identity. Set it in the `resource.opentelemetry.io/*` pod annotations, which:
+  - the SDK variables of [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) read with
+    the downward API to configure the SDK: `OTEL_SERVICE_NAME`, and the `service.version` and
+    `deployment.environment.name` entries of `OTEL_RESOURCE_ATTRIBUTES`. The `admission.datadoghq.com/enabled: "false"`
+    label of S-08 stops the Datadog Cluster Agent's Admission Controller from injecting the `DD_*` variables from the
+    labels, so the SDK only gets these values from the annotations;
+  - the `k8s_attributes` processor reads for the telemetry that the OpenTelemetry Collector collects about the pod,
+    such as its logs, metrics, and Kubernetes events
     ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)).
 
   | Datadog source                                 | OpenTelemetry attribute       | SDK variable                                                                   | Pod annotation                                         |
@@ -1781,17 +1794,25 @@ OTLP mode without sampling settings, whether they only export the sampled traces
   values in the SDK variables of each container. The `k8s_attributes` processor doesn't overwrite the attributes that
   the SDK's telemetry already has.
 - **Fix:**
-  - Keep the labels while the Datadog Agent collects telemetry about these workloads, and read the OpenTelemetry
-    values from them with the downward API, or, in a shared Helm chart, with the same chart value, so that each value
-    is set once. An annotation can't read a label: write the annotation with the same value. With the variables of
-    [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator):
+  - Make the `resource.opentelemetry.io/*` annotations the source of the service identity, and read the OpenTelemetry
+    variables from them with the downward API, as in
+    [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator). In a shared Helm chart, use the
+    same chart value for both. Keep the labels while the Datadog Agent collects telemetry about these workloads, with
+    the same values: a label and an annotation can't read each other.
+  - When you add `tags.datadoghq.com/*` labels, or OpenTelemetry annotations, from `DD_SERVICE`, `DD_VERSION`, or
+    `DD_ENV` variables that you remove, say in a comment where each value comes from, for example the variable and the
+    ConfigMap that it read, so that reviewers can check the values and find what changed:
 
     ```yaml
     spec:
       template:
         metadata:
           labels:
+            # Same values as the resource.opentelemetry.io/* annotations, for the telemetry that the Datadog Agent
+            # collects about the containers.
+            # From `DD_SERVICE: <service name>` of the container env, removed.
             tags.datadoghq.com/service: <service name>
+            # From `DD_VERSION: <service version>` of the container env, removed.
             tags.datadoghq.com/version: <service version>
           annotations:
             resource.opentelemetry.io/service.name: <service name>
@@ -1802,11 +1823,11 @@ OTLP mode without sampling settings, whether they only export the sampled traces
                 - name: OTEL_SERVICE_NAME
                   valueFrom:
                     fieldRef:
-                      fieldPath: metadata.labels['tags.datadoghq.com/service']
+                      fieldPath: metadata.annotations['resource.opentelemetry.io/service.name']
                 - name: OTEL_RESOURCE_ATTRIBUTES_SERVICE_VERSION
                   valueFrom:
                     fieldRef:
-                      fieldPath: metadata.labels['tags.datadoghq.com/version']
+                      fieldPath: metadata.annotations['resource.opentelemetry.io/service.version']
     ```
 
   - Remove the `DD_SERVICE`, `DD_VERSION`, and `DD_ENV` variables that the manifests set, after copying their values
