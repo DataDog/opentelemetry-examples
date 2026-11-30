@@ -468,10 +468,11 @@ configures one OpenTelemetry Collector.
     [log integration pipeline][dd-log-integration-pipelines], for example `java`, `go`, `python`, `nodejs`, `csharp`,
     `postgresql`, or `kafka`. Use the source of the integration pipeline that parses the logs of the container: the
     language of an application, or the middleware, such as a database or a message broker. When the pod template has
-    a Datadog `ad.datadoghq.com/<container name>.logs` annotation with a `source`, such as
-    `'[{"source": "java"}]'`, always add this annotation with the same value: it's the OpenTelemetry equivalent.
-    `k8s_attributes` with `extract.otel_annotations: true` adds the attribute to the logs that the SDKs export over OTLP and to the pod logs
-    that the `daemon` OpenTelemetry Collector tails:
+    Datadog `ad.datadoghq.com/<container name>.logs` annotations with a `source`, such as
+    `'[{"source": "java"}]'`, and all its containers that have one use the same `source`, add this annotation with
+    the same value: it's the OpenTelemetry equivalent. `k8s_attributes` with `extract.otel_annotations: true` adds the
+    attribute to the logs that the SDKs export over OTLP and to the pod logs that the `daemon` OpenTelemetry Collector
+    tails:
 
     ```yaml
     spec:
@@ -484,6 +485,28 @@ configures one OpenTelemetry Collector.
     The OpenTelemetry Operator copies every `resource.opentelemetry.io/*` annotation of the workloads it instruments
     into `OTEL_RESOURCE_ATTRIBUTES`, including this one: the traces and metrics of the SDK then carry
     `datadog.log.source` too, which is harmless.
+
+    **Conflicts:** in a pod whose containers have different log sources, such as a Java application and an nginx
+    sidecar, don't add the annotation. `k8s_attributes` extracts the `resource.opentelemetry.io/*` annotations at pod
+    scope ([`k8s_attributes` processor][otel-k8sattributes-annotations]), so every container of the pod would get the
+    same source, and the logs of the others would get the wrong integration pipeline. Instead:
+    - keep the Datadog Agent collecting the logs of these pods, with their `ad.datadoghq.com/<container name>.logs`
+      annotations;
+    - or set `datadog.log.source` per container in the `daemon` OpenTelemetry Collector, with a `transform` processor
+      in its logs pipeline, after `k8s_attributes`, conditioned on `k8s.container.name` (not tested in this repository):
+
+      ```yaml
+      processors:
+        transform/log_source:
+          log_statements:
+            - context: resource
+              statements:
+                - set(attributes["datadog.log.source"], "nginx") where attributes["k8s.namespace.name"] == "<namespace>" and attributes["k8s.container.name"] == "<container name>"
+      ```
+
+    For the logs that an SDK exports over OTLP, `datadog.log.source=<source>` in the `OTEL_RESOURCE_ATTRIBUTES` of the
+    container also sets it per container: `k8s_attributes` doesn't overwrite an attribute that the telemetry already
+    has.
 
   - **`host.id`, `cloud.provider`, and `cloud.account.id`:** set them whenever the OpenTelemetry Collector can discover them,
     typically with the `resource_detection` processor and the cloud provider's detector (`eks`, `aks`, `gke`...), so
@@ -1513,8 +1536,8 @@ OTLP mode without sampling settings, whether they only export the sampled traces
           # set deployment.environment.name, or when a configuration management solution, such as the OpenTelemetry
           # Kube Stack Helm chart, sets it in both the OpenTelemetry Collector and the SDKs, with the same value (C-11)
           resource.opentelemetry.io/deployment.environment.name: <deployment environment name>
-          # Only when the pod template has a Datadog ad.datadoghq.com/<container name>.logs annotation: the value of
-          # its "source" (C-03)
+          # Only when the pod template has Datadog ad.datadoghq.com/<container name>.logs annotations, and all its
+          # containers that have one use the same "source": that value (C-03)
           resource.opentelemetry.io/datadog.log.source: <log source, such as java>
   ```
 
@@ -2789,6 +2812,7 @@ does not appear.
 [dd-k8s-tags]: https://docs.datadoghq.com/containers/kubernetes/tag/
 [otel-collector-chart]: https://github.com/open-telemetry/opentelemetry-helm-charts/tree/main/charts/opentelemetry-collector
 [otel-k8sattributes-rbac]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/k8sattributesprocessor#role-based-access-control
+[otel-k8sattributes-annotations]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/processor/k8sattributesprocessor/README.md#configuring-recommended-resource-attributes
 [dd-infraattributes]: https://github.com/DataDog/datadog-agent/blob/main/comp/otelcol/otlp/components/processor/infraattributesprocessor/README.md
 [dd-operator-otel-default-config]: https://github.com/DataDog/datadog-operator/blob/main/internal/controller/datadogagent/feature/otelcollector/defaultconfig/defaultconfig.go
 [ddot-converter]: https://github.com/DataDog/datadog-agent/blob/main/comp/otelcol/converter/README.md
