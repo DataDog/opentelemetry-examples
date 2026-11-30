@@ -174,9 +174,9 @@ Datadog Agent-backed features require it, as described in
 | .NET | [.NET tracing setup][dotnet-setup] |
 | Go | [Go tracing setup][go-setup] and [Orchestrion][orchestrion] |
 
-Ruby, PHP, and the Datadog modules of web servers and proxies, for example `nginx-datadog`, have no DDOT SDK. Keep
-their workloads on the Datadog SDK, sending to the Datadog Agent, and check that their traces stay connected with the
-migrated workloads ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
+Ruby, PHP, and the Datadog modules of web servers and proxies, for example `nginx-datadog`, have no DDOT SDK;
+keep their existing SDK and exporter. Verify that their traces stay connected with the migrated workloads
+([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
 
 Check [OpenTelemetry API support][dd-otel-api] and the [OTLP export support matrix][dd-otlp-export] for the selected
 version. Use the application's package manager and lockfile, pin the resolved version, and verify that exactly one
@@ -1104,6 +1104,14 @@ variables in the workload container instead of an `Instrumentation` custom resou
   `OTEL_EXPORTER_OTLP_ENDPOINT` for traces ([dd-trace-go#5407][dd-trace-go-5407]). Earlier versions require
   `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=<collector endpoint>/v1/traces` for OTLP/HTTP. Keep that override until the SDK
   is upgraded and shared-endpoint trace delivery is verified.
+
+### Existing manually instrumented Go applications
+
+For applications already using the Datadog Go SDK, keep the existing instrumentation and initialization
+method. Upgrade only when required by the [DDOT compatibility requirements][dd-otlp-export], following the
+SDK migration instructions when moving from v1 to v2. Existing manual instrumentation can be retained
+when enabling DDOT.
+
 - **Alternative:** when you don't use compile-time instrumentation with Orchestrion, configure the
   [OpenTelemetry SDK for Go][otel-go] from the standard
   [OpenTelemetry environment variables][otel-sdk-env-vars] instead of hard-coding the configuration in the
@@ -1122,12 +1130,6 @@ variables in the workload container instead of an `Instrumentation` custom resou
   The DDOT SDK features that the OpenTelemetry SDK for Go doesn't have, such as the `DD_*` features of
   [S-06](#s-06-enable-optional-datadog-features-per-workload), aren't available with this alternative.
 - See also the [known gaps](#known-gaps) for Go.
-
-FIXME document how to instantiate the DDOT SDK for Go manually, without Orchestrion, so that it reads its configuration
-from the environment variables that the `inject-sdk` annotation or the container `env` of
-[S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) sets, including the `DD_*` variables.
-It keeps the Datadog-specific features of the DDOT SDK, which the OpenTelemetry SDK for Go alternative loses: once
-documented, present it before that alternative.
 
 ## DDOT SDK environment rules
 
@@ -1171,6 +1173,11 @@ environment when the SDK is installed and configured manually.
   [OpenTelemetry API support][dd-otel-api] page. For example, the DDOT SDK for Python needs the `opentelemetry-sdk`
   and `opentelemetry-exporter-otlp` packages for metrics and logs, which the `ddtrace` package doesn't install. For
   logs, also choose one log path per workload ([S-10](#s-10-send-each-log-line-to-datadog-once)).
+- **Python:** with `ddtrace` 4.17.2, OpenTelemetry logs and metrics setup runs on the first import of
+  `opentelemetry`. An application using only Datadog APIs can therefore export traces while leaving OTLP
+  logs inactive. When selecting SDK log export, import an OpenTelemetry API during bootstrap, before
+  emitting logs, and verify delivery. [OTEL-3485](https://datadoghq.atlassian.net/browse/OTEL-3485) tracks
+  this limitation; remove the import workaround once the selected SDK initializes the providers without it.
 - **Node.js: register the `TracerProvider` of the DDOT SDK.** The DDOT SDK for Node.js registers the OpenTelemetry
   metrics and logs APIs by itself, with `DD_METRICS_OTEL_ENABLED` and `DD_LOGS_OTEL_ENABLED`, but not the tracing API.
   Until the application registers its `TracerProvider`, the spans that the application creates with the OpenTelemetry
@@ -1259,6 +1266,8 @@ in [`values.yaml`][values] list them:
 | [Continuous Profiler][dd-profiler]         | `DD_PROFILING_ENABLED=true`. The profiles go to the Datadog Agent ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)), in the Datadog profile format |
 
 - **Conflicts:** if the user's workloads already set any of these, keep their values.
+- **Continuous Profiler compatibility:** check the [profiler's operating-system and CPU-architecture
+  requirements][dd-profiler] separately from tracing support when upgrading the SDK or changing platforms.
 - **Database Monitoring:** the DDOT SDKs do the application side, SQL query-level tracing, with no Datadog Agent:
   `DD_DBM_PROPAGATION_MODE` injects the Database Monitoring comments that link the queries of a workload to its
   traces. The upstream OpenTelemetry SDKs don't inject them, for example the OpenTelemetry SDK for Go of the
@@ -1807,6 +1816,10 @@ OTLP mode without sampling settings, whether they only export the sampled traces
     without parsing. Only the log events of the logging libraries that the SDK supports are exported. Exclude the
     container's log files from `file_log`, with a pattern of the form
     `/var/log/pods/<namespace>_<pod name prefix>*_*/<container name>/*.log` in its `exclude` list.
+- **Python log coverage:** the SDK's root logging handler does not capture records from loggers with
+  `propagate=False`. Before replacing stdout collection with SDK log export, verify delivery through the
+  application's actual loggers. Keep stdout tailing with `DD_LOGS_OTEL_ENABLED=false` when it preserves
+  log records that SDK export misses.
 - **Link the tailed logs to their traces:** log one JSON object per line, with the trace ID of the request in a
   `dd.trace_id` or `trace_id` key, and its span ID in `dd.span_id` or `span_id`. Datadog parses the JSON lines that
   the `daemon` OpenTelemetry Collector tails and exports with the Datadog exporter, and sets the trace ID of the log
