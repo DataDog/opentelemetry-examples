@@ -1156,7 +1156,9 @@ environment when the SDK is installed and configured manually.
   `new tracer.TracerProvider().register()`, where `tracer` is `require('dd-trace')`. When the OpenTelemetry Operator
   injects the SDK, it's loaded before the application, as `global._ddtrace`, which the application can test to
   register the provider only then. Verify that `trace.getActiveSpan()` of the OpenTelemetry API returns a span inside a
-  request.
+  request. This is a workaround ([instructions for coding agents](#instructions-for-coding-agents), step 7):
+  [OTEL-3490](https://datadoghq.atlassian.net/browse/OTEL-3490) tracks registering the `TracerProvider` automatically in
+  the SDK. Remove the registration once the SDK does it.
 - **Conflicts:** preserve explicit disables, `TracerProvider`, `MeterProvider`, or `LoggerProvider` registrations in
   application code, and alternative exporters until the user approves the migration. Record a signal-specific exception
   when the selected SDK cannot export that signal. Use the [OpenTelemetry API support][dd-otel-api] and
