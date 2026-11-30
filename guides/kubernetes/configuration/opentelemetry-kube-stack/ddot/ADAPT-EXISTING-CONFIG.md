@@ -1262,12 +1262,15 @@ in [`values.yaml`][values] list them:
 
   Without the monitoring of the database servers, report full Database Monitoring as `blocked`, and the SQL
   query-level tracing of the DDOT SDKs as `applied`.
-- **Data Streams Monitoring:** the DDOT SDKs instrument the applications that produce and consume the messages, with
-  no Datadog Agent. Full Data Streams Monitoring also monitors the message brokers themselves, such as Kafka or
-  RabbitMQ, with the Datadog Agent's integration of the broker, which adds their health and their metrics
-  ([Kafka][dd-dsm-kafka], [RabbitMQ][dd-dsm-rabbitmq], [Data Streams Monitoring setup][dd-dsm-setup]). Keep an
-  existing broker integration, and don't report the Data Streams Monitoring of the applications as `blocked` without
-  one.
+- **Data Streams Monitoring:** the DDOT SDKs instrument the applications that produce and consume the messages, and
+  send their pathway statistics to the Datadog Agent, separately from the OTLP export of the traces: use the DDOT
+  SDKs alongside a reachable Datadog Agent ([Data Streams Monitoring][dd-dsm]), through `DD_AGENT_HOST`
+  ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)). Without a reachable Datadog Agent, the traces
+  keep arriving over OTLP, but the Data Streams Monitoring data doesn't: report Data Streams Monitoring as `blocked`.
+  Full Data Streams Monitoring also monitors the message brokers themselves, such as Kafka or RabbitMQ, with the
+  Datadog Agent's integration of the broker, which adds their health and their metrics ([Kafka][dd-dsm-kafka],
+  [RabbitMQ][dd-dsm-rabbitmq], [Data Streams Monitoring setup][dd-dsm-setup]). This integration is optional: keep an
+  existing one, and don't report Data Streams Monitoring as `blocked` without one.
 - **Conflicts:** at level 1 of [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes), keep the
   Datadog Agent's checks of the databases and the message brokers when you disable its other features
   ([A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)).
