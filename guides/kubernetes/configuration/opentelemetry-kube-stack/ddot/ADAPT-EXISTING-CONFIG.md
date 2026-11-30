@@ -1242,12 +1242,12 @@ in [`values.yaml`][values] list them:
       `datadog.secretBackend.command` with the `datadog` Helm chart.
     - **Read access to the Secret,** for the ServiceAccount of the Datadog Agent DaemonSet: a Role with `get` on the
       Secret, by its name in `resourceNames`, and a RoleBinding to the ServiceAccount, in the namespace of the Secret.
-      The Datadog Operator can create them from `spec.global.secretBackend.roles`, but only in the namespaces it
-      watches. The Datadog Operator 1.32.0 that the [`install` script][install] deploys only watches the namespace of
-      the Datadog Agent for these objects: with a role for another namespace, such as the namespace of the
-      database, it logs `unable to get: <namespace>/<namespace>-datadog-secret-backend because of unknown namespace
-      for the cache`, and stops reconciling the whole `DatadogAgent`. Leave `roles` out, and create the Role and the
-      RoleBinding with the database, for example in its Helm chart.
+      The Datadog Operator can create them from `spec.global.secretBackend.roles`. With the Datadog Operator 1.32.0
+      that the [`install` script][install] deploys, a role for another namespace than the Datadog Agent's, such as the
+      namespace of the database, fails: the Datadog Operator logs `unable to get:
+      <namespace>/<namespace>-datadog-secret-backend because of unknown namespace for the cache`, and stops
+      reconciling the whole `DatadogAgent`. Leave `roles` out, and create the Role and the RoleBinding with the
+      database, for example in its Helm chart.
   - **Data Streams Monitoring:** the Datadog Agent also monitors the message broker, such as Kafka or RabbitMQ, with
     its integration ([Data Streams Monitoring setup][dd-dsm-setup]).
 
