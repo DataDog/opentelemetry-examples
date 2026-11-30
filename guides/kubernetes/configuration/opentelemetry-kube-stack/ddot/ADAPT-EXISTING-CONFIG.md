@@ -1236,8 +1236,8 @@ in [`values.yaml`][values] list them:
 | [Continuous Profiler][dd-profiler]         | `DD_PROFILING_ENABLED=true`. The profiles go to the Datadog Agent ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)), in the Datadog profile format |
 
 - **Conflicts:** if the user's workloads already set any of these, keep their values.
-- **Requirement:** Database Monitoring and Data Streams Monitoring also need the Datadog Agent on the other side of
-  the workload. The variables above only configure the SDK of the workload:
+- **Requirement:** Database Monitoring also needs the Datadog Agent on the other side of the workload. The variables
+  above only configure the SDK of the workload:
   - **Database Monitoring:** the Datadog Agent monitors the database with its integration, with Database Monitoring
     enabled and a monitoring user, for example the [PostgreSQL][dd-dbm-postgres] or [MySQL][dd-dbm-mysql]
     integration. On Kubernetes, configure it with Autodiscovery annotations on the database pods, or as a cluster check.
@@ -1259,12 +1259,16 @@ in [`values.yaml`][values] list them:
       <namespace>/<namespace>-datadog-secret-backend because of unknown namespace for the cache`, and stops
       reconciling the whole `DatadogAgent`. Leave `roles` out, and create the Role and the RoleBinding with the
       database, for example in its Helm chart.
-  - **Data Streams Monitoring:** the Datadog Agent also monitors the message broker, such as Kafka or RabbitMQ, with
-    its integration ([Data Streams Monitoring setup][dd-dsm-setup]).
 
-  Without the Datadog Agent side, report the feature as `blocked`. At level 1 of
-  [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes), keep the Datadog Agent's checks of these
-  databases and brokers when you disable its other features
+  Without the Datadog Agent's database integration, report Database Monitoring as `blocked`.
+- **Data Streams Monitoring:** the instrumented producers and consumers are enough: their SDK sends the pathways to
+  the Datadog Agent, through `DD_AGENT_HOST` ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)).
+  The Datadog Agent's integration of the message broker, such as Kafka or RabbitMQ, is optional: it adds the health
+  and the metrics of the broker ([Kafka][dd-dsm-kafka], [RabbitMQ][dd-dsm-rabbitmq],
+  [Data Streams Monitoring setup][dd-dsm-setup]). Keep an existing broker integration, and don't report Data Streams
+  Monitoring as `blocked` without one.
+- **Conflicts:** at level 1 of [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes), keep the
+  Datadog Agent's checks of the databases and the message brokers when you disable its other features
   ([A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)).
 - **Requirement:** when migrating a workload from the Datadog SDKs
   ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)), record the Datadog features enabled for it today, and set
@@ -2739,6 +2743,8 @@ does not appear.
 [dd-dbm]: https://docs.datadoghq.com/database_monitoring/
 [dd-dsm]: https://docs.datadoghq.com/data_streams/
 [dd-dsm-setup]: https://docs.datadoghq.com/data_streams/setup/
+[dd-dsm-kafka]: https://docs.datadoghq.com/data_streams/setup/technologies/kafka/#supported-kafka-deployments
+[dd-dsm-rabbitmq]: https://docs.datadoghq.com/data_streams/setup/technologies/rabbitmq/
 [spring-boot-structured-logging]: https://docs.spring.io/spring-boot/reference/features/logging.html#features.logging.structured
 [dd-secrets-management]: https://docs.datadoghq.com/agent/configuration/secrets-management/
 [dd-dbm-postgres]: https://docs.datadoghq.com/database_monitoring/setup_postgres/
