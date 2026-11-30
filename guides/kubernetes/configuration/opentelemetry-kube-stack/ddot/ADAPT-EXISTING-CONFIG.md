@@ -1148,6 +1148,15 @@ environment when the SDK is installed and configured manually.
   [OpenTelemetry API support][dd-otel-api] page. For example, the DDOT SDK for Python needs the `opentelemetry-sdk`
   and `opentelemetry-exporter-otlp` packages for metrics and logs, which the `ddtrace` package doesn't install. For
   logs, also choose one log path per workload ([S-10](#s-10-send-each-log-line-to-datadog-once)).
+- **Node.js: register the `TracerProvider` of the DDOT SDK.** The DDOT SDK for Node.js registers the OpenTelemetry
+  metrics and logs APIs by itself, with `DD_METRICS_OTEL_ENABLED` and `DD_LOGS_OTEL_ENABLED`, but not the tracing API.
+  Until the application registers its `TracerProvider`, the spans that the application creates with the OpenTelemetry
+  API, and the active span that it reads from it, are no-ops, for example the spans of `nestjs-otel`, or the trace ID
+  of a logger ([OpenTelemetry API support][dd-otel-api]). Register it at the start of the application:
+  `new tracer.TracerProvider().register()`, where `tracer` is `require('dd-trace')`. When the OpenTelemetry Operator
+  injects the SDK, it's loaded before the application, as `global._ddtrace`, which the application can test to
+  register the provider only then. Verify that `trace.getActiveSpan()` of the OpenTelemetry API returns a span inside a
+  request.
 - **Conflicts:** preserve explicit disables, `TracerProvider`, `MeterProvider`, or `LoggerProvider` registrations in
   application code, and alternative exporters until the user approves the migration. Record a signal-specific exception
   when the selected SDK cannot export that signal. Use the [OpenTelemetry API support][dd-otel-api] and
@@ -1763,6 +1772,21 @@ OTLP mode without sampling settings, whether they only export the sampled traces
     without parsing. Only the log events of the logging libraries that the SDK supports are exported. Exclude the
     container's log files from `file_log`, with a pattern of the form
     `/var/log/pods/<namespace>_<pod name prefix>*_*/<container name>/*.log` in its `exclude` list.
+- **Link the tailed logs to their traces:** log one JSON object per line, with the trace ID of the request in a
+  `dd.trace_id` or `trace_id` key, and its span ID in `dd.span_id` or `span_id`. Datadog parses the JSON lines that
+  the `daemon` OpenTelemetry Collector tails and exports with the Datadog exporter, and sets the trace ID of the log
+  from these keys, including the 32-hexadecimal-character trace IDs of the OpenTelemetry API. The
+  OpenTelemetry Collector doesn't need to parse the lines. For example:
+  - **Java, with Spring Boot 3.4 or later:** set `LOGGING_STRUCTURED_FORMAT_CONSOLE=logstash` in the container `env`.
+    Spring Boot then writes its logs in JSON, with the MDC, where the DDOT SDK Java agent puts `dd.trace_id`,
+    `dd.span_id`, `trace_id`, and `span_id` ([Spring Boot structured logging][spring-boot-structured-logging]).
+  - **Loggers that the SDK doesn't inject the IDs into,** such as the NestJS logger in Node.js, or the access log of
+    Gin in Go: write the JSON lines with the IDs of the active span, read from the OpenTelemetry API, which works with
+    the DDOT SDKs and with the upstream OpenTelemetry SDKs. In Node.js, register the `TracerProvider` of the DDOT SDK
+    first ([S-01](#s-01-enable-the-opentelemetry-mode-of-the-ddot-sdks)).
+
+  Verify: in the Log Explorer, search for `trace_id:<trace ID>` with the trace ID of a request, which finds the logs of
+  every service that the request went through.
 - **`DD_LOGS_OTEL_ENABLED=true` per language:** it always exports the logs that the application emits with the
   OpenTelemetry Logs API ([OpenTelemetry API support][dd-otel-api]). Only some DDOT SDKs also capture the
   application's usual logging library, in parallel with its existing output, such as the standard output. Their log
@@ -2438,10 +2462,6 @@ by the `daemon` OpenTelemetry Collector don't get, and how to restore them. To r
 the Datadog log integration pipelines, see `datadog.log.source` in
 [C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs).
 
-FIXME document how to parse the pod logs tailed by the `daemon` OpenTelemetry Collector to extract the trace and span
-IDs that Datadog log injection adds, such as `dd.trace_id` and `dd.span_id`, into the trace context of the log records,
-and which log layouts to use, so that the logs stay linked to the traces.
-
 ## Datadog Agent and Datadog Operator rules
 
 These rules use the Datadog Operator's `DatadogAgent` custom resource (`datadoghq.com/v2alpha1`), as in
@@ -2616,11 +2636,10 @@ Report these as `blocked` when the user's setup depends on them:
   [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes), when the Collector tails the pod logs
   instead of the Datadog Agent, the logs miss enrichments of the Datadog Agent. Set the `source` tag that selects the
   Datadog log integration pipelines with the `datadog.log.source` resource attribute
-  ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)). This guide doesn't yet document the
-  other enrichments, nor how to parse the `dd.trace_id` and `dd.span_id` that log injection adds, to keep the logs
-  linked to the traces (FIXMEs of
-  [S-13](#s-13-migrate-workloads-from-the-datadog-sdks)). Keep the Datadog Agent tailing the pod logs of the
-  workloads that depend on these, and report the move of their logs as `blocked`.
+  ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)), and link the logs to the traces
+  with JSON log lines ([S-10](#s-10-send-each-log-line-to-datadog-once)). This guide doesn't yet document the other
+  enrichments (FIXME of [S-13](#s-13-migrate-workloads-from-the-datadog-sdks)). Keep the Datadog Agent tailing the
+  pod logs of the workloads that depend on these, and report the move of their logs as `blocked`.
 - **Live Debugger for Go on arm64 with Linux >= 6.18:** Go probes fail to load with
   `invalid bpf_context access off=328 size=8` ([datadog-agent#57314][dd-agent-57314]). Use x86_64 nodes or an older
   arm64 kernel.
@@ -2718,6 +2737,7 @@ does not appear.
 [dd-dbm]: https://docs.datadoghq.com/database_monitoring/
 [dd-dsm]: https://docs.datadoghq.com/data_streams/
 [dd-dsm-setup]: https://docs.datadoghq.com/data_streams/setup/
+[spring-boot-structured-logging]: https://docs.spring.io/spring-boot/reference/features/logging.html#features.logging.structured
 [dd-secrets-management]: https://docs.datadoghq.com/agent/configuration/secrets-management/
 [dd-dbm-postgres]: https://docs.datadoghq.com/database_monitoring/setup_postgres/
 [dd-dbm-mysql]: https://docs.datadoghq.com/database_monitoring/setup_mysql/
