@@ -1794,6 +1794,10 @@ OTLP mode without sampling settings, whether they only export the sampled traces
 
   Verify: in the Log Explorer, search for `trace_id:<trace ID>` with the trace ID of a request, which finds the logs of
   every service that the request went through.
+
+  This path is verified with the DDOT Collector deployed with the OpenTelemetry Kube Stack Helm chart. The other
+  combinations of SDKs, log paths, and pipelines, such as plain-text lines or OTLP ingest in the Datadog Agent, are
+  under review in [OTEL-3491](https://datadoghq.atlassian.net/browse/OTEL-3491).
 - **`DD_LOGS_OTEL_ENABLED=true` per language:** it always exports the logs that the application emits with the
   OpenTelemetry Logs API ([OpenTelemetry API support][dd-otel-api]). Only some DDOT SDKs also capture the
   application's usual logging library, in parallel with its existing output, such as the standard output. Their log
