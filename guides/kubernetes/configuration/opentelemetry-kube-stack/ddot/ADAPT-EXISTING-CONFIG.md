@@ -1290,6 +1290,8 @@ in [`values.yaml`][values] list them:
   SDKs alongside a reachable Datadog Agent ([Data Streams Monitoring][dd-dsm]), through `DD_AGENT_HOST`
   ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)). Without a reachable Datadog Agent, the traces
   keep arriving over OTLP, but the Data Streams Monitoring data doesn't: report Data Streams Monitoring as `blocked`.
+  [OTEL-3492](https://datadoghq.atlassian.net/browse/OTEL-3492) tracks exporting the pathway statistics over OTLP
+  instead, for the DDOT SDK for Go.
   Full Data Streams Monitoring also monitors the message brokers themselves, such as Kafka or RabbitMQ, with the
   Datadog Agent's integration of the broker, which adds their health and their metrics ([Kafka][dd-dsm-kafka],
   [RabbitMQ][dd-dsm-rabbitmq], [Data Streams Monitoring setup][dd-dsm-setup]). This integration is optional: keep an
