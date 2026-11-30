@@ -88,6 +88,9 @@ Run the coding agent from the repository that owns the applications and deployme
    When no OTLP receiver exists yet, for example on a cluster that only runs a Datadog Agent, run this check after
    deploying the receiver that [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) selects, and
    before switching the first workload.
+   When the cluster has neither an OpenTelemetry Collector nor a Datadog Agent, there's no existing installation to
+   adapt: install the DDOT components with the [`install` script][install] first, then apply the application
+   workflow and the rules of the workloads.
    For Docker Compose or another non-Kubernetes deployment, find the application commands and environment,
    OpenTelemetry Collector service and configuration, and any Datadog Agent service, then apply only the application
    workflow and public OpenTelemetry Collector setup.
@@ -141,6 +144,20 @@ Preserve explicit disables and intentional secondary exporters until the user ap
 activation, such as two Java agents, two Node.js initialization hooks, a CLR profiler with another injection mechanism,
 or a Go binary compiled by two instrumentation tools.
 
+Also list the upstream OpenTelemetry instrumentation libraries that the application wires itself, in its code or
+through its dependencies. Examples are a `*Telemetry` wrapper of a client, such as
+`OkHttpTelemetry.builder(openTelemetry)` in Java, or an `-autoconfigure` artifact that registers itself through the
+Java service loader, such as `opentelemetry-aws-sdk-2.2-autoconfigure`. These libraries call the OpenTelemetry API,
+which the DDOT SDKs implement. They stay active when the upstream OpenTelemetry SDK of the application is disabled, for
+example with `otel.sdk.disabled: true` in a Spring Boot application, and they duplicate the DDOT SDK's own
+instrumentation of the same library: each call gets two client spans. For each library that the DDOT SDK also
+instruments, remove it, or register it only when the upstream OpenTelemetry SDK runs.
+
+When a deployment that isn't migrated still needs the upstream OpenTelemetry SDK that the application starts in its
+code, for example a Docker Compose setup, keep it, and start it only when no DDOT SDK is loaded. For example, the
+DDOT SDK for Node.js sets `global._ddtrace` when it loads. Gate the creation of the upstream instrumentations too, not
+only the start of the SDK: in Node.js, they patch the modules as soon as they're created.
+
 ### 2. Install or reuse one SDK
 
 Use the public setup documentation below only to install and activate the selected SDK. Use the
@@ -165,6 +182,14 @@ Check [OpenTelemetry API support][dd-otel-api] and the [OTLP export support matr
 version. Use the application's package manager and lockfile, pin the resolved version, and verify that exactly one
 loader, profiler, runtime agent such as a Java agent, or compile-time tool activates instrumentation. For Operator
 injection, take the current image reference from `instrumentation.<language>.image` in [`values.yaml`][values].
+
+Check that the runtime of the application is supported by the selected SDK version, from its
+[compatibility requirements][dd-compatibility], before switching the workload. Some SDKs don't load on an unsupported
+runtime, and don't log it by default. For example, the DDOT SDK for Node.js 6.x requires Node.js 22 or later. On
+Node.js 20, it aborts its own loading, and the application runs without it. The reason only shows with
+`DD_TRACE_DEBUG=true`, as `Found incompatible runtime Node.js <version>`. Upgrade the runtime of the image, or keep
+the workload on its current instrumentation. After the switch, check that the SDK logs its
+`DATADOG TRACER CONFIGURATION` startup line ([Verify and report](#verify-and-report)).
 
 ### 3. Move compatible configuration to environment variables
 
@@ -455,6 +480,10 @@ configures one OpenTelemetry Collector.
           annotations:
             resource.opentelemetry.io/datadog.log.source: java
     ```
+
+    The OpenTelemetry Operator copies every `resource.opentelemetry.io/*` annotation of the workloads it instruments
+    into `OTEL_RESOURCE_ATTRIBUTES`, including this one: the traces and metrics of the SDK then carry
+    `datadog.log.source` too, which is harmless.
 
   - **`host.id`, `cloud.provider`, and `cloud.account.id`:** set them whenever the OpenTelemetry Collector can discover them,
     typically with the `resource_detection` processor and the cloud provider's detector (`eks`, `aks`, `gke`...), so
@@ -820,6 +849,12 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
   with a `spec.nodeName=${env:K8S_NODE_NAME}` field selector, instead of `static_configs` targeting a Service, and
   delete the `service.name` and `service.instance.id` resource attributes the Prometheus receiver sets, as for
   `prometheus/cadvisor` in [`values.yaml`][values].
+- **Existing Prometheus metrics of the workloads:** the reference configuration doesn't scrape the pods that have
+  `prometheus.io/scrape` annotations, for example the metrics of Micrometer in a Spring Boot application. When a
+  Prometheus server or another component scrapes them today, keep it, or collect them in the `daemon` OpenTelemetry
+  Collector with a `prometheus` receiver, `kubernetes_sd_configs` with `role: pod`, and the same field selector on the
+  node, before removing it. Otherwise, report these metrics as `skipped`, with the reason, or move the application to
+  the OpenTelemetry Metrics API.
 - **Conflicts:** move existing middleware receivers from the `cluster` OpenTelemetry Collector or a standalone OpenTelemetry Collector Deployment
   to the `daemon` OpenTelemetry Collector. Keep in the `cluster` OpenTelemetry Collector the cluster-scope telemetry (kube-state-metrics,
   Kubernetes objects) and the middleware running outside the Kubernetes cluster, such as managed cloud databases,
@@ -998,6 +1033,11 @@ variables in the workload container instead of an `Instrumentation` custom resou
   `tracecontext` ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
 - **Conflicts:** if the user samples in the SDKs on purpose, keep their sampler and say so in the report: the APM trace
   metrics then only count the sampled traces.
+- **Conflicts:** the notes that the OpenTelemetry Kube Stack Helm chart prints after an installation also list the
+  OTLP endpoint of the `cluster` OpenTelemetry Collector for the SDKs configured manually. Use the `daemon`
+  OpenTelemetry Collector endpoint for every workload, as this rule requires
+  ([C-12](#c-12-collect-middleware-telemetry-from-the-daemon-opentelemetry-collector-on-the-same-node),
+  [C-13](#c-13-keep-the-daemon-opentelemetry-collectors-service-node-local)).
 
 ### O-05: Annotate workloads, and prevent double instrumentation
 
@@ -1018,6 +1058,12 @@ variables in the workload container instead of an `Instrumentation` custom resou
 - **Why:** the label stops the Datadog Cluster Agent's Admission Controller from also instrumenting the pod. It must be
   a label: the Datadog Cluster Agent's Admission Controller only reads pod labels, so a `podSelector` keyed on the
   OpenTelemetry annotations never matches.
+- **Conflicts:** when the Helm charts of the workloads already set an injection annotation for another deployment, for
+  example `inject-sdk` with the `Instrumentation` of another OpenTelemetry distribution, make the annotation a chart
+  value, keep its current value as the default, and set the DDOT one, such as `inject-java`, in the values of the
+  migrated environment. Changing the default switches the other deployment too. For example, `inject-java` with an
+  `Instrumentation` that sets `OTEL_SDK_DISABLED=false` runs an OpenTelemetry Spring Boot starter of the image next to
+  the injected Java agent.
 
 ### O-06: Instrument Go applications at compile time
 
@@ -1179,6 +1225,18 @@ in [`values.yaml`][values] list them:
 | [Continuous Profiler][dd-profiler]         | `DD_PROFILING_ENABLED=true`. The profiles go to the Datadog Agent ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)), in the Datadog profile format |
 
 - **Conflicts:** if the user's workloads already set any of these, keep their values.
+- **Requirement:** Database Monitoring and Data Streams Monitoring also need the Datadog Agent on the other side of
+  the workload. The variables above only configure the SDK of the workload:
+  - **Database Monitoring:** the Datadog Agent monitors the database with its integration, with Database Monitoring
+    enabled and a monitoring user, for example the [PostgreSQL][dd-dbm-postgres] or [MySQL][dd-dbm-mysql]
+    integration. On Kubernetes, configure it with Autodiscovery annotations on the database pods, or as a cluster check.
+  - **Data Streams Monitoring:** the Datadog Agent also monitors the message broker, such as Kafka or RabbitMQ, with
+    its integration ([Data Streams Monitoring setup][dd-dsm-setup]).
+
+  Without the Datadog Agent side, report the feature as `blocked`. At level 1 of
+  [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes), keep the Datadog Agent's checks of these
+  databases and brokers when you disable its other features
+  ([A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)).
 - **Requirement:** when migrating a workload from the Datadog SDKs
   ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)), record the Datadog features enabled for it today, and set
   the ones of the table above explicitly in its `env`
@@ -1759,7 +1817,9 @@ OTLP mode without sampling settings, whether they only export the sampled traces
   of S-08 stops the injection. Read them from a running pod, before the switch:
   - in the configuration line that the Datadog SDK logs at startup, for example `DATADOG TRACER CONFIGURATION` in
     Java, which has the `service`, `env`, and `version` in effect:
-    `kubectl logs <pod> --namespace <namespace> | grep 'DATADOG TRACER CONFIGURATION'`;
+    `kubectl logs <pod> --namespace <namespace> | grep 'DATADOG TRACER CONFIGURATION'`. Read it before the switch:
+    in the OpenTelemetry mode, the DDOT SDK Java agent logs `"env":null` when the environment comes from
+    `deployment.environment.name` in `OTEL_RESOURCE_ATTRIBUTES`, although Datadog shows the right `env`;
   - or in Datadog APM, in the tags of the service, or in the **SDK Configuration** tab of its **Service Config**.
   - when the startup line has no `env` but Datadog APM shows one, in the default `env` of the Datadog Agent. The
     Datadog Agent applies it to the traces that arrive without one, from its `apm_config.env` or `env` settings, or
@@ -2567,7 +2627,11 @@ Verify all of the following:
 5. **Runtime metrics:** when enabled, find runtime-specific metric names in Datadog and record whether they traveled by
    OTLP or DogStatsD. Successful application metrics do not establish runtime metrics delivery.
 6. **No duplicates:** confirm one expected trace tree per request, one copy of the marked log record, and the expected
-   metric series and points. Check both OpenTelemetry Collector and Datadog Agent paths.
+   metric series and points. Check both OpenTelemetry Collector and Datadog Agent paths. To find the client spans that
+   two instrumentations create for the same call, group the spans of each service by `operation_name` and
+   `@otel.library.name` in Datadog: for example, as many `http.client.request` spans as `okhttp.request` spans in a
+   Java service means that an upstream OpenTelemetry library and the DDOT SDK Java agent both instrument OkHttp
+   ([Inspect the existing setup](#1-inspect-the-existing-setup)).
 7. **Idempotence:** run the coding agent against the adapted repository again. It must report the setup as satisfied
    without changing dependencies, activation, global `TracerProvider`, `MeterProvider`, or `LoggerProvider`
    registration, exporter configuration, or deployment configuration.
@@ -2634,6 +2698,10 @@ does not appear.
 [dd-ddi]: https://docs.datadoghq.com/tracing/trace_collection/dynamic_instrumentation/
 [dd-dbm]: https://docs.datadoghq.com/database_monitoring/
 [dd-dsm]: https://docs.datadoghq.com/data_streams/
+[dd-dsm-setup]: https://docs.datadoghq.com/data_streams/setup/
+[dd-dbm-postgres]: https://docs.datadoghq.com/database_monitoring/setup_postgres/
+[dd-dbm-mysql]: https://docs.datadoghq.com/database_monitoring/setup_mysql/
+[dd-compatibility]: https://docs.datadoghq.com/tracing/trace_collection/compatibility/
 [dd-aap]: https://docs.datadoghq.com/security/application_security/
 [dd-iast]: https://docs.datadoghq.com/security/code_security/iast/
 [dd-sca]: https://docs.datadoghq.com/security/code_security/software_composition_analysis/
