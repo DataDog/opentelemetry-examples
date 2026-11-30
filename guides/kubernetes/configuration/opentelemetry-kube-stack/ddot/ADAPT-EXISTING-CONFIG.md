@@ -1230,6 +1230,24 @@ in [`values.yaml`][values] list them:
   - **Database Monitoring:** the Datadog Agent monitors the database with its integration, with Database Monitoring
     enabled and a monitoring user, for example the [PostgreSQL][dd-dbm-postgres] or [MySQL][dd-dbm-mysql]
     integration. On Kubernetes, configure it with Autodiscovery annotations on the database pods, or as a cluster check.
+    The queries of a workload link to its traces only when its SDK injects the Database Monitoring comments, which
+    the DDOT SDKs do with `DD_DBM_PROPAGATION_MODE`. The upstream OpenTelemetry SDKs don't, for example the
+    OpenTelemetry SDK for Go of the alternative of [O-06](#o-06-instrument-go-applications-at-compile-time).
+  - **Password of the monitoring user:** keep it in a Kubernetes Secret, and let the check read it with the
+    [secrets backend of the Datadog Agent][dd-secrets-management], for example
+    `"password": "ENC[k8s_secret@<namespace>/<Secret name>/<key>]"` in the check of the Autodiscovery annotation,
+    instead of writing it in the annotation. This needs two changes:
+    - **The secrets backend command,** which the reference [`datadog-agent.yaml`][dd-agent-yaml] doesn't set:
+      `spec.global.secretBackend.command: /readsecret_multiple_providers.sh` in the `DatadogAgent`, or
+      `datadog.secretBackend.command` with the `datadog` Helm chart.
+    - **Read access to the Secret,** for the ServiceAccount of the Datadog Agent DaemonSet: a Role with `get` on the
+      Secret, by its name in `resourceNames`, and a RoleBinding to the ServiceAccount, in the namespace of the Secret.
+      The Datadog Operator can create them from `spec.global.secretBackend.roles`, but only in the namespaces it
+      watches. The Datadog Operator 1.32.0 that the [`install` script][install] deploys only watches the namespace of
+      the Datadog Agent for these objects: with a role for another namespace, such as the namespace of the
+      database, it logs `unable to get: <namespace>/<namespace>-datadog-secret-backend because of unknown namespace
+      for the cache`, and stops reconciling the whole `DatadogAgent`. Leave `roles` out, and create the Role and the
+      RoleBinding with the database, for example in its Helm chart.
   - **Data Streams Monitoring:** the Datadog Agent also monitors the message broker, such as Kafka or RabbitMQ, with
     its integration ([Data Streams Monitoring setup][dd-dsm-setup]).
 
@@ -2699,6 +2717,7 @@ does not appear.
 [dd-dbm]: https://docs.datadoghq.com/database_monitoring/
 [dd-dsm]: https://docs.datadoghq.com/data_streams/
 [dd-dsm-setup]: https://docs.datadoghq.com/data_streams/setup/
+[dd-secrets-management]: https://docs.datadoghq.com/agent/configuration/secrets-management/
 [dd-dbm-postgres]: https://docs.datadoghq.com/database_monitoring/setup_postgres/
 [dd-dbm-mysql]: https://docs.datadoghq.com/database_monitoring/setup_mysql/
 [dd-compatibility]: https://docs.datadoghq.com/tracing/trace_collection/compatibility/
