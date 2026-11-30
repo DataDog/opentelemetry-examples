@@ -1244,21 +1244,17 @@ in [`values.yaml`][values] list them:
     The queries of a workload link to its traces only when its SDK injects the Database Monitoring comments, which
     the DDOT SDKs do with `DD_DBM_PROPAGATION_MODE`. The upstream OpenTelemetry SDKs don't, for example the
     OpenTelemetry SDK for Go of the alternative of [O-06](#o-06-instrument-go-applications-at-compile-time).
-  - **Password of the monitoring user:** keep it in a Kubernetes Secret, and let the check read it with the
-    [secrets backend of the Datadog Agent][dd-secrets-management], for example
-    `"password": "ENC[k8s_secret@<namespace>/<Secret name>/<key>]"` in the check of the Autodiscovery annotation,
-    instead of writing it in the annotation. This needs two changes:
-    - **The secrets backend command,** which the reference [`datadog-agent.yaml`][dd-agent-yaml] doesn't set:
-      `spec.global.secretBackend.command: /readsecret_multiple_providers.sh` in the `DatadogAgent`, or
-      `datadog.secretBackend.command` with the `datadog` Helm chart.
-    - **Read access to the Secret,** for the ServiceAccount of the Datadog Agent DaemonSet: a Role with `get` on the
-      Secret, by its name in `resourceNames`, and a RoleBinding to the ServiceAccount, in the namespace of the Secret.
-      The Datadog Operator can create them from `spec.global.secretBackend.roles`. With the Datadog Operator 1.32.0
-      that the [`install` script][install] deploys, a role for another namespace than the Datadog Agent's, such as the
-      namespace of the database, fails: the Datadog Operator logs `unable to get:
-      <namespace>/<namespace>-datadog-secret-backend because of unknown namespace for the cache`, and stops
-      reconciling the whole `DatadogAgent`. Leave `roles` out, and create the Role and the RoleBinding with the
-      database, for example in its Helm chart.
+  - **Password of the monitoring user:** keep it in a Kubernetes Secret, and let the check read it with the secrets
+    backend of the Datadog Agent, with `"password": "ENC[k8s_secret@<namespace>/<Secret name>/<key>]"`, instead of
+    writing it in the Autodiscovery annotation. Set up the secrets backend as the
+    [secrets management documentation][dd-secrets-k8s-namespaces] describes for a Secret in another namespace than the
+    Datadog Agent's. The reference [`datadog-agent.yaml`][dd-agent-yaml] doesn't set the secrets backend command.
+    **Conflicts:** when `spec.global.secretBackend.roles` lists the namespace of the Secret, the Datadog Operator must
+    also watch that namespace. The Datadog Operator that the [`install` script][install] deploys doesn't: it logs
+    `unable to get: <namespace>/<namespace>-datadog-secret-backend because of unknown namespace for the cache`, and
+    stops reconciling the whole `DatadogAgent`. Add the namespace to the namespaces that the Datadog Operator watches,
+    or create the Role and the RoleBinding of the documentation yourself, for example in the Helm chart of the
+    database.
 
   Without the Datadog Agent's database integration, report Database Monitoring as `blocked`.
 - **Data Streams Monitoring:** the instrumented producers and consumers are enough: their SDK sends the pathways to
@@ -2746,7 +2742,7 @@ does not appear.
 [dd-dsm-kafka]: https://docs.datadoghq.com/data_streams/setup/technologies/kafka/#supported-kafka-deployments
 [dd-dsm-rabbitmq]: https://docs.datadoghq.com/data_streams/setup/technologies/rabbitmq/
 [spring-boot-structured-logging]: https://docs.spring.io/spring-boot/reference/features/logging.html#features.logging.structured
-[dd-secrets-management]: https://docs.datadoghq.com/agent/configuration/secrets-management/
+[dd-secrets-k8s-namespaces]: https://docs.datadoghq.com/agent/configuration/secrets-management/#example-reading-a-kubernetes-secret-across-namespaces
 [dd-dbm-postgres]: https://docs.datadoghq.com/database_monitoring/setup_postgres/
 [dd-dbm-mysql]: https://docs.datadoghq.com/database_monitoring/setup_mysql/
 [dd-compatibility]: https://docs.datadoghq.com/tracing/trace_collection/compatibility/
