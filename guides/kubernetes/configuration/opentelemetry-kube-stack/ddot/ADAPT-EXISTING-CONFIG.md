@@ -1236,33 +1236,38 @@ in [`values.yaml`][values] list them:
 | [Continuous Profiler][dd-profiler]         | `DD_PROFILING_ENABLED=true`. The profiles go to the Datadog Agent ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)), in the Datadog profile format |
 
 - **Conflicts:** if the user's workloads already set any of these, keep their values.
-- **Requirement:** Database Monitoring also needs the Datadog Agent on the other side of the workload. The variables
-  above only configure the SDK of the workload:
-  - **Database Monitoring:** the Datadog Agent monitors the database with its integration, with Database Monitoring
-    enabled and a monitoring user, for example the [PostgreSQL][dd-dbm-postgres] or [MySQL][dd-dbm-mysql]
-    integration. On Kubernetes, configure it with Autodiscovery annotations on the database pods, or as a cluster check.
-    The queries of a workload link to its traces only when its SDK injects the Database Monitoring comments, which
-    the DDOT SDKs do with `DD_DBM_PROPAGATION_MODE`. The upstream OpenTelemetry SDKs don't, for example the
-    OpenTelemetry SDK for Go of the alternative of [O-06](#o-06-instrument-go-applications-at-compile-time).
-  - **Password of the monitoring user:** keep it in a Kubernetes Secret, and let the check read it with the secrets
-    backend of the Datadog Agent, with `"password": "ENC[k8s_secret@<namespace>/<Secret name>/<key>]"`, instead of
-    writing it in the Autodiscovery annotation. Set up the secrets backend as the
-    [secrets management documentation][dd-secrets-k8s-namespaces] describes for a Secret in another namespace than the
-    Datadog Agent's. The reference [`datadog-agent.yaml`][dd-agent-yaml] doesn't set the secrets backend command.
-    **Conflicts:** when `spec.global.secretBackend.roles` lists the namespace of the Secret, the Datadog Operator must
-    also watch that namespace. The Datadog Operator that the [`install` script][install] deploys doesn't: it logs
-    `unable to get: <namespace>/<namespace>-datadog-secret-backend because of unknown namespace for the cache`, and
-    stops reconciling the whole `DatadogAgent`. Add the namespace to the namespaces that the Datadog Operator watches,
-    or create the Role and the RoleBinding of the documentation yourself, for example in the Helm chart of the
-    database.
+- **Database Monitoring:** the DDOT SDKs do the application side, SQL query-level tracing, with no Datadog Agent:
+  `DD_DBM_PROPAGATION_MODE` injects the Database Monitoring comments that link the queries of a workload to its
+  traces. The upstream OpenTelemetry SDKs don't inject them, for example the OpenTelemetry SDK for Go of the
+  alternative of [O-06](#o-06-instrument-go-applications-at-compile-time). Full Database Monitoring also monitors the
+  database servers:
+  - **With the Datadog Agent,** for every database server that Database Monitoring supports: the Datadog Agent monitors
+    the database with its integration, with Database Monitoring enabled and a monitoring user, for example the
+    [PostgreSQL][dd-dbm-postgres] or [MySQL][dd-dbm-mysql] integration. On Kubernetes, configure it with Autodiscovery
+    annotations on the database pods, or as a cluster check.
+  - **With an OpenTelemetry Collector, in Preview,** for PostgreSQL only: the DDOT Collector or the upstream
+    OpenTelemetry Collector monitors PostgreSQL with the `postgresql` receiver of recent versions, and full Database
+    Monitoring works with OpenTelemetry components only, with no Datadog Agent. The other database servers, such as
+    MySQL, still need the Datadog Agent for full Database Monitoring.
+  - **Password of the monitoring user,** with the Datadog Agent: keep it in a Kubernetes Secret, and let the check read
+    it with the secrets backend of the Datadog Agent, with
+    `"password": "ENC[k8s_secret@<namespace>/<Secret name>/<key>]"`, instead of writing it in the Autodiscovery
+    annotation. Set up the secrets backend as the [secrets management documentation][dd-secrets-k8s-namespaces]
+    describes for a Secret in another namespace than the Datadog Agent's. The reference [`datadog-agent.yaml`][dd-agent-yaml] doesn't set the secrets backend command. **Conflicts:**
+    when `spec.global.secretBackend.roles` lists the namespace of the Secret, the Datadog Operator must also watch that
+    namespace. The Datadog Operator that the [`install` script][install] deploys doesn't: it logs `unable to get:
+    <namespace>/<namespace>-datadog-secret-backend because of unknown namespace for the cache`, and stops reconciling
+    the whole `DatadogAgent`. Add the namespace to the namespaces that the Datadog Operator watches, or create the Role
+    and the RoleBinding of the documentation yourself, for example in the Helm chart of the database.
 
-  Without the Datadog Agent's database integration, report Database Monitoring as `blocked`.
-- **Data Streams Monitoring:** the instrumented producers and consumers are enough: their SDK sends the pathways to
-  the Datadog Agent, through `DD_AGENT_HOST` ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)).
-  The Datadog Agent's integration of the message broker, such as Kafka or RabbitMQ, is optional: it adds the health
-  and the metrics of the broker ([Kafka][dd-dsm-kafka], [RabbitMQ][dd-dsm-rabbitmq],
-  [Data Streams Monitoring setup][dd-dsm-setup]). Keep an existing broker integration, and don't report Data Streams
-  Monitoring as `blocked` without one.
+  Without the monitoring of the database servers, report full Database Monitoring as `blocked`, and the SQL
+  query-level tracing of the DDOT SDKs as `applied`.
+- **Data Streams Monitoring:** the DDOT SDKs instrument the applications that produce and consume the messages, with
+  no Datadog Agent. Full Data Streams Monitoring also monitors the message brokers themselves, such as Kafka or
+  RabbitMQ, with the Datadog Agent's integration of the broker, which adds their health and their metrics
+  ([Kafka][dd-dsm-kafka], [RabbitMQ][dd-dsm-rabbitmq], [Data Streams Monitoring setup][dd-dsm-setup]). Keep an
+  existing broker integration, and don't report the Data Streams Monitoring of the applications as `blocked` without
+  one.
 - **Conflicts:** at level 1 of [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes), keep the
   Datadog Agent's checks of the databases and the message brokers when you disable its other features
   ([A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)).
