@@ -1724,6 +1724,10 @@ connector of the upstream OpenTelemetry Collector Contrib scales the trace metri
 - **Conflicts:** the variables apply to every process that the container starts, not only to the application. For
   example, an entrypoint that runs the tests with the Datadog SDK, such as `pytest --ddtrace`, or database migrations,
   before starting the server, runs them in the OpenTelemetry mode too. Check the entrypoint and the startup scripts.
+- **Conflicts:** define each variable once in the container `env`, and check the variables that the chart or its
+  values already set, for example through an `envDict` value of the `datadog` Helm chart. Helm 4 installs with
+  server-side apply, which rejects a duplicate variable name, such as `duplicate entries for key
+  [name="DD_OTELCOLLECTOR_ENABLED"]`. Helm 3 and `kubectl apply` only warn, and keep one of the definitions.
 
 ### S-09: Configure a Java agent bundled in the container image
 
@@ -2338,7 +2342,11 @@ connector of the upstream OpenTelemetry Collector Contrib scales the trace metri
     - Python: the `flask.request` spans become `http.server.request`, and `trace.flask.request.hits` becomes
       `trace.http.server.request.hits`;
     - Node.js: part of the `web.request` and `http.request` spans become `http.server.request`,
-      `http.client.request`, and `client.request`.
+      `http.client.request`, and `client.request`;
+    - Python and Node.js: the internal spans of the frameworks, such as the Django middleware spans
+      (`django.middleware`), the Express middleware spans (`express.middleware`), and the GraphQL `parse`, `validate`,
+      and resolver spans, get the `Internal` operation name, with their resource names unchanged. Observed with
+      `ddtrace` 4.17.2 and `dd-trace` 6.21.0, through the DDOT Collector bundled in Datadog Agent 7.86.0.
 
     Before switching a Python or Node.js workload, list the monitors, SLOs, and dashboards that use its trace metrics
     or filter on `operation_name`, and update them with the resource names below. The service name must also stay the
