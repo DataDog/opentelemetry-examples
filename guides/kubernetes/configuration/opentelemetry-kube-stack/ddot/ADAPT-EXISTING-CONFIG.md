@@ -2351,9 +2351,9 @@ connector of the upstream OpenTelemetry Collector Contrib scales the trace metri
       for `Process.Start` with the `internal` span kind, also get the `Internal` operation name, with the command as
       their resource name, such as `/bin/bash`. Observed with the .NET tracer 3.59.0, through the same DDOT Collector.
 
-    Before switching a Python, Node.js, or .NET workload, list the monitors, SLOs, and dashboards that use its trace metrics
-    or filter on `operation_name`, and update them with the resource names below. The service name must also stay the
-    same: take `service.name` from the existing `DD_SERVICE` or `tags.datadoghq.com/service` value, or from the service
+    Before switching a Python, Node.js, or .NET workload, list the monitors, SLOs, and dashboards that use its trace
+    metrics or filter on `operation_name`, and update them with the resource names below. The service name must also
+    stay the same: take `service.name` from the existing `DD_SERVICE` or `tags.datadoghq.com/service` value, or from the service
     name in effect today ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)).
     Otherwise, the migrated workload appears as a new APM service.
   - **Resource names and HTTP tags:** with the OpenTelemetry semantic conventions of
