@@ -2342,7 +2342,9 @@ connector of the upstream OpenTelemetry Collector Contrib scales the trace metri
     - Python: the `flask.request` spans become `http.server.request`, and `trace.flask.request.hits` becomes
       `trace.http.server.request.hits`;
     - Node.js: part of the `web.request` and `http.request` spans become `http.server.request`,
-      `http.client.request`, and `client.request`;
+      `http.client.request`, and `client.request`. The Redis spans, `redis.command` with the `redis` span type in the
+      default mode, also become `client.request`, with the `http` span type and the command as resource name, such as
+      `GET`, observed with `dd-trace` 6.21.0. The MongoDB spans keep `mongodb.query` and the `mongodb` span type;
     - Python and Node.js: the internal spans of the frameworks, such as the Django middleware spans
       (`django.middleware`), the Express middleware spans (`express.middleware`), and the GraphQL `parse`, `validate`,
       and resolver spans, get the `Internal` operation name, with their resource names unchanged. Observed with
