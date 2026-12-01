@@ -17,12 +17,12 @@ opentelemetry-operator:
     collectorImage:
 {{- if .DDOT}}
       #  repository: otel/opentelemetry-collector-contrib
-      #  tag: "0.165.0"
+      #  tag: "0.166.0"
       repository: datadog/ddot-collector
       tag: 7.86.0
 {{- else}}
       repository: otel/opentelemetry-collector-contrib
-      tag: "0.165.0"
+      tag: "0.166.0"
 {{- end}}
 
 kubeStateMetrics:
