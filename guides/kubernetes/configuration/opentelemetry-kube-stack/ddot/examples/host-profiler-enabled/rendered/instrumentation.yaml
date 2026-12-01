@@ -44,7 +44,7 @@ spec:
   java:
     image: datadog/dd-otel-autoinstrumentation-java:1.69.1-preview
   nodejs:
-    image: datadog/dd-otel-autoinstrumentation-js:6.26-preview
+    image: datadog/dd-otel-autoinstrumentation-js:6.27-preview
   python:
     image: datadog/dd-otel-autoinstrumentation-python:4.17.2-preview
   dotnet:
