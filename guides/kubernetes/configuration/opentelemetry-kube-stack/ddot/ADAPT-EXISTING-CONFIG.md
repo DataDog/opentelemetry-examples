@@ -2388,9 +2388,13 @@ connector of the upstream OpenTelemetry Collector Contrib scales the trace metri
     the Datadog API, such as `@Trace` and `datadog.trace.api` in Java, the OpenTracing API through `dd-trace-ot` or
     `GlobalTracer`, `Datadog::Tracing` in Ruby, and patches of the internals of the SDK, such as a replacement of the
     `finish` method of the spans of `dd-trace` in Node.js to rewrite their tags. These spans and tags go through the
-    OpenTelemetry mode too, which this guide doesn't test: on the canary workload, check that these spans arrive,
-    with the tags that the code sets, such as `peer.service`. A patch that reads the Datadog tag names, such as
-    `out.host`, can miss the OpenTelemetry names of
+    OpenTelemetry mode too. In Java, with `dd-java-agent` 1.69.1, the spans of the OpenTracing API, such as
+    `GlobalTracer.get().buildSpan(...)`, and of `@Trace` are exported over OTLP with their Datadog operation and
+    resource names, and in the same trace as the instrumented spans. A service set on a span with
+    `setTag(DDTags.SERVICE_NAME, ...)` stays the service of that span, with the workload's service as its
+    `base_service`, as in the default mode. The other languages and the patches of SDK internals aren't tested in
+    this repository: on the canary workload, check that these spans arrive, with the tags that the code sets, such as
+    `peer.service`. A patch that reads the Datadog tag names, such as `out.host`, can miss the OpenTelemetry names of
     [S-01](#s-01-enable-the-opentelemetry-mode-of-the-ddot-sdks), such as `server.address`.
   - **Runtime metrics:** their names change to the OpenTelemetry names, for example `jvm.memory.used` for the JVM.
     Datadog maps them for the service page and the default runtime dashboards
