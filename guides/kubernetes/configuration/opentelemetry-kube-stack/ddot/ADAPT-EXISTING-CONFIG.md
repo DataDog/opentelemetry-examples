@@ -1400,10 +1400,11 @@ DogStatsD paths required by the workload.
 
 FIXME check in the source code of the other DDOT SDKs (Python, Node.js, Go, .NET) whether runtime
 metrics go over OTLP or DogStatsD in the OpenTelemetry mode, from which version, with which metric names, and whether
-`DD_RUNTIME_METRICS_ENABLED` is needed. Then add a per-language item, as for Java. Also check which sampler they use in
-OTLP mode without sampling settings, whether they only export the sampled traces with their probability in the
-`tracestate`, as `dd-java-agent` does ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)), and whether the
-`datadog` connector of the upstream OpenTelemetry Collector Contrib scales the trace metrics with it.
+`DD_RUNTIME_METRICS_ENABLED` is needed. Then add a per-language item, as for Java. Also check which sampler Python,
+Node.js, and .NET use in OTLP mode without sampling settings: Go uses `parentbased_always_on`
+([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)). For the four of them, check whether they only export the
+sampled traces with their probability in the `tracestate`, as `dd-java-agent` does, and whether the `datadog`
+connector of the upstream OpenTelemetry Collector Contrib scales the trace metrics with it.
 
 ### S-08: Configure the SDKs of workloads without the OpenTelemetry Operator
 
@@ -2390,6 +2391,8 @@ OTLP mode without sampling settings, whether they only export the sampled traces
     Without `DD_TRACE_SAMPLE_RATE`, sampling rules, or Remote Configuration sampling, `dd-java-agent` keeps all the
     traces in OTLP mode, as the OpenTelemetry `parentbased_always_on` sampler does, and the ingested spans of a busy
     service can grow a lot (OTEL-3477). With sampling rules, it also keeps the traces that no rule matches.
+    `dd-trace-go` v2.12.0 does the same: without sampling settings, its startup configuration line reports
+    `"OTEL_TRACES_SAMPLER":"parentbased_always_on"` in OTLP mode.
     Before the switch, record the ingested spans of the service, for example with the
     `datadog.estimated_usage.apm.ingested_spans` metric, and compare them after the switch of the canary workload.
     Then sample in one of two places:
