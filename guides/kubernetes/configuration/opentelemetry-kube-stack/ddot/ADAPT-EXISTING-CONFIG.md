@@ -494,8 +494,8 @@ configures one OpenTelemetry Collector.
     `'[{"source": "java"}]'`, and every container of the pod has one with the same `source`, add this annotation with
     the same value: it's the OpenTelemetry equivalent. A container without this annotation, such as a sidecar, gets
     another source from the Datadog Agent, for example the name of its image, so it counts as a different source.
-    `k8s_attributes` with `extract.otel_annotations: true` adds the attribute to the logs that the SDKs export over OTLP and to the pod logs that the `daemon` OpenTelemetry Collector
-    tails:
+    `k8s_attributes` with `extract.otel_annotations: true` adds the attribute to the logs that the SDKs export over
+    OTLP and to the pod logs that the `daemon` OpenTelemetry Collector tails:
 
     ```yaml
     spec:
