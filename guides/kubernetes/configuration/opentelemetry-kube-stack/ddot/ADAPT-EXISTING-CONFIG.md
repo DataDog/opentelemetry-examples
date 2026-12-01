@@ -2351,10 +2351,14 @@ connector of the upstream OpenTelemetry Collector Contrib scales the trace metri
       `ddtrace` 4.17.2 and `dd-trace` 6.21.0, through the DDOT Collector bundled in Datadog Agent 7.86.0;
     - .NET: the spans of the process integration, `command_execution` in the default mode, which the tracer creates
       for `Process.Start` with the `internal` span kind, also get the `Internal` operation name, with the command as
-      their resource name, such as `/bin/bash`. Observed with the .NET tracer 3.59.0, through the same DDOT Collector.
+      their resource name, such as `/bin/bash`. Observed with the .NET tracer 3.59.0, through the same DDOT Collector;
+    - Go: the HTTP server spans of `net/http` get the `http.server.request` operation name, observed with
+      `dd-trace-go` v2.12.0, through the same DDOT Collector.
 
-    Before switching a Python, Node.js, or .NET workload, list the monitors, SLOs, and dashboards that use its trace
-    metrics or filter on `operation_name`, and update them with the resource names below. The service name must also
+    [OTEL-3496](https://datadoghq.atlassian.net/browse/OTEL-3496) tracks these changes, their impacts, and the options
+    to keep the Datadog operation names. Until then, before switching a workload in another language than Java, list
+    the monitors, SLOs, and dashboards that use its trace metrics or filter on `operation_name`, and update them with
+    the resource names below. The service name must also
     stay the same: take `service.name` from the existing `DD_SERVICE` or `tags.datadoghq.com/service` value, or from
     the service name in effect today
     ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). Otherwise, the
