@@ -2353,9 +2353,10 @@ connector of the upstream OpenTelemetry Collector Contrib scales the trace metri
 
     Before switching a Python, Node.js, or .NET workload, list the monitors, SLOs, and dashboards that use its trace
     metrics or filter on `operation_name`, and update them with the resource names below. The service name must also
-    stay the same: take `service.name` from the existing `DD_SERVICE` or `tags.datadoghq.com/service` value, or from the service
-    name in effect today ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)).
-    Otherwise, the migrated workload appears as a new APM service.
+    stay the same: take `service.name` from the existing `DD_SERVICE` or `tags.datadoghq.com/service` value, or from
+    the service name in effect today
+    ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). Otherwise, the
+    migrated workload appears as a new APM service.
   - **Resource names and HTTP tags:** with the OpenTelemetry semantic conventions of
     [S-01](#s-01-enable-the-opentelemetry-mode-of-the-ddot-sdks), `DD_TRACE_OTEL_SEMANTICS_ENABLED=true`, some
     resource names and the HTTP tags change:
