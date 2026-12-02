@@ -2046,7 +2046,11 @@ OTLP mode without sampling settings, whether they only export the sampled traces
   component of the OpenTelemetry Collector Contrib, and it applies the OpenTelemetry Kubernetes conventions to all the
   telemetry ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)). The Datadog Operator doesn't
   set it up: its default configuration of the bundled DDOT Collector only has the `infraattributes` processor, and the
-  ClusterRole of the Datadog Agent doesn't allow `k8s_attributes` to watch the pods. Three changes are needed:
+  ClusterRole of the Datadog Agent doesn't allow `k8s_attributes` to watch the pods. Three changes are needed. All
+  three are workarounds ([instructions for coding agents](#instructions-for-coding-agents), step 7), with the Datadog
+  Operator and with the `datadog` Helm chart: [OTEL-3474](https://datadoghq.atlassian.net/browse/OTEL-3474) tracks
+  applying the OpenTelemetry Kubernetes conventions in the bundled DDOT Collector with a single setting, while keeping
+  its default configuration. Remove the three changes once the Datadog Agent offers it:
   1. **The Collector configuration:** in `spec.features.otelCollector.conf.configData`, which replaces the default
      configuration, add the `k8s_attributes` processor of
      [C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs), with its `filter`,
@@ -2170,7 +2174,9 @@ OTLP mode without sampling settings, whether they only export the sampled traces
   - **Image:** the `otel-agent` container uses the `ddot-collector` image, with the tag of `agents.image.tag`, from
     Datadog Agent 7.67.0 (`datadog.otelCollector.useStandaloneImage: true`, the default). The chart rejects a tag with
     the `-full` suffix in this mode.
-  - **Configuration:** `datadog.otelCollector.config` replaces the default configuration, as `configData` does.
+  - **Configuration:** `datadog.otelCollector.config` replaces the default configuration, as `configData` does. As
+    with the Datadog Operator, this configuration and the RBAC and node name workarounds below are only needed until
+    [OTEL-3474](https://datadoghq.atlassian.net/browse/OTEL-3474) is done.
   - **RBAC:** the chart creates the ClusterRole of the pods, namespaces, and ReplicaSets itself
     (`datadog.otelCollector.rbac.create: true`, the default) when `datadog.otelCollector.config` has a processor whose
     name starts with `k8sattributes`, the deprecated name of `k8s_attributes`. It doesn't detect the `k8s_attributes`
