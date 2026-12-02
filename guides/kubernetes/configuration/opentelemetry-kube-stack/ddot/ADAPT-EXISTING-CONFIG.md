@@ -2481,14 +2481,15 @@ and confirm on a deployment the overcount of S-13 with `ddtrace` and the .NET tr
       the exported spans: from `dd-java-agent` 1.67.0, and in `ddtrace` 4.17.2, `dd-trace` 6.21.0, `dd-trace-go`
       v2.12.0, and the .NET tracer 3.59.0. The DDOT SDK Java agent, `dd-trace`, and `dd-trace-go` only export the
       sampled traces; `ddtrace` and the .NET tracer also export the dropped ones, which the bundled DDOT Collector
-      drops.
+      drops. The `datadog` connector scales the APM trace metrics back up with this probability from Datadog Agent
+      7.82.0, in the bundled DDOT Collector and the DDOT Collector: with earlier versions, the trace metrics only count
+      the sampled traces.
+
       **Conflicts:** don't sample in `ddtrace` or the .NET tracer while the `datadog` connector computes the APM trace
-      metrics. They put the same `th` value on the dropped traces as on the sampled ones, and the connector, from
-      Datadog Agent 7.86.0 source, weights every span it receives by the inverse of that probability, whether the
-      trace was sampled or not. The trace metrics are then multiplied by that inverse: ten times too high with a 10%
-      sample rate. For these two SDKs, sample in the OpenTelemetry Collector, after the connector. The `datadog` connector scales the APM trace
-      metrics back up with this probability from Datadog Agent 7.82.0, in the bundled DDOT Collector and the DDOT
-      Collector: with earlier versions, the trace metrics only count the sampled traces.
+      metrics. They put the same `th` value on the dropped traces as on the sampled ones. Per the Datadog Agent 7.86.0
+      source, the connector weights every span it receives by the inverse of that probability, whether the trace was
+      sampled or not, so the trace metrics are multiplied by that inverse: ten times too high with a 10% sample rate.
+      For these two SDKs, sample in the OpenTelemetry Collector, after the connector.
 
     Keep the existing `DD_TRACE_SAMPLE_RATE`, `DD_TRACE_SAMPLING_RULES`, and `-Ddd.trace.sampl*` settings: they still
     apply ([S-09](#s-09-configure-a-java-agent-bundled-in-the-container-image)).
