@@ -1416,8 +1416,7 @@ metrics go over OTLP or DogStatsD with the DDOT SDKs, from which version, with w
 `DD_RUNTIME_METRICS_ENABLED` is needed. Then add a per-language item, as for Java. The sampling
 behavior of the five DDOT SDKs is in [S-13](#s-13-migrate-workloads-from-the-datadog-sdks). Still to check: whether
 the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales the trace metrics with the `th` value,
-and whether the `datadog` connector counts the dropped traces that `ddtrace` and the .NET tracer export on top of
-scaling the sampled ones, which would overcount.
+and confirm on a deployment the overcount of S-13 with `ddtrace` and the .NET tracer, found in the source only.
 
 ### S-08: Configure the SDKs of workloads without the OpenTelemetry Operator
 
@@ -2482,7 +2481,12 @@ scaling the sampled ones, which would overcount.
       the exported spans: from `dd-java-agent` 1.67.0, and in `ddtrace` 4.17.2, `dd-trace` 6.21.0, `dd-trace-go`
       v2.12.0, and the .NET tracer 3.59.0. The DDOT SDK Java agent, `dd-trace`, and `dd-trace-go` only export the
       sampled traces; `ddtrace` and the .NET tracer also export the dropped ones, which the bundled DDOT Collector
-      drops. The `datadog` connector scales the APM trace
+      drops.
+      **Conflicts:** don't sample in `ddtrace` or the .NET tracer while the `datadog` connector computes the APM trace
+      metrics. They put the same `th` value on the dropped traces as on the sampled ones, and the connector, from
+      Datadog Agent 7.86.0 source, weights every span it receives by the inverse of that probability, whether the
+      trace was sampled or not. The trace metrics are then multiplied by that inverse: ten times too high with a 10%
+      sample rate. For these two SDKs, sample in the OpenTelemetry Collector, after the connector. The `datadog` connector scales the APM trace
       metrics back up with this probability from Datadog Agent 7.82.0, in the bundled DDOT Collector and the DDOT
       Collector: with earlier versions, the trace metrics only count the sampled traces.
 
