@@ -1413,11 +1413,11 @@ DogStatsD paths required by the workload.
 
 FIXME check in the source code of the other DDOT SDKs (Python, Node.js, Go, .NET) whether runtime
 metrics go over OTLP or DogStatsD with the DDOT SDKs, from which version, with which metric names, and whether
-`DD_RUNTIME_METRICS_ENABLED` is needed. Then add a per-language item, as for Java. Without sampling settings, Python,
-Node.js, Go, and .NET keep all the traces ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)). For the four of
-them, check whether they only export the
-sampled traces with their probability in the `tracestate`, as `dd-java-agent` does, and whether the `datadog`
-connector of the upstream OpenTelemetry Collector Contrib scales the trace metrics with it.
+`DD_RUNTIME_METRICS_ENABLED` is needed. Then add a per-language item, as for Java. The sampling
+behavior of the five DDOT SDKs is in [S-13](#s-13-migrate-workloads-from-the-datadog-sdks). Still to check: whether
+the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales the trace metrics with the `th` value,
+and whether the `datadog` connector counts the dropped traces that `ddtrace` and the .NET tracer export on top of
+scaling the sampled ones, which would overcount.
 
 ### S-08: Configure the SDKs of workloads without the OpenTelemetry Operator
 
@@ -2442,11 +2442,11 @@ connector of the upstream OpenTelemetry Collector Contrib scales the trace metri
     `DD_SPAN_SAMPLING_RULES` only keeps spans of the traces that the SDK drops, so it has no effect until trace
     sampling is set in the SDK. For example, Shopist's `coupon-django` sets `DD_SPAN_SAMPLING_RULES` and no trace
     sampling, so with the DDOT SDK it keeps every trace. Once traces are dropped, it depends on the SDK:
-    - `ddtrace` and the .NET tracer, without client-side trace metrics, export the dropped traces with the
-      matching spans marked, and the bundled DDOT Collector keeps those spans. The rules work.
+    - The DDOT SDK Java agent exports the sampled traces and the spans that the rules keep. `ddtrace` and the .NET
+      tracer, without client-side trace metrics, export the dropped traces with the matching spans marked, and the
+      bundled DDOT Collector keeps those spans. The rules work.
     - `dd-trace` and `dd-trace-go` don't export the dropped traces at all, so the spans that the rules keep never
       leave the SDK. The rules don't work: sample in the OpenTelemetry Collector instead.
-    - The DDOT SDK Java agent isn't checked.
 
     The rules match the span names of the Datadog SDK, such as `django.view.get`, while Datadog can show the kept
     spans under other operation names, such as `Internal`.
@@ -2478,8 +2478,11 @@ connector of the upstream OpenTelemetry Collector Contrib scales the trace metri
 
     - **In the SDK,** with `DD_TRACE_SAMPLE_RATE`, `DD_TRACE_SAMPLING_RULES`, or Remote Configuration sampling, which
       still apply with the DDOT SDKs, with the `DD_TRACE_RATE_LIMIT` limit, 100 traces per second by default. This also
-      reduces the network traffic. The SDK only exports the sampled traces, with their sampling probability in the
-      `th` value of the W3C `tracestate`, from `dd-java-agent` 1.67.0. The `datadog` connector scales the APM trace
+      reduces the network traffic. The SDK sets the sampling probability in the `th` value of the W3C `tracestate` of
+      the exported spans: from `dd-java-agent` 1.67.0, and in `ddtrace` 4.17.2, `dd-trace` 6.21.0, `dd-trace-go`
+      v2.12.0, and the .NET tracer 3.59.0. The DDOT SDK Java agent, `dd-trace`, and `dd-trace-go` only export the
+      sampled traces; `ddtrace` and the .NET tracer also export the dropped ones, which the bundled DDOT Collector
+      drops. The `datadog` connector scales the APM trace
       metrics back up with this probability from Datadog Agent 7.82.0, in the bundled DDOT Collector and the DDOT
       Collector: with earlier versions, the trace metrics only count the sampled traces.
 
