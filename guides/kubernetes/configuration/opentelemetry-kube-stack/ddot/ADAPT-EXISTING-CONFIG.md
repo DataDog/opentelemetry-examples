@@ -391,6 +391,16 @@ configures one OpenTelemetry Collector.
   of the Datadog Agent, which come in its responses to the traces sent to port 8126, and can keep all the traces
   ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)): add the sampling processors here when the ingested volume
   must stay limited.
+- **Conflicts:** remove `traces.span_name_as_resource_name: true` from an existing `datadog` connector configuration.
+  With it, the connector names the trace metrics of the spans that have no `operation.name` attribute after their span
+  name, while Datadog shows these spans with operation names such as `http.server.request`. The trace metrics and the
+  spans then don't match, and the number of trace metric names grows with the URL paths and the database queries. For
+  example, through the DDOT Collector bundled in Datadog Agent 7.86.0: `trace.GET_v1_shipping_modes.hits` for a Go
+  HTTP server, `trace.GET_coupons.hits` for Django, and
+  `trace.SELECT_MigrationId_ProductVersion_FROM_EFMigrationsHistory_ORDER_BY_MigrationId.hits` for a .NET database
+  query. Without it, the trace metrics have the operation names, such as `trace.http.server.request.hits`. The DDOT
+  SDK Java agent sets `operation.name`, so the setting only affects the other DDOT SDKs and the upstream OpenTelemetry
+  SDKs.
 
 ### C-03: Enrich the telemetry with the resource attributes Datadog needs
 
@@ -2351,9 +2361,15 @@ connector of the upstream OpenTelemetry Collector Contrib scales the trace metri
       `ddtrace` 4.17.2 and `dd-trace` 6.21.0, through the DDOT Collector bundled in Datadog Agent 7.86.0;
     - .NET: the spans of the process integration, `command_execution` in the default mode, which the tracer creates
       for `Process.Start` with the `internal` span kind, also get the `Internal` operation name, with the command as
-      their resource name, such as `/bin/bash`. Observed with the .NET tracer 3.59.0, through the same DDOT Collector;
-    - Go: the HTTP server spans of `net/http` get the `http.server.request` operation name, observed with
-      `dd-trace-go` v2.12.0, through the same DDOT Collector.
+      their resource name, such as `/bin/bash`. Observed with the .NET tracer 3.59.0, through the same DDOT Collector.
+      The ASP.NET Core spans, `aspnet_core.request` in the default mode, become `http.server.request`, and
+      `trace.aspnet_core.request.hits` becomes `trace.http.server.request.hits`;
+    - Go: the HTTP server spans of `net/http`, `http.request` in the default mode, become `http.server.request`, and
+      `trace.http.request.hits` becomes `trace.http.server.request.hits`, observed with `dd-trace-go` v2.12.0, through
+      the same DDOT Collector.
+
+    These trace metric names assume a `datadog` connector without `span_name_as_resource_name`
+    ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
 
     [OTEL-3496](https://datadoghq.atlassian.net/browse/OTEL-3496) tracks these changes, their impacts, and the options
     to keep the Datadog operation names. Until then, before switching a workload in another language than Java, list
