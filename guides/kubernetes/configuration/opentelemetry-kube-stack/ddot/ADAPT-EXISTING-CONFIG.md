@@ -1413,9 +1413,9 @@ DogStatsD paths required by the workload.
 
 FIXME check in the source code of the other DDOT SDKs (Python, Node.js, Go, .NET) whether runtime
 metrics go over OTLP or DogStatsD with the DDOT SDKs, from which version, with which metric names, and whether
-`DD_RUNTIME_METRICS_ENABLED` is needed. Then add a per-language item, as for Java. Also check which sampler Node.js
-and .NET use without sampling settings: Go and Python keep all the traces
-([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)). For the four of them, check whether they only export the
+`DD_RUNTIME_METRICS_ENABLED` is needed. Then add a per-language item, as for Java. Without sampling settings, Python,
+Node.js, Go, and .NET keep all the traces ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)). For the four of
+them, check whether they only export the
 sampled traces with their probability in the `tracestate`, as `dd-java-agent` does, and whether the `datadog`
 connector of the upstream OpenTelemetry Collector Contrib scales the trace metrics with it.
 
@@ -2435,14 +2435,21 @@ connector of the upstream OpenTelemetry Collector Contrib scales the trace metri
     the traces, as the OpenTelemetry `parentbased_always_on` sampler does, and the ingested spans of a busy service
     can grow a lot (OTEL-3477). With sampling rules, it also keeps the traces that no rule matches.
     `dd-trace-go` v2.12.0 does the same: without sampling settings, its startup configuration line reports
-    `"OTEL_TRACES_SAMPLER":"parentbased_always_on"`. `ddtrace` 4.17.2 does the same, per its source: without the
-    rates of the Datadog Agent or a user rule, its sampler keeps every trace, and `DD_TRACE_RATE_LIMIT` only applies
+    `"OTEL_TRACES_SAMPLER":"parentbased_always_on"`. Per their source, `ddtrace` 4.17.2, `dd-trace` 6.21.0, and the
+    .NET tracer 3.59.0 do the same: they only get the rates of the Datadog Agent from its responses on port 8126, so
+    without them or a user rule, their samplers keep every trace. In `ddtrace`, `DD_TRACE_RATE_LIMIT` only applies
     when a rule matches.
     `DD_SPAN_SAMPLING_RULES` only keeps spans of the traces that the SDK drops, so it has no effect until trace
-    sampling is set in the SDK. Keep it: it still works once traces are dropped. It matches the span names of the
-    Datadog SDK, such as `django.view.get`, while Datadog can show the kept spans under other operation names
-    (`Internal`, for example). For example, Shopist's `coupon-django` sets `DD_SPAN_SAMPLING_RULES` and no trace
-    sampling, so with the DDOT SDK it keeps every trace instead.
+    sampling is set in the SDK. For example, Shopist's `coupon-django` sets `DD_SPAN_SAMPLING_RULES` and no trace
+    sampling, so with the DDOT SDK it keeps every trace. Once traces are dropped, it depends on the SDK:
+    - `ddtrace` and the .NET tracer, without client-side trace metrics, export the dropped traces with the
+      matching spans marked, and the bundled DDOT Collector keeps those spans. The rules work.
+    - `dd-trace` and `dd-trace-go` don't export the dropped traces at all, so the spans that the rules keep never
+      leave the SDK. The rules don't work: sample in the OpenTelemetry Collector instead.
+    - The DDOT SDK Java agent isn't checked.
+
+    The rules match the span names of the Datadog SDK, such as `django.view.get`, while Datadog can show the kept
+    spans under other operation names, such as `Internal`.
     Before the switch, record the ingested spans of the service, for example with the
     `datadog.estimated_usage.apm.ingested_spans` metric, and compare them after the switch of the canary workload.
     Then sample in one of two places:
