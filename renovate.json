@@ -1,0 +1,84 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "schedule:monthly"
+  ],
+  "includePaths": [
+    "guides/kubernetes/configuration/opentelemetry-kube-stack/**"
+  ],
+  "ignorePaths": [],
+  "enabledManagers": [
+    "custom.regex"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "**/*.{yaml,tmpl,md}"
+      ],
+      "matchStrings": [
+        "(?<depName>[\\w.-]+/[\\w./-]+):(?<currentValue>\\d[\\w.-]*)",
+        "repository: (?<depName>\\S+)\\n\\s*(?:#\\s*)?tag: \"?(?<currentValue>[^\\s\"]+)"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "**/datadog-agent.yaml"
+      ],
+      "matchStrings": [
+        "image:\\n\\s*tag: \"?(?<currentValue>[^\\s\"]+)",
+        "registry\\.datadoghq\\.com/agent:(?<currentValue>[\\w.-]+)"
+      ],
+      "depNameTemplate": "datadog/agent",
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchPackageNames": [
+        "*"
+      ],
+      "enabled": false
+    },
+    {
+      "matchPackageNames": [
+        "otel/opentelemetry-collector-contrib"
+      ],
+      "enabled": true
+    },
+    {
+      "matchPackageNames": [
+        "datadog/agent",
+        "datadog/ddot-collector",
+        "datadog/ddot-ebpf"
+      ],
+      "groupName": "Datadog Agent and DDOT Collector",
+      "enabled": true
+    },
+    {
+      "matchPackageNames": [
+        "datadog/dd-otel-autoinstrumentation-*"
+      ],
+      "groupName": "DDOT SDKs",
+      "enabled": true
+    },
+    {
+      "matchPackageNames": [
+        "otel/autoinstrumentation-*",
+        "ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-*"
+      ],
+      "groupName": "OpenTelemetry auto-instrumentation",
+      "enabled": true
+    },
+    {
+      "matchPackageNames": [
+        "otel/autoinstrumentation-python",
+        "ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python"
+      ],
+      "ignoreUnstable": false
+    }
+  ]
+}

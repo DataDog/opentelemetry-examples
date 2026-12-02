@@ -13,7 +13,7 @@ opentelemetry-operator:
   manager:
     collectorImage:
       #  repository: otel/opentelemetry-collector-contrib
-      #  tag: "0.165.0"
+      #  tag: "0.166.0"
       repository: datadog/ddot-collector
       tag: 7.86.0
 
@@ -917,7 +917,7 @@ instrumentation:
     - tracecontext
     - baggage
   dotnet:
-    # image: otel/autoinstrumentation-dotnet:1.19.1
+    # image: otel/autoinstrumentation-dotnet:1.20.0
     image: datadog/dd-otel-autoinstrumentation-dotnet:3.59.0-preview
     # Unlike the other languages, .NET needs more setup to instrument an application:
     # - The CORECLR_PROFILER_PATH env variable must be set (matching other languages)
@@ -940,9 +940,9 @@ instrumentation:
     image: datadog/dd-otel-autoinstrumentation-java:1.69.1-preview
   nodejs:
     # image: otel/autoinstrumentation-nodejs:0.83.1
-    image: datadog/dd-otel-autoinstrumentation-js:6.26-preview
+    image: datadog/dd-otel-autoinstrumentation-js:6.27-preview
   python:
-    # image: otel/autoinstrumentation-python:0.66b2
+    # image: otel/autoinstrumentation-python:0.66b3
     image: datadog/dd-otel-autoinstrumentation-python:4.17.2-preview
     # For Alpine/musl workloads, add this pod-template annotation (glibc is the default):
     # instrumentation.opentelemetry.io/otel-python-platform: "musl"
