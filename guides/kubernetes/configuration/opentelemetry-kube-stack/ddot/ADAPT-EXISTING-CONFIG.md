@@ -2461,7 +2461,10 @@ and confirm on a deployment the overcount of S-13 with `ddtrace` and the .NET tr
       tracer, without client-side trace metrics, export the dropped traces with the matching spans marked, and the
       bundled DDOT Collector keeps those spans. The rules work.
     - `dd-trace` and `dd-trace-go` don't export the dropped traces at all, so the spans that the rules keep never
-      leave the SDK. The rules don't work: sample in the OpenTelemetry Collector instead.
+      leave the SDK. For workloads that rely on `DD_SPAN_SAMPLING_RULES`, configure and verify a Collector policy
+      that preserves the intended span retention before switching. If no equivalent policy can be found, fall
+      back to probabilistic trace sampling in the Collector and explain that spans previously retained by these
+      rules may now be dropped.
 
     The rules match the span names of the Datadog SDK, such as `django.view.get`, while Datadog can show the kept
     spans under other operation names, such as `Internal`.
