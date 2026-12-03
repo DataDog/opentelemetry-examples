@@ -475,6 +475,29 @@ Until the user approves the upgrade, keep the workarounds, and report the upgrad
   query. Without it, the trace metrics have the operation names, such as `trace.http.server.request.hits`. The DDOT
   SDK Java agent sets `operation.name`, so the setting only affects the other DDOT SDKs and the upstream OpenTelemetry
   SDKs.
+- **Pair each connector with its exporter.** Every metrics pipeline that receives from the `datadog` connector must
+  export to Datadog with the `datadog` exporter. The upstream `span_metrics` connector (formerly `spanmetrics`) only
+  produces APM trace metrics when its metrics go to Datadog's OTLP intake through the OTLP HTTP exporter. This applies
+  to the upstream OpenTelemetry Collector and to the DDOT Collector alike:
+
+  | Connector | Exporter to Datadog | Result |
+  |---|---|---|
+  | `datadog` connector | `datadog` exporter | APM trace metrics (`trace.*`), included in APM. This guide's target |
+  | `span_metrics` connector | OTLP HTTP exporter, to `https://otlp.<DD_SITE>` | APM trace metrics (`trace.*`), included in APM |
+  | `span_metrics` connector | `datadog` exporter | **Never:** the span metrics (`traces.span.metrics.*`) are charged as custom metrics, and no APM trace metrics are produced |
+  | `datadog` connector | OTLP HTTP exporter | **Never:** no APM trace metrics, because only the `datadog` exporter handles the connector's output |
+
+- **Conflicts:** when the existing configuration has a `span_metrics` connector, check where its metrics go:
+  - **To Datadog through the `datadog` exporter:** remove that path, because it bills custom metrics and doesn't feed
+    APM. The `datadog` connector of this rule replaces it. Before removing it, list the dashboards and monitors that
+    query `traces.span.metrics.*` and tell the user: they move to the `trace.*` metrics.
+  - **To Datadog through the OTLP HTTP exporter:** it already produces the APM trace metrics. Don't also add the
+    `datadog` connector on the same spans, because the trace metrics would be counted twice. Either replace the
+    `span_metrics` connector with the `datadog` connector of this rule, or keep it and skip this rule, then tell the
+    user which one you chose.
+  - **To another observability backend only**, for example through a Prometheus exporter: keep it.
+- **Conflicts:** remove the `compute_stats=true` header from an OTLP HTTP exporter that sends the traces to Datadog
+  once the `datadog` connector computes the trace metrics, or they're counted twice.
 - **Conflicts:** when a DDOT SDK computes the APM trace metrics itself, it writes the `_dd.stats_computed=true`
   resource attribute on its OTLP traces, so that the `datadog` connector doesn't count the same requests again. The
   connector honors it from the DDOT Collector and the bundled DDOT Collector 7.84.0, and from Collector Contrib
