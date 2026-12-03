@@ -419,10 +419,13 @@ configures one OpenTelemetry Collector.
   - **To Datadog through the `datadog` exporter:** remove that path, because it bills custom metrics and doesn't feed
     APM. The `datadog` connector of this rule replaces it. Before removing it, list the dashboards and monitors that
     query `traces.span.metrics.*` and tell the user: they move to the `trace.*` metrics.
-  - **To Datadog through the OTLP HTTP exporter:** it already produces the APM trace metrics. Don't also add the
-    `datadog` connector on the same spans, because the trace metrics would be counted twice. Either replace the
-    `span_metrics` connector with the `datadog` connector of this rule, or keep it and skip this rule, then tell the
-    user which one you chose.
+  - **To Datadog through the OTLP HTTP exporter:** it already produces the APM trace metrics. Replace it with the
+    `datadog` connector of this rule, and remove its metrics export to Datadog. Keep it only when the user's policy
+    allows only generic Collector Contrib exporters: then skip this rule, keep the dimensions of Datadog's
+    [span metrics connector configuration](https://docs.datadoghq.com/opentelemetry/setup/collector_exporter/#span-metrics-connector),
+    and watch the cardinality of `db.statement` and `db.query.text`, which can hold raw SQL queries. Never run both
+    connectors on the same spans, because the trace metrics would be counted twice. Tell the user which option you
+    chose.
   - **To another observability backend only**, for example through a Prometheus exporter: keep it.
 - **Conflicts:** remove the `compute_stats=true` header from an OTLP HTTP exporter that sends the traces to Datadog
   once the `datadog` connector computes the trace metrics, or they're counted twice.
