@@ -2258,7 +2258,7 @@ and confirm on a deployment the overcount of S-13 with `ddtrace` and the .NET tr
   - **RBAC:** the chart creates the ClusterRole of the pods, namespaces, and ReplicaSets itself
     (`datadog.otelCollector.rbac.create: true`, the default) when `datadog.otelCollector.config` has a processor whose
     name starts with `k8sattributes`, the deprecated name of `k8s_attributes`. It doesn't detect the `k8s_attributes`
-    name ([helm-charts#3111][helm-charts-3111], fixed by [helm-charts#3120][helm-charts-3120]), nor the processor in
+    name ([helm-charts#3111][helm-charts-3111], fixed by [helm-charts#3112][helm-charts-3112]), nor the processor in
     a ConfigMap of `datadog.otelCollector.configMap`. Until it does, add the rules of the third change above with
     `datadog.otelCollector.rbac.rules`, plus `nodes` if you extract node metadata, as a workaround:
 
@@ -2268,7 +2268,7 @@ and confirm on a deployment the overcount of S-13 with `ddtrace` and the .NET tr
         rbac:
           # Workaround: the chart only creates the RBAC of the k8s_attributes processor for its deprecated name,
           # k8sattributes (https://github.com/DataDog/helm-charts/issues/3111, fixed by
-          # https://github.com/DataDog/helm-charts/pull/3120). Remove these rules once the deployed chart includes it.
+          # https://github.com/DataDog/helm-charts/pull/3112). Remove these rules once the deployed chart includes it.
           rules:
             - apiGroups: [""]
               resources: ["pods", "namespaces"]
@@ -2286,7 +2286,7 @@ and confirm on a deployment the overcount of S-13 with `ddtrace` and the .NET tr
     Collector tails them instead, with a `file_log` receiver and `datadog.otelCollector.logs.enabled: true`, the chart
     only mounts the log directories of the node, such as `/var/log/pods`, into the `otel-agent` container when the
     receiver's name starts with `filelog`, the deprecated name of `file_log` ([helm-charts#3114][helm-charts-3114],
-    fixed by [helm-charts#3121][helm-charts-3121]). Until the deployed chart includes the fix, mount them with
+    fixed by [helm-charts#3113][helm-charts-3113]). Until the deployed chart includes the fix, mount them with
     `agents.volumes` and `agents.containers.otelAgent.volumeMounts`, with a comment that links the issue and the fix,
     as for the RBAC above.
 - **Without `k8s_attributes`: the limits of the `infraattributes` processor.** When you can't add `k8s_attributes`
@@ -2911,9 +2911,9 @@ does not appear.
 [kube-stack-2577]: https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2577
 [dd-helm-chart]: https://github.com/DataDog/helm-charts/tree/main/charts/datadog
 [helm-charts-3111]: https://github.com/DataDog/helm-charts/issues/3111
-[helm-charts-3120]: https://github.com/DataDog/helm-charts/pull/3120
+[helm-charts-3112]: https://github.com/DataDog/helm-charts/pull/3112
 [helm-charts-3114]: https://github.com/DataDog/helm-charts/issues/3114
-[helm-charts-3121]: https://github.com/DataDog/helm-charts/pull/3121
+[helm-charts-3113]: https://github.com/DataDog/helm-charts/pull/3113
 [helm-charts-3118]: https://github.com/DataDog/helm-charts/issues/3118
 [helm-charts-3119]: https://github.com/DataDog/helm-charts/pull/3119
 [examples-rendered]: ./examples/default/rendered/
