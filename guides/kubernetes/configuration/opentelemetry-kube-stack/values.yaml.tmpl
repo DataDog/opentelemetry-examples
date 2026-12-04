@@ -993,11 +993,16 @@ instrumentation:
       value: "otlp"
     - name: "DD_TRACE_OTEL_ENABLED"
       value: "true"
+    # true applies to Java, and to Go through inject-sdk: it exports only the logs emitted with the OpenTelemetry Logs
+    # API. The dotnet, nodejs, and python sections below set it to false, and their env takes precedence over this list.
     - name: "DD_LOGS_OTEL_ENABLED"
       value: "true"
     - name: "DD_METRICS_OTEL_ENABLED"
       value: "true"
     - name: "DD_TRACE_OTEL_SEMANTICS_ENABLED"
+      value: "true"
+    # Add the trace and span IDs to the logs written to the standard output, for trace-log correlation.
+    - name: "DD_LOGS_INJECTION"
       value: "true"
     - name: "DD_AGENT_HOST"
       value: "datadog-agent.datadog.svc.cluster.local"
@@ -1071,15 +1076,29 @@ instrumentation:
       #   value: /otel-auto-instrumentation-dotnet/linux-musl/Datadog.Trace.ClrProfiler.Native.so
       - name: DD_DOTNET_TRACER_HOME
         value: /otel-auto-instrumentation-dotnet
+      # Logs are collected from the standard output: with DD_LOGS_OTEL_ENABLED=true, the DDOT SDK for .NET would also
+      # export the ILogger logs over OTLP, and they would reach Datadog twice.
+      - name: DD_LOGS_OTEL_ENABLED
+        value: "false"
   java:
     # image: otel/autoinstrumentation-java:2.34.0
     image: datadog/dd-otel-autoinstrumentation-java:1.69.1-preview
   nodejs:
     # image: otel/autoinstrumentation-nodejs:0.83.1
     image: datadog/dd-otel-autoinstrumentation-js:6.27-preview
+    env:
+      # Logs are collected from the standard output: DD_LOGS_OTEL_ENABLED=true would turn off the log injection
+      # (DD_LOGS_INJECTION) of the DDOT SDK for Node.js.
+      - name: DD_LOGS_OTEL_ENABLED
+        value: "false"
   python:
     # image: otel/autoinstrumentation-python:0.66b3
     image: datadog/dd-otel-autoinstrumentation-python:4.17.2-preview
+    env:
+      # Logs are collected from the standard output: with DD_LOGS_OTEL_ENABLED=true, the DDOT SDK for Python would also
+      # export the logging module's logs over OTLP, and they would reach Datadog twice.
+      - name: DD_LOGS_OTEL_ENABLED
+        value: "false"
     # For Alpine/musl workloads, add this pod-template annotation (glibc is the default):
     # instrumentation.opentelemetry.io/otel-python-platform: "musl"
     # https://opentelemetry.io/docs/platforms/kubernetes/operator/automatic/#auto-instrumenting-a-python-musl-based-container
