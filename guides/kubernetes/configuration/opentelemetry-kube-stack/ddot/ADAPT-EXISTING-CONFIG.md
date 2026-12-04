@@ -1204,10 +1204,14 @@ environment when the SDK is installed and configured manually.
     value: "false"
   ```
 
-  `DD_LOGS_OTEL_ENABLED=true` in this list applies to Java, and to Go workloads annotated with `inject-sdk`. The
-  `dotnet`, `nodejs`, and `python` sections of the `Instrumentation` set it to `false`: their `env` takes precedence
-  over this list, and the logs of these languages are collected from the standard output, with the trace and span IDs
-  that `DD_LOGS_INJECTION=true` adds ([S-10](#s-10-send-each-log-line-to-datadog-once)).
+  `DD_LOGS_OTEL_ENABLED=true` in this list applies to Java, and to Go workloads annotated with `inject-sdk`. For
+  Python, Node.js, .NET, and Ruby, set `DD_LOGS_OTEL_ENABLED=false` when the logs are collected from the standard
+  output: in Python and .NET, `true` would send every log line twice, and in Node.js and Ruby, it would remove the
+  trace and span IDs from the log lines ([S-10](#s-10-send-each-log-line-to-datadog-once)). The `dotnet`, `nodejs`,
+  and `python` sections of the `Instrumentation` set it to `false`, and their `env` takes precedence over this list.
+  Workloads annotated with `inject-sdk` only get this list, not the language sections: for a Python, Node.js, or .NET
+  SDK bundled in the image, set `DD_LOGS_OTEL_ENABLED=false` in the container `env`, which takes precedence over the
+  `Instrumentation`.
 
 - **Why:** together, these settings enable OpenTelemetry semantics and OTLP export for the signals supported by the
   selected SDK. `DD_TRACE_OTEL_ENABLED=true` alone does not switch trace export from the Datadog protocol to OTLP.
@@ -1524,11 +1528,16 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
             value: otlp
           - name: DD_TRACE_OTEL_ENABLED
             value: "true"
+          # true for Java and Go. false for Python, Node.js, .NET, and Ruby when their logs are collected from the
+          # standard output (S-01)
           - name: DD_LOGS_OTEL_ENABLED
             value: "true"
           - name: DD_METRICS_OTEL_ENABLED
             value: "true"
           - name: DD_TRACE_OTEL_SEMANTICS_ENABLED
+            value: "true"
+          # Add the trace and span IDs to the logs written to the standard output, for trace-log correlation
+          - name: DD_LOGS_INJECTION
             value: "true"
           # The local Service of the Datadog Agent, for example datadog-agent.datadog.svc.cluster.local
           - name: DD_AGENT_HOST
@@ -1927,6 +1936,11 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
   [OpenTelemetry API support][dd-otel-api] page. The table doesn't cover the upstream OpenTelemetry SDKs, which
   don't read `DD_LOGS_OTEL_ENABLED`. The Datadog SDKs for Ruby and PHP support the OpenTelemetry Logs API
   ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
+
+  With `DD_LOGS_OTEL_ENABLED=false`, the SDK doesn't export the logs that the application emits with the
+  OpenTelemetry Logs API, including the logs that logging-library bridges send through it. When a workload sends its
+  logs only this way, for example after a migration from the upstream OpenTelemetry SDKs, set
+  `DD_LOGS_OTEL_ENABLED=true` in its container `env`.
 - **Conflicts:** don't disable `file_log` for all the pods: it also collects the logs of the workloads that don't
   export logs over OTLP. Record the path chosen for each workload.
 - **Conflicts:** the `ad.datadoghq.com/logs_exclude: "true"` annotation only stops the Datadog Agent from collecting
