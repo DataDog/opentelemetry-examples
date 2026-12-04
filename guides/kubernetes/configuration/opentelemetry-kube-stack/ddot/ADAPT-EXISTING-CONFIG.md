@@ -1056,7 +1056,7 @@ variables in the workload container instead of an `Instrumentation` custom resou
 - **Requirement:** the OpenTelemetry Operator sets `CORECLR_PROFILER` to the upstream OpenTelemetry profiler's CLSID,
   so the `dotnet` section must override it with the Datadog profiler's CLSID:
 
-  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.instrumentation.dotnet.env snippet-path=.dotnet.env mode=exact sha=d713625ee722 -->
+  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.instrumentation.dotnet.env snippet-path=.dotnet.env mode=exact sha=be75f1d6ddd0 -->
   ```yaml
   dotnet:
     env:
@@ -1068,6 +1068,9 @@ variables in the workload container instead of an `Instrumentation` custom resou
       # value: /otel-auto-instrumentation-dotnet/linux-musl/Datadog.Trace.ClrProfiler.Native.so
       - name: DD_DOTNET_TRACER_HOME
         value: /otel-auto-instrumentation-dotnet
+      # Logs are collected from the standard output (S-10)
+      - name: DD_LOGS_OTEL_ENABLED
+        value: "false"
   ```
 
 ### O-03: Size the Python auto-instrumentation volume
@@ -1183,7 +1186,7 @@ environment when the SDK is installed and configured manually.
   Merge this fragment into the workload environment. The full shared environment configuration is under
   `instrumentation.env` in [`values.yaml`][values].
 
-  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.instrumentation.env mode=subset sha=56ec68cb9154 -->
+  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.instrumentation.env mode=subset sha=962c37c2925e -->
   ```yaml
   - name: OTEL_TRACES_EXPORTER
     value: otlp
@@ -1195,9 +1198,16 @@ environment when the SDK is installed and configured manually.
     value: "true"
   - name: DD_TRACE_OTEL_SEMANTICS_ENABLED
     value: "true"
+  - name: DD_LOGS_INJECTION
+    value: "true"
   - name: OTEL_TRACES_SPAN_METRICS_ENABLED
     value: "false"
   ```
+
+  `DD_LOGS_OTEL_ENABLED=true` in this list applies to Java, and to Go workloads annotated with `inject-sdk`. The
+  `dotnet`, `nodejs`, and `python` sections of the `Instrumentation` set it to `false`: their `env` takes precedence
+  over this list, and the logs of these languages are collected from the standard output, with the trace and span IDs
+  that `DD_LOGS_INJECTION=true` adds ([S-10](#s-10-send-each-log-line-to-datadog-once)).
 
 - **Why:** together, these settings enable OpenTelemetry semantics and OTLP export for the signals supported by the
   selected SDK. `DD_TRACE_OTEL_ENABLED=true` alone does not switch trace export from the Datadog protocol to OTLP.
@@ -1450,7 +1460,7 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
     Dynamic Instrumentation, Database Monitoring, Data Streams Monitoring, App & API Protection, and Code Security,
     add their variables to this group ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
 
-  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.instrumentation.env mode=adapted sha=56ec68cb9154 -->
+  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.instrumentation.env mode=adapted sha=962c37c2925e -->
   ```yaml
   spec:
     containers:
@@ -1850,11 +1860,13 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
 
 - **Requirement:** each log record reaches Datadog through one path: either the `daemon` OpenTelemetry Collector or
   the Datadog Agent tailing the container's standard output and error, or OTLP export from the SDK. The reference
-  configuration does both by default: the `file_log` receiver of the `daemon` OpenTelemetry Collector tails the logs of
-  every pod, with `include: [/var/log/pods/*/*/*.log]` and no `exclude`, and S-01 sets `DD_LOGS_OTEL_ENABLED=true`. Both
-  paths feed the same `logs` pipeline. When the SDK also exports the logs of the application's logging library over
-  OTLP, which the Python and .NET DDOT SDKs do (see the table below), every log line that the application also prints
-  reaches Datadog twice.
+  configuration tails the standard output: the `file_log` receiver of the `daemon` OpenTelemetry Collector tails the
+  logs of every pod, with `include: [/var/log/pods/*/*/*.log]` and no `exclude`. S-01 sets `DD_LOGS_OTEL_ENABLED=true`
+  for Java and Go, whose DDOT SDKs only export the logs emitted with the OpenTelemetry Logs API, and the `dotnet`,
+  `nodejs`, and `python` sections of the `Instrumentation` set it to `false`. With `true`, the Python and .NET DDOT SDKs
+  would also export the logs of the application's logging library over OTLP (see the table below), so every log line
+  that the application also prints would reach Datadog twice, and the DDOT SDK for Node.js would turn off log
+  injection.
 - **Requirement:** inspect the existing log ownership before changing it. Render the configuration of every
   OpenTelemetry Collector and Datadog Agent that can collect the workload's logs. Record the matching
   `file_log.include` and `file_log.exclude` patterns. When an existing receiver already matches the workload, adapt
