@@ -2,7 +2,8 @@
 
 Use this guide to adapt existing application instrumentation and Kubernetes telemetry infrastructure to DDOT. It
 supports applications with no instrumentation, upstream OpenTelemetry, existing Datadog instrumentation, or a mixture
-of these. This path adapts the existing installation without reinstalling it with the [`install` script][install].
+of these. It adapts the components already installed, and adds the missing ones, without reinstalling them with the
+[`install` script][install]. See [When to use this guide](#when-to-use-this-guide).
 
 The public Datadog tracing documentation owns language-specific SDK installation and activation. This guide owns the
 migration decisions that span those SDKs: inventory the existing setup, choose one instrumentation path, move compatible
@@ -16,6 +17,7 @@ repository's Kubernetes architecture. They do not replace intentional choices in
 
 Contents:
 
+- [When to use this guide](#when-to-use-this-guide)
 - [Instructions for coding agents](#instructions-for-coding-agents)
 - [Adapt applications](#adapt-applications)
 - [Target architecture](#target-architecture)
@@ -25,6 +27,17 @@ Contents:
 - [Datadog Agent and Datadog Operator rules](#datadog-agent-and-datadog-operator-rules)
 - [Known gaps](#known-gaps)
 - [Verify and report](#verify-and-report)
+
+## When to use this guide
+
+Choose the path from what already runs in the environment:
+
+| Starting point | Path |
+|---|---|
+| A Kubernetes cluster with neither an OpenTelemetry Collector nor a Datadog Agent | Install the DDOT components with the [`install` script][install]. Then apply [Adapt applications](#adapt-applications) to each application. |
+| A Kubernetes cluster with a Datadog Agent, an OpenTelemetry Collector, or the OpenTelemetry Operator | Follow this guide. It adapts the installed components. When the cluster has no OpenTelemetry Collector to receive OTLP, [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) chooses where to add one. |
+| Applications with no instrumentation, on either kind of cluster | Apply [Adapt applications](#adapt-applications): it installs and activates one DDOT SDK in each application. |
+| Docker Compose or another deployment outside Kubernetes | Apply [Adapt applications](#adapt-applications), then follow the [Datadog OpenTelemetry Collector setup][dd-collector-setup]. The Kubernetes rules don't apply. |
 
 ## Instructions for coding agents
 
