@@ -1,6 +1,7 @@
-# Adapt an existing setup to DDOT
+# Install or adapt DDOT with a coding agent
 
-Use this guide to adapt existing application instrumentation and Kubernetes telemetry infrastructure to DDOT. It
+Use this guide, alone or with a coding agent, to install DDOT or to adapt existing application instrumentation and
+Kubernetes telemetry infrastructure to DDOT. It
 supports applications with no instrumentation, upstream OpenTelemetry, existing Datadog instrumentation, or a mixture
 of these. It adapts the components already installed, and adds the missing ones, without reinstalling them with the
 [`install` script][install]. See [When to use this guide](#when-to-use-this-guide).
@@ -34,7 +35,7 @@ Choose the path from what already runs in the environment:
 
 | Starting point | Path |
 |---|---|
-| A Kubernetes cluster with neither an OpenTelemetry Collector nor a Datadog Agent | Install the DDOT components with the [`install` script][install]. Then apply [Adapt applications](#adapt-applications) to each application. |
+| A Kubernetes cluster with neither an OpenTelemetry Collector nor a Datadog Agent | Install the DDOT components, following [Install on a cluster without DDOT components](#install-on-a-cluster-without-ddot-components). Then apply [Adapt applications](#adapt-applications) to each application. |
 | A Kubernetes cluster with a Datadog Agent, an OpenTelemetry Collector, or the OpenTelemetry Operator | Follow this guide. It adapts the installed components. When the cluster has no OpenTelemetry Collector to receive OTLP, [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) chooses where to add one. |
 | Applications with no instrumentation, on either kind of cluster | Apply [Adapt applications](#adapt-applications): it installs and activates one DDOT SDK in each application. |
 | Docker Compose or another deployment outside Kubernetes | Apply [Adapt applications](#adapt-applications), then follow the [Datadog OpenTelemetry Collector setup][dd-collector-setup]. The Kubernetes rules don't apply. |
@@ -45,7 +46,7 @@ Run the coding agent from the repository that owns the applications and deployme
 
 > [!TIP]
 > ```text
-> Adapt this repository's applications and telemetry configuration to DDOT, following
+> Install DDOT, or adapt this repository's applications and telemetry configuration to DDOT, following
 > https://raw.githubusercontent.com/DataDog/opentelemetry-examples/main/guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/ADAPT-EXISTING-CONFIG.md
 > Inspect existing instrumentation first. Prefer OpenTelemetry APIs and standard configuration.
 > Preserve intentional disables and exporters, and report conflicts before changing them.
@@ -79,6 +80,8 @@ Run the coding agent from the repository that owns the applications and deployme
      -o custom-columns='NS:.metadata.namespace,NAME:.metadata.name,IMAGES:.spec.template.spec.containers[*].image'
    # With Argo CD: the repository that deploys each component, which tells who owns it
    kubectl get applications.argoproj.io --all-namespaces
+   # With Flux: the sources that deploy the components
+   kubectl get kustomizations.kustomize.toolkit.fluxcd.io,helmreleases.helm.toolkit.fluxcd.io --all-namespaces
    ```
 
    Without access to the cluster, ask the user how the Datadog Agent is installed, with the Datadog Operator or the
@@ -102,8 +105,9 @@ Run the coding agent from the repository that owns the applications and deployme
    deploying the receiver that [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) selects, and
    before switching the first workload.
    When the cluster has neither an OpenTelemetry Collector nor a Datadog Agent, there's no existing installation to
-   adapt: install the DDOT components with the [`install` script][install] first, then apply the application
-   workflow and the rules of the workloads.
+   adapt: install the DDOT components first
+   ([Install on a cluster without DDOT components](#install-on-a-cluster-without-ddot-components)), then apply the
+   application workflow and the rules of the workloads.
    For Docker Compose or another non-Kubernetes deployment, find the application commands and environment,
    OpenTelemetry Collector service and configuration, and any Datadog Agent service, then apply only the application
    workflow and public OpenTelemetry Collector setup.
@@ -132,6 +136,34 @@ Run the coding agent from the repository that owns the applications and deployme
    missing value. Report a change that another repository or team owns as `blocked`, with the owner and the change
    needed, for example "base image: remove `${JAVA_TOOL_OPTIONS}` from the `java` command of the startup script
    (S-09)", instead of skipping it.
+
+### Install on a cluster without DDOT components
+
+When the cluster runs neither an OpenTelemetry Collector nor a Datadog Agent, install the DDOT components before
+adapting the applications. The installation changes the whole cluster, so prepare it with the user:
+
+1. **Confirm with the user before installing.** List what the installation adds, from
+   [Changes to the Kubernetes cluster](INSTALL.md#changes-to-the-kubernetes-cluster) in `INSTALL.md`: cert-manager
+   when it's missing, the OpenTelemetry Operator and the Datadog Operator with their custom resource definitions and
+   admission webhooks, the OpenTelemetry Collectors, and a Datadog Agent. Install only after the user approves.
+2. **Check the prerequisites** in [Before you begin](INSTALL.md#before-you-begin) in `INSTALL.md`, including the
+   `kubectl` context of the target cluster and permissions to create cluster-scoped resources.
+3. **Keep the Datadog API key out of the repository and the conversation.** Ask the user to set `DD_API_KEY` in their
+   own shell, or in a `.env` file that Git ignores, as in
+   [Configure the installation](INSTALL.md#2-configure-the-installation) in `INSTALL.md`. Don't ask the user to
+   paste the key, and don't write it to files, command lines, or logs.
+4. **Choose how to apply the installation.** Look for the deployment tooling of the cluster, such as Argo CD or Flux
+   resources, or Helm values and manifests of cluster components in the repository (step 2).
+   - When the repository or a GitOps tool manages the cluster, write the installation to the repository that owns the
+     cluster components, following [Install without the `install` script](INSTALL.md#install-without-the-install-script)
+     in `INSTALL.md`, and deliver it through that repository's review and sync. Reference the Datadog API key from a
+     Secret that the repository's existing secret mechanism creates. Running the `install` script would change the
+     cluster outside that tooling, and the next sync could revert or conflict with it. When another team owns that
+     repository, report the installation as `blocked` for that owner (step 8).
+   - Otherwise, run the [`install` script][install], as described in `INSTALL.md`.
+5. **Verify the installation**, following [Verify the installation](INSTALL.md#4-verify-the-installation) in
+   `INSTALL.md`, before switching the first workload. Then apply [Adapt applications](#adapt-applications) and the
+   rules of the workloads, such as [O-05](#o-05-annotate-workloads-and-prevent-double-instrumentation).
 
 ## Adapt applications
 

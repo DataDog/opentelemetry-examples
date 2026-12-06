@@ -21,7 +21,7 @@ See [What this deploys](README.md#what-this-deploys) for the architecture, and
 (not recommended).
 
 Already running an OpenTelemetry Collector, the OpenTelemetry Operator, OpenTelemetry SDKs, or a Datadog Agent? See
-[Adapt an existing setup to DDOT](ADAPT-EXISTING-CONFIG.md) to adapt them instead of reinstalling.
+[Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md) to adapt them instead of reinstalling.
 
 Contents:
 
@@ -382,7 +382,7 @@ On `K8S_CLUSTER_TYPE=other`, `ddot/install` set the Kubernetes cluster name to `
   the Kubernetes cluster already runs an operator that the script didn't install. If you installed it with the
   deprecated `ddot/install` script, see
   [Upgrade an installation of the deprecated `ddot/install` script](#upgrade-an-installation-of-the-deprecated-ddotinstall-script).
-  Otherwise, remove it, or adapt the existing setup instead ([Adapt an existing setup to DDOT](ADAPT-EXISTING-CONFIG.md)).
+  Otherwise, remove it, or adapt the existing setup instead ([Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md)).
 
 ## Uninstalling
 
