@@ -178,8 +178,8 @@ This section instruments applications that have no instrumentation yet. When an 
 OpenTelemetry SDK started in its code, a Datadog SDK, or a Java agent bundled in its image, follow
 [Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md) instead, to prevent double instrumentation.
 
-Add the annotation for your application's language to its pod template, along with the service name annotation and
-the `admission.datadoghq.com/enabled` label, for example for Java:
+Add the annotation for your application's language to its pod template, along with the service name and log source
+annotations and the `admission.datadoghq.com/enabled` label, for example for Java:
 
 ```yaml
 spec:
@@ -188,6 +188,8 @@ spec:
       annotations:
         instrumentation.opentelemetry.io/inject-java: opentelemetry-operator-system/opentelemetry-kube-stack
         resource.opentelemetry.io/service.name: my-service
+        # Selects the Datadog log integration pipeline of the pod's logs.
+        resource.opentelemetry.io/datadog.log.source: java
       labels:
         # Prevent dual instrumentation by the Datadog Cluster Agent's Admission Controller and the OpenTelemetry Operator.
         admission.datadoghq.com/enabled: "false" # Label values are strings: keep the quotes.
@@ -206,6 +208,12 @@ for example with `kubectl rollout restart deployment/<name> --namespace <namespa
   collectors set `deployment.environment.name` for the whole cluster, from the `DEPLOYMENT_ENVIRONMENT_NAME` variable
   of the script. To set a different environment per workload, see
   [C-11](ADAPT-EXISTING-CONFIG.md#c-11-set-the-deployment-environment).
+- **Log source:** the `resource.opentelemetry.io/datadog.log.source` annotation sets the `source` tag of the logs,
+  which activates the matching Datadog [log integration pipeline][dd-log-integration-pipelines] to parse them. Use the
+  language of the application, such as `java`, `nodejs`, `python`, `csharp`, or `go`, or the middleware, such as
+  `postgresql` or `kafka`. The collectors apply the annotation to all the containers of the pod: when the containers
+  have different log sources, such as an application and an nginx sidecar, don't add it, and see
+  [C-03](ADAPT-EXISTING-CONFIG.md#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs).
 - **Double instrumentation:** the `admission.datadoghq.com/enabled: "false"` label makes the Datadog Cluster Agent's
   Admission Controller skip the pod, so that the pod is never instrumented by both the Datadog Cluster Agent and the
   OpenTelemetry Operator. The Datadog Operator's APM instrumentation is disabled by default
@@ -271,6 +279,8 @@ spec:
       annotations:
         instrumentation.opentelemetry.io/inject-sdk: opentelemetry-operator-system/opentelemetry-kube-stack
         resource.opentelemetry.io/service.name: my-service
+        # Selects the Datadog log integration pipeline of the pod's logs.
+        resource.opentelemetry.io/datadog.log.source: go
       labels:
         # Prevent dual instrumentation by the Datadog Cluster Agent's Admission Controller and the OpenTelemetry Operator.
         admission.datadoghq.com/enabled: "false" # Label values are strings: keep the quotes.
@@ -597,6 +607,7 @@ kubectl patch --local \
 [jaeger]: https://www.jaegertracing.io/
 [otel-go-compile-time]: https://opentelemetry.io/docs/zero-code/go/compile-time/
 [orchestrion]: https://github.com/DataDog/orchestrion
+[dd-log-integration-pipelines]: https://docs.datadoghq.com/logs/log_configuration/pipelines/?tab=source#integration-pipelines
 [otel-semconv-k8s-attributes]: https://opentelemetry.io/docs/specs/semconv/non-normative/k8s-attributes/
 [dd-fleet-automation]: https://docs.datadoghq.com/agent/fleet_automation/
 [dd-otel-collector-health]: https://docs.datadoghq.com/opentelemetry/integrations/collector_health_metrics/
