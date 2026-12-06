@@ -178,8 +178,8 @@ This section instruments applications that have no instrumentation yet. When an 
 OpenTelemetry SDK started in its code, a Datadog SDK, or a Java agent bundled in its image, follow
 [Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md) instead, to prevent double instrumentation.
 
-Add the annotation for your application's language to its pod template, along with the service identity annotations
-and the `admission.datadoghq.com/enabled` label, for example for Java:
+Add the annotation for your application's language to its pod template, along with the service name annotation and
+the `admission.datadoghq.com/enabled` label, for example for Java:
 
 ```yaml
 spec:
@@ -188,7 +188,6 @@ spec:
       annotations:
         instrumentation.opentelemetry.io/inject-java: opentelemetry-operator-system/opentelemetry-kube-stack
         resource.opentelemetry.io/service.name: my-service
-        resource.opentelemetry.io/service.version: "1.2.3" # For example, the image tag
       labels:
         # Prevent dual instrumentation by the Datadog Cluster Agent's Admission Controller and the OpenTelemetry Operator.
         admission.datadoghq.com/enabled: "false" # Label values are strings: keep the quotes.
@@ -199,8 +198,11 @@ The other languages use `inject-nodejs`, `inject-python`, and `inject-dotnet`.
 The OpenTelemetry Operator injects the SDK when it creates a pod, so restart the workload after adding the annotations,
 for example with `kubectl rollout restart deployment/<name> --namespace <namespace>`.
 
-- **Service identity:** the `resource.opentelemetry.io/*` annotations set `service.name` and `service.version` for the
-  application's traces, metrics, and logs, and for the pod's logs and metrics that the collectors collect. The
+- **Service identity:** the `resource.opentelemetry.io/service.name` annotation sets `service.name` for the
+  application's traces, metrics, and logs, and for the pod's logs and metrics that the collectors collect. Following
+  the [OpenTelemetry Kubernetes conventions][otel-semconv-k8s-attributes], `service.version` comes from the container
+  image tag: tag the images with the application version
+  ([C-03](ADAPT-EXISTING-CONFIG.md#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)). The
   collectors set `deployment.environment.name` for the whole cluster, from the `DEPLOYMENT_ENVIRONMENT_NAME` variable
   of the script. To set a different environment per workload, see
   [C-11](ADAPT-EXISTING-CONFIG.md#c-11-set-the-deployment-environment).
@@ -269,7 +271,6 @@ spec:
       annotations:
         instrumentation.opentelemetry.io/inject-sdk: opentelemetry-operator-system/opentelemetry-kube-stack
         resource.opentelemetry.io/service.name: my-service
-        resource.opentelemetry.io/service.version: "1.2.3" # For example, the image tag
       labels:
         # Prevent dual instrumentation by the Datadog Cluster Agent's Admission Controller and the OpenTelemetry Operator.
         admission.datadoghq.com/enabled: "false" # Label values are strings: keep the quotes.
@@ -596,6 +597,7 @@ kubectl patch --local \
 [jaeger]: https://www.jaegertracing.io/
 [otel-go-compile-time]: https://opentelemetry.io/docs/zero-code/go/compile-time/
 [orchestrion]: https://github.com/DataDog/orchestrion
+[otel-semconv-k8s-attributes]: https://opentelemetry.io/docs/specs/semconv/non-normative/k8s-attributes/
 [dd-fleet-automation]: https://docs.datadoghq.com/agent/fleet_automation/
 [dd-otel-collector-health]: https://docs.datadoghq.com/opentelemetry/integrations/collector_health_metrics/
 [dd-otel-extension]: https://docs.datadoghq.com/opentelemetry/integrations/datadog_extension/
