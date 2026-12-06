@@ -172,8 +172,14 @@ The OpenTelemetry Operator deploys an `Instrumentation` Kubernetes custom resour
 `opentelemetry-operator-system/opentelemetry-kube-stack`: an instrumentation configuration that instruments annotated
 pods with the DDOT SDKs, Datadog's version of the OpenTelemetry APM SDKs, and points them at the `daemon`
 collector. The Datadog Agent enables the DDOT SDKs' Datadog-specific features, such as Live Debugger, Dynamic
-Instrumentation, Remote Configuration of head sampling, or Feature Flag Management. Add the annotation for your application's language to its pod template, along
-with the `admission.datadoghq.com/enabled` label, for example for Java:
+Instrumentation, Remote Configuration of head sampling, or Feature Flag Management.
+
+This section instruments applications that have no instrumentation yet. When an application already uses an
+OpenTelemetry SDK started in its code, a Datadog SDK, or a Java agent bundled in its image, follow
+[Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md) instead, to prevent double instrumentation.
+
+Add the annotation for your application's language to its pod template, along with the service identity annotations
+and the `admission.datadoghq.com/enabled` label, for example for Java:
 
 ```yaml
 spec:
@@ -182,19 +188,58 @@ spec:
       annotations:
         instrumentation.opentelemetry.io/inject-java: opentelemetry-operator-system/opentelemetry-kube-stack
         resource.opentelemetry.io/service.name: my-service
+        resource.opentelemetry.io/service.version: "1.2.3" # For example, the image tag
       labels:
-        # Prevent dual instrumentation by the Datadog Operator and the OpenTelemetry Operator.
+        # Prevent dual instrumentation by the Datadog Cluster Agent's Admission Controller and the OpenTelemetry Operator.
         admission.datadoghq.com/enabled: "false" # Label values are strings: keep the quotes.
 ```
 
 The other languages use `inject-nodejs`, `inject-python`, and `inject-dotnet`.
 
-The `admission.datadoghq.com/enabled: "false"` label makes Datadog's admission controller skip the pod,
-so that the pod is never instrumented by both the Datadog Operator and the OpenTelemetry Operator. The Datadog
-Operator's APM instrumentation is disabled by default (`features.apm.instrumentation.enabled: false` in
-`datadog-agent.yaml`): the label protects your pods if this configuration is later changed, for example to
-auto-instrument other workloads with Datadog's single-step APM instrumentation. See
-[Hybrid OTel + Datadog APM instrumentation](README.md#hybrid-otel--datadog-apm-instrumentation).
+The OpenTelemetry Operator injects the SDK when it creates a pod, so restart the workload after adding the annotations,
+for example with `kubectl rollout restart deployment/<name> --namespace <namespace>`.
+
+- **Service identity:** the `resource.opentelemetry.io/*` annotations set `service.name` and `service.version` for the
+  application's traces, metrics, and logs, and for the pod's logs and metrics that the collectors collect. The
+  collectors set `deployment.environment.name` for the whole cluster, from the `DEPLOYMENT_ENVIRONMENT_NAME` variable
+  of the script. To set a different environment per workload, see
+  [C-11](ADAPT-EXISTING-CONFIG.md#c-11-set-the-deployment-environment).
+- **Double instrumentation:** the `admission.datadoghq.com/enabled: "false"` label makes the Datadog Cluster Agent's
+  Admission Controller skip the pod, so that the pod is never instrumented by both the Datadog Cluster Agent and the
+  OpenTelemetry Operator. The Datadog Operator's APM instrumentation is disabled by default
+  (`features.apm.instrumentation.enabled: false` in `datadog-agent.yaml`): the label protects your pods if this
+  configuration is later changed, for example to auto-instrument other workloads with Datadog's single-step APM
+  instrumentation. See [Hybrid OTel + Datadog APM instrumentation](README.md#hybrid-otel--datadog-apm-instrumentation)
+  and [O-05](ADAPT-EXISTING-CONFIG.md#o-05-annotate-workloads-and-prevent-double-instrumentation).
+- **Runtime versions:** check that the application's runtime is supported by the DDOT SDK image of
+  `instrumentation.<language>.image` in [`values.yaml`](values.yaml). Some SDKs don't load on an unsupported runtime,
+  and don't log it by default: for example, the DDOT SDK for Node.js 6.x requires Node.js 22 or later. See
+  [Install or reuse one SDK](ADAPT-EXISTING-CONFIG.md#2-install-or-reuse-one-sdk).
+- **Alpine and other musl-based images:**
+  - Python: add the `instrumentation.opentelemetry.io/otel-python-platform: "musl"` annotation
+    ([O-03](ADAPT-EXISTING-CONFIG.md#o-03-size-the-python-auto-instrumentation-volume)).
+  - .NET: set `CORECLR_PROFILER_PATH` to the `linux-musl` path of the comment in `instrumentation.dotnet.env` in
+    [`values.yaml`](values.yaml), in the container's `env`, which takes precedence over the `Instrumentation`
+    ([O-02](ADAPT-EXISTING-CONFIG.md#o-02-configure-the-net-clr-profiler)).
+- **Optional Datadog features:** Continuous Profiler, Dynamic Instrumentation, Database Monitoring, Data Streams
+  Monitoring, App & API Protection, and Code Security are disabled by default. Enable them for every workload in
+  `instrumentation.env` in [`values.yaml`](values.yaml), where they're commented out, or for one workload in its
+  container `env` ([S-06](ADAPT-EXISTING-CONFIG.md#s-06-enable-optional-datadog-features-per-workload)).
+
+Check that the SDK loaded, then that its telemetry reaches Datadog:
+
+```sh
+# The variables that the OpenTelemetry Operator injected. The output can contain credentials: don't share it.
+kubectl exec <pod> --namespace <namespace> -- env | grep -E '^(DD|OTEL)_'
+# Java: the startup configuration line of the DDOT SDK Java agent
+kubectl logs <pod> --namespace <namespace> | grep 'DATADOG TRACER CONFIGURATION'
+```
+
+The Java startup line shows `"env":null`, because the collectors set the environment after the SDK exports the
+telemetry. Datadog shows the right `env`.
+
+In Datadog, check that the service's traces, metrics, and logs arrive with the same `service`, `version`, and `env`
+tags. See [Verify and report](ADAPT-EXISTING-CONFIG.md#verify-and-report) for the checks of each signal.
 
 ### Go applications
 
@@ -206,12 +251,16 @@ attributes, or metrics. It doesn't use the OpenTelemetry SDKs directly.
 
 Instrument at build time with the tool that matches your SDK:
 
-- **Upstream OpenTelemetry SDK for Go:** [OpenTelemetry Go compile-time instrumentation][otel-go-compile-time].
-- **DDOT SDK for Go**, the Datadog OpenTelemetry SDK for Go: [Orchestrion][orchestrion].
+- **DDOT SDK for Go**, the Datadog OpenTelemetry SDK for Go: [Orchestrion][orchestrion]. Use `dd-trace-go` v2.12.0 or
+  later, which reads the shared `OTEL_EXPORTER_OTLP_ENDPOINT` for traces.
+- **Upstream OpenTelemetry SDK for Go:** [OpenTelemetry Go compile-time instrumentation][otel-go-compile-time]. The
+  `DD_*` features of the DDOT SDKs, such as the optional features above, aren't available with it.
 
 Then add the `inject-sdk` annotation to the pod template. The OpenTelemetry Operator doesn't inject any SDK for this
-annotation: it only injects the OpenTelemetry configuration (`OTEL_*` environment variables, such as the `daemon`
-collector's endpoint and the resource attributes):
+annotation, because the binary already contains it. It injects the configuration: the OpenTelemetry environment
+variables, such as the `daemon` collector's endpoint and the resource attributes, and the other variables of the
+`Instrumentation`'s `spec.env`, including the `DD_*` variables of the DDOT SDKs' Datadog-specific features
+([O-06](ADAPT-EXISTING-CONFIG.md#o-06-instrument-go-applications-at-compile-time)):
 
 ```yaml
 spec:
@@ -220,8 +269,9 @@ spec:
       annotations:
         instrumentation.opentelemetry.io/inject-sdk: opentelemetry-operator-system/opentelemetry-kube-stack
         resource.opentelemetry.io/service.name: my-service
+        resource.opentelemetry.io/service.version: "1.2.3" # For example, the image tag
       labels:
-        # Prevent dual instrumentation by the Datadog Operator and the OpenTelemetry Operator.
+        # Prevent dual instrumentation by the Datadog Cluster Agent's Admission Controller and the OpenTelemetry Operator.
         admission.datadoghq.com/enabled: "false" # Label values are strings: keep the quotes.
 ```
 
