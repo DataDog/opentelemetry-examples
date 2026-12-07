@@ -948,7 +948,7 @@ instrumentation:
     # image: otel/autoinstrumentation-java:2.34.0
     image: datadog/dd-otel-autoinstrumentation-java:1.69.1-preview
   nodejs:
-    # image: otel/autoinstrumentation-nodejs:0.83.1
+    # image: otel/autoinstrumentation-nodejs:0.84.1
     image: datadog/dd-otel-autoinstrumentation-js:6.27-preview
     env:
       # Logs are collected from the standard output: DD_LOGS_OTEL_ENABLED=true would turn off the log injection
@@ -956,7 +956,7 @@ instrumentation:
       - name: DD_LOGS_OTEL_ENABLED
         value: "false"
   python:
-    # image: otel/autoinstrumentation-python:0.66b3
+    # image: otel/autoinstrumentation-python:0.67b1
     image: datadog/dd-otel-autoinstrumentation-python:4.17.2-preview
     env:
       # Logs are collected from the standard output: with DD_LOGS_OTEL_ENABLED=true, the DDOT SDK for Python would also
