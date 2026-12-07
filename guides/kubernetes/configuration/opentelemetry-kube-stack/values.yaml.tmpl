@@ -7,10 +7,13 @@ when they differ from this template. Wrap the DDOT-only content in {{if .DDOT}} 
 clusterName: ""
 
 resourceAttributes:
-  # Set the environment of this cluster. The chart applies resourceAttributes with action: upsert, which overwrites
-  # the deployment.environment.name that workloads set themselves: remove this entry when workloads carry their own
-  # value, and use a resource processor with action: insert instead{{- if .DDOT}} (ADAPT-EXISTING-CONFIG.md, C-11 and S-11){{- end}}.
+  # Set the environment of this cluster. With resourceAttributesAction: insert, this value is a default: the
+  # OpenTelemetry Collectors keep the deployment.environment.name that workloads set
+  # themselves{{- if .DDOT}} (ADAPT-EXISTING-CONFIG.md, C-11 and S-11){{- end}}.
   deployment.environment.name: production
+# Apply resourceAttributes with action: insert. The chart's default, upsert, overwrites the values that the telemetry
+# already has.
+resourceAttributesAction: insert
 
 opentelemetry-operator:
   manager:
@@ -72,37 +75,6 @@ defaultCRConfig:
             endpoint: 0.0.0.0:4318
     processors:
       cumulative_to_delta: {}
-      # The kubernetesAttributes preset's metadata list, with container.image.tags instead of the
-      # deprecated container.image.tag, which k8s_attributes doesn't emit when the
-      # processor.k8sattributes.DontEmitV0K8sConventions feature gate is enabled. See
-      # https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2538
-      k8s_attributes:
-        extract:
-          metadata:
-            - k8s.namespace.name
-            - k8s.pod.name
-            - k8s.pod.uid
-            - k8s.node.name
-            - k8s.pod.start_time
-            - k8s.deployment.name
-            - k8s.replicaset.name
-            - k8s.replicaset.uid
-            - k8s.daemonset.name
-            - k8s.daemonset.uid
-            - k8s.job.name
-            - k8s.job.uid
-            - k8s.container.name
-            - k8s.cronjob.name
-            - k8s.statefulset.name
-            - k8s.statefulset.uid
-            - container.id
-            - container.image.tags
-            - container.image.name
-            - k8s.cluster.uid
-            - service.namespace
-            - service.name
-            - service.version
-            - service.instance.id
       resource_detection/env:
         detectors: [system]
         override: false
@@ -916,38 +888,6 @@ collectors:
             symbol_endpoints:
               - site: ${env:DD_SITE:-datadoghq.com}
                 api_key: ${env:DD_API_KEY}
-
-      processors:
-        # The kubernetesAttributes preset's metadata list, with container.image.tags instead of the
-        # deprecated container.image.tag, which k8s_attributes doesn't emit when the
-        # processor.k8sattributes.DontEmitV0K8sConventions feature gate is enabled. See
-        # https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2538
-        k8s_attributes:
-          extract:
-            metadata:
-              - k8s.namespace.name
-              - k8s.pod.name
-              - k8s.pod.uid
-              - k8s.node.name
-              - k8s.pod.start_time
-              - k8s.deployment.name
-              - k8s.replicaset.name
-              - k8s.replicaset.uid
-              - k8s.daemonset.name
-              - k8s.daemonset.uid
-              - k8s.job.name
-              - k8s.job.uid
-              - k8s.container.name
-              - k8s.cronjob.name
-              - k8s.statefulset.name
-              - k8s.statefulset.uid
-              - container.image.tags
-              - container.image.name
-              - k8s.cluster.uid
-              - service.namespace
-              - service.name
-              - service.version
-              - service.instance.id
 
       exporters:
         # Export profiles and metrics to Datadog through OTLP HTTP.

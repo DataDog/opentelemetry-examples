@@ -8,7 +8,7 @@ metadata:
   labels:
     app.kubernetes.io/managed-by: "Helm"
     app.kubernetes.io/version: "0.162.0"
-    helm.sh/chart: "opentelemetry-kube-stack-0.27.3"
+    helm.sh/chart: "opentelemetry-kube-stack-0.29.0"
     release: "opentelemetry-kube-stack"
   annotations:
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
@@ -23,7 +23,7 @@ metadata:
   labels:
     app.kubernetes.io/managed-by: "Helm"
     app.kubernetes.io/version: "0.162.0"
-    helm.sh/chart: "opentelemetry-kube-stack-0.27.3"
+    helm.sh/chart: "opentelemetry-kube-stack-0.29.0"
     release: "opentelemetry-kube-stack"
   annotations:
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
@@ -49,7 +49,7 @@ metadata:
   labels:
     app.kubernetes.io/managed-by: "Helm"
     app.kubernetes.io/version: "0.162.0"
-    helm.sh/chart: "opentelemetry-kube-stack-0.27.3"
+    helm.sh/chart: "opentelemetry-kube-stack-0.29.0"
     release: "opentelemetry-kube-stack"
   annotations:
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
@@ -71,7 +71,7 @@ metadata:
   labels:
     app.kubernetes.io/managed-by: "Helm"
     app.kubernetes.io/version: "0.162.0"
-    helm.sh/chart: "opentelemetry-kube-stack-0.27.3"
+    helm.sh/chart: "opentelemetry-kube-stack-0.29.0"
     release: "opentelemetry-kube-stack"
   annotations:
     "helm.sh/hook": pre-delete
@@ -82,7 +82,7 @@ spec:
       labels:
         app.kubernetes.io/managed-by: "Helm"
         app.kubernetes.io/version: "0.162.0"
-        helm.sh/chart: "opentelemetry-kube-stack-0.27.3"
+        helm.sh/chart: "opentelemetry-kube-stack-0.29.0"
         release: "opentelemetry-kube-stack"
     spec:
       restartPolicy: Never
@@ -94,5 +94,5 @@ spec:
           - "delete"
           - "instrumentations,opampbridges,opentelemetrycollectors"
           - "-l"
-          - "helm.sh/chart=opentelemetry-kube-stack-0.27.3"
+          - "helm.sh/chart=opentelemetry-kube-stack-0.29.0"
 
