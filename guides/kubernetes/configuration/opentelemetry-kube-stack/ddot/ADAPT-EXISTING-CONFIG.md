@@ -65,10 +65,9 @@ Run the coding agent from the repository that owns the applications and deployme
    OpenTelemetry Collector YAML), `Instrumentation` custom resources, workload manifests with
    `instrumentation.opentelemetry.io/*` annotations or `OTEL_*`/`DD_*` environment variables, `DatadogAgent` custom
    resources, and Helm values of the `datadog` or `datadog-operator` charts. Only apply the rule sections of the
-   components you found in the repository or the Kubernetes cluster, or that the user confirmed.
+   components you found in the repository or the cluster, or that the user confirmed.
    The Datadog Agent, the OpenTelemetry Collectors, and the OpenTelemetry Operator often live in other repositories,
-   owned by a platform team. When you have access to the Kubernetes cluster, also find them there, with read-only
-   commands:
+   owned by a platform team. When you have access to the cluster, also find them there, with read-only commands:
 
    ```sh
    # An error that the resource type doesn't exist means that its operator isn't installed
@@ -85,11 +84,11 @@ Run the coding agent from the repository that owns the applications and deployme
    kubectl get kustomizations.kustomize.toolkit.fluxcd.io,helmreleases.helm.toolkit.fluxcd.io --all-namespaces
    ```
 
-   Without access to the Kubernetes cluster, ask the user how the Datadog Agent is installed, with the Datadog Operator
-   or the `datadog` Helm chart, and its version, whether an OpenTelemetry Collector or the OpenTelemetry Operator
-   exists, and who owns each of them. Until the user answers, report the rules that depend on them as `blocked`. Apply
-   the rules of the components that live in other repositories as `blocked` changes for their owner (step 8): don't skip
-   them. Before the workloads export OTLP, check that the OTLP endpoint answers from their namespace. For a Service
+   Without access to the cluster, ask the user how the Datadog Agent is installed, with the Datadog Operator or the
+   `datadog` Helm chart, and its version, whether an OpenTelemetry Collector or the OpenTelemetry Operator exists, and
+   who owns each of them. Until the user answers, report the rules that depend on them as `blocked`. Apply the rules of
+   the components that live in other repositories as `blocked` changes for their owner (step 8): don't skip them.
+   Before the workloads export OTLP, check that the OTLP endpoint answers from their namespace. For a Service
    endpoint, send an empty OTLP request from a one-off pod: any HTTP status code proves that the endpoint is
    reachable, and `000` means that it isn't:
 
@@ -107,11 +106,11 @@ Run the coding agent from the repository that owns the applications and deployme
    and before switching the first workload.
    When the Kubernetes cluster has neither an OpenTelemetry Collector nor a Datadog Agent, there's no existing
    installation to adapt: install the DDOT components first
-   ([Install on a Kubernetes cluster without DDOT
-   components](#install-on-a-kubernetes-cluster-without-ddot-components)), then apply the application workflow and the
-   rules of the workloads. For Docker Compose or another non-Kubernetes deployment, find the application commands and
-   environment, OpenTelemetry Collector service and configuration, and any Datadog Agent service, then apply only the
-   application workflow and public OpenTelemetry Collector setup.
+   ([Install on a Kubernetes cluster without DDOT components](#install-on-a-kubernetes-cluster-without-ddot-components)),
+   then apply the application workflow and the rules of the workloads.
+   For Docker Compose or another non-Kubernetes deployment, find the application commands and environment,
+   OpenTelemetry Collector service and configuration, and any Datadog Agent service, then apply only the application
+   workflow and public OpenTelemetry Collector setup.
    When part of the configuration lives in other repositories, for example a base image that a platform team
    maintains, or a shared Helm chart, inspect what's deployed instead: the configuration of the built image, such as
    its `ENTRYPOINT`, `CMD`, and environment, with `docker inspect` or the image registry, and a running pod, with
@@ -156,12 +155,12 @@ before adapting the applications. The installation changes the whole Kubernetes 
 4. **Choose how to apply the installation.** Look for the deployment tooling of the Kubernetes cluster, such as Argo CD
    or Flux resources, or Helm values and manifests of Kubernetes cluster components in the repository (step 2).
    - When the repository or a GitOps tool manages the Kubernetes cluster, write the installation to the repository that
-     owns the Kubernetes cluster components, following [Install without the `install`
-     script](INSTALL.md#install-without-the-install-script) in `INSTALL.md`, and deliver it through that repository's
-     review and sync. Reference the Datadog API key from a Secret that the repository's existing secret mechanism
-     creates. Running the `install` script would change the Kubernetes cluster outside that tooling, and the next sync
-     could revert or conflict with it. When another team owns that repository, report the installation as `blocked` for
-     that owner (step 8).
+     owns the Kubernetes cluster components, following
+     [Install without the `install` script](INSTALL.md#install-without-the-install-script) in `INSTALL.md`, and
+     deliver it through that repository's review and sync. Reference the Datadog API key from a Secret that the
+     repository's existing secret mechanism creates. Running the `install` script would change the Kubernetes cluster
+     outside that tooling, and the next sync could revert or conflict with it. When another team owns that repository,
+     report the installation as `blocked` for that owner (step 8).
    - Otherwise, run the [`install` script][install], as described in `INSTALL.md`.
 5. **Verify the installation**, following [Verify the installation](INSTALL.md#4-verify-the-installation) in
    `INSTALL.md`, before switching the first workload. Then apply [Adapt applications](#adapt-applications) and the
@@ -367,8 +366,7 @@ After the changes in this guide:
 
 - **OpenTelemetry Collectors** collect the Kubernetes and application telemetry and export it to Datadog. A
   `daemon` OpenTelemetry Collector (DaemonSet) receives the applications' OTLP traces, metrics, and logs, and collects node-scope
-  telemetry, including the telemetry of the middleware running on its node. A `cluster` OpenTelemetry Collector
-  (single-replica Deployment) collects the telemetry of the whole Kubernetes cluster.
+  telemetry, including the telemetry of the middleware running on its node. A `cluster` OpenTelemetry Collector (single-replica Deployment) collects cluster-scope telemetry.
 - **The OpenTelemetry Operator** injects the DDOT SDKs into annotated workloads through an `Instrumentation` custom
   resource, and points them at the `daemon` OpenTelemetry Collector.
 - **The DDOT SDKs** export OTLP to the `daemon` OpenTelemetry Collector.
@@ -595,14 +593,13 @@ configures one OpenTelemetry Collector.
     typically with the `resource_detection` processor and the cloud provider's detector (`eks`, `aks`, `gke`...), so
     that Datadog attaches the telemetry to the right host
     ([hostname mapping][dd-hostname-mapping]). Check that the detector enables these attributes in its
-    `resource_attributes`, and only set `host.id` on the telemetry of the OpenTelemetry Collector's own node, that is,
-    in the `daemon` OpenTelemetry Collector behind a node-local Service
-    ([C-13](#c-13-keep-the-daemon-opentelemetry-collectors-service-node-local)): not on the Kubernetes cluster-scope
-    telemetry of the `cluster` OpenTelemetry Collector, which describes other nodes.
+    `resource_attributes`, and only set `host.id` on the telemetry of the OpenTelemetry Collector's own node, that is, in the
+    `daemon` OpenTelemetry Collector behind a node-local Service ([C-13](#c-13-keep-the-daemon-opentelemetry-collectors-service-node-local)): not
+    on the cluster-scope telemetry of the `cluster` OpenTelemetry Collector, which describes other nodes.
   - **On EKS:** enable these resource attributes of the `eks` detector, because several of them are disabled by default.
     The OpenTelemetry Kube Stack Helm chart's preset (`presets.resourceDetection.eks.enabled: true`) only enables the
     detector, so the [`install`][install] script also sets these attributes with `--set` flags on `defaultCRConfig` when
-    the Kubernetes cluster is EKS:
+    the cluster is EKS:
 
     ```yaml
     processors:
@@ -815,8 +812,8 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
 - **Fix:** on other platforms, set `k8s.cluster.name` both on the telemetry and on the OpenTelemetry Collector's own
   telemetry. The OpenTelemetry Collector's Datadog extension
   ([C-07](#c-07-report-the-opentelemetry-collectors-to-fleet-automation-with-the-datadog-extension)) reports the
-  OpenTelemetry Collector under the Kubernetes cluster name of its own telemetry in Fleet Automation. With the
-  OpenTelemetry Kube Stack Helm chart, `resourceAttributes.k8s.cluster.name` in the values does both:
+  OpenTelemetry Collector under the cluster name of its own telemetry in Fleet Automation. With the OpenTelemetry Kube
+  Stack Helm chart, `resourceAttributes.k8s.cluster.name` in the values does both:
 
   ```yaml
   resourceAttributes:
@@ -850,8 +847,8 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
   The chart adds a `resource/global` processor with `action: upsert` to every pipeline of the OpenTelemetry
   Collectors. The installer's [`values.yaml`][values] sets it to `production`, and the `install` script to its
   `DEPLOYMENT_ENVIRONMENT_NAME` variable, `production` by default. Before reusing these values, set the environment of
-  each Kubernetes cluster, and remove the entry when workloads carry their own `deployment.environment.name`: with
-  `upsert`, the value overwrites theirs, for example `production` on the workloads of a staging Kubernetes cluster
+  each cluster, and remove the entry when workloads carry their own `deployment.environment.name`: with `upsert`, the
+  value overwrites theirs, for example `production` on the workloads of a staging cluster
   ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). The chart doesn't
   support `action: insert` for `resourceAttributes` yet ([opentelemetry-helm-charts#2577][kube-stack-2577]). Without
   the chart,
@@ -963,11 +960,10 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
   Collector with a `prometheus` receiver, `kubernetes_sd_configs` with `role: pod`, and the same field selector on the
   node, before removing it. Otherwise, report these metrics as `skipped`, with the reason, or move the application to
   the OpenTelemetry Metrics API.
-- **Conflicts:** move existing middleware receivers from the `cluster` OpenTelemetry Collector or a standalone
-  OpenTelemetry Collector Deployment to the `daemon` OpenTelemetry Collector. Keep in the `cluster` OpenTelemetry
-  Collector the Kubernetes cluster-scope telemetry (kube-state-metrics, Kubernetes objects) and the middleware running
-  outside the Kubernetes cluster, such as managed cloud databases, which has no Kubernetes node: don't set `host.name`
-  on its telemetry from the OpenTelemetry Collector's node.
+- **Conflicts:** move existing middleware receivers from the `cluster` OpenTelemetry Collector or a standalone OpenTelemetry Collector Deployment
+  to the `daemon` OpenTelemetry Collector. Keep in the `cluster` OpenTelemetry Collector the cluster-scope telemetry (kube-state-metrics,
+  Kubernetes objects) and the middleware running outside the Kubernetes cluster, such as managed cloud databases,
+  which has no Kubernetes node: don't set `host.name` on its telemetry from the OpenTelemetry Collector's node.
 
 <a id="c-13-keep-the-daemon-opentelemetry-collectors-service-node-local"></a>
 
@@ -1363,7 +1359,7 @@ in [`values.yaml`][values] list them:
   - **With the Datadog Agent,** for every database server that Database Monitoring supports: the Datadog Agent monitors
     the database with its integration, with Database Monitoring enabled and a monitoring user, for example the
     [PostgreSQL][dd-dbm-postgres] or [MySQL][dd-dbm-mysql] integration. On Kubernetes, configure it with Autodiscovery
-    annotations on the database pods, or as a Datadog Cluster Agent cluster check.
+    annotations on the database pods, or as a cluster check.
   - **With an OpenTelemetry Collector, in Preview,** for PostgreSQL only: the DDOT Collector or the upstream
     OpenTelemetry Collector monitors PostgreSQL with the `postgresql` receiver of recent versions, and full Database
     Monitoring works with OpenTelemetry components only, with no Datadog Agent. The other database servers, such as
@@ -1578,10 +1574,10 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
             value: "false"
   ```
 
-- **Requirement:** when no workload of the Kubernetes cluster uses the injection of the OpenTelemetry Operator, for
-  example when the SDKs are in the images, set `instrumentation.enabled: false` in the values of the OpenTelemetry Kube
-  Stack Helm chart: the chart then doesn't create the `Instrumentation` resource, which no workload needs. The
-  OpenTelemetry Operator still deploys the OpenTelemetry Collectors.
+- **Requirement:** when no workload of the cluster uses the injection of the OpenTelemetry Operator, for example when
+  the SDKs are in the images, set `instrumentation.enabled: false` in the values of the OpenTelemetry Kube Stack Helm
+  chart: the chart then doesn't create the `Instrumentation` resource, which no workload needs. The OpenTelemetry
+  Operator still deploys the OpenTelemetry Collectors.
 - **Requirement:** add the `admission.datadoghq.com/enabled: "false"` label to the pod template of the workload, as for
   the workloads that the OpenTelemetry Operator instruments
   ([O-05](#o-05-annotate-workloads-and-prevent-double-instrumentation)):
@@ -2027,8 +2023,8 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
     Datadog Agent applies it to the traces that arrive without one, from its `apm_config.env` or `env` settings, or
     an `env:` entry of its `tags`, such as `DD_ENV`, `DD_TAGS`, or `spec.global.tags` of the `DatadogAgent`:
     `kubectl exec <Datadog Agent pod> --namespace <namespace> -c agent -- agent config | grep -E '^ *env:|^tags:'`.
-    This default is a value for the whole Kubernetes cluster: [C-11](#c-11-set-the-deployment-environment) says where to
-    set it after the switch.
+    This default is a value for the whole cluster: [C-11](#c-11-set-the-deployment-environment) says where to set it
+    after the switch.
 
   Then pin them, as for a Datadog value: in the `tags.datadoghq.com/*` labels, the SDK variables, and the
   annotations, with the same value. For `service.version`, which changes on every release, the image tag of S-08
@@ -2048,8 +2044,8 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
   ([S-12](#s-12-send-otlp-to-the-datadog-agent-instead-of-standalone-opentelemetry-collectors)). The OpenTelemetry
   Collectors don't set `service.name` or `service.version`, and the `infraattributes` processor only adds the values
   that the telemetry doesn't have.
-- **Troubleshooting:** when SDK telemetry has the expected `env` but pod logs have the OpenTelemetry Collector's
-  Kubernetes cluster-wide default, inspect the log pipeline for a `resource` processor that uses `action: upsert` on
+- **Troubleshooting:** when SDK telemetry has the expected `env` but pod logs have the Collector's cluster-wide
+  default, inspect the log pipeline for a `resource` processor that uses `action: upsert` on
   `deployment.environment.name`. Change the default to `action: insert`, after `k8s_attributes`, so that the workload
   annotation or resource attribute wins.
 - **Exception:** in pods whose containers have different services, with per-container labels such as
@@ -2284,8 +2280,8 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
   | [C-07](#c-07-report-the-opentelemetry-collectors-to-fleet-automation-with-the-datadog-extension) | Nothing to add: from Datadog Agent 7.76.0, the converter adds the `datadog` extension, and reuses one that you define. Before 7.76.0, the `ddflare` extension reports to Fleet Automation. |
   | [C-08](#c-08-export-the-opentelemetry-collectors-internal-metrics-through-its-own-pipeline) | Keep the default `prometheus` receiver instead of the OTLP loop of C-08: without a receiver that scrapes the internal metrics, the converter adds one, and the internal metrics reach Datadog twice. |
   | [C-09](#c-09-receive-otlp-over-both-grpc-and-http)              | Already in the default configuration.                                                                                                                                                        |
-  | [C-10](#c-10-use-the-same-kubernetes-cluster-name-everywhere)   | Apply it when the telemetry needs `k8s.cluster.name`, with the Kubernetes cluster name of the Datadog Agent ([A-06](#a-06-use-the-same-kubernetes-cluster-name-as-the-opentelemetry-collectors)). |
-  | [C-11](#c-11-set-the-deployment-environment)                    | Apply it with a `resource` processor when the Kubernetes cluster runs one environment.                                                                                                                  |
+  | [C-10](#c-10-use-the-same-kubernetes-cluster-name-everywhere)   | Apply it when the telemetry needs `k8s.cluster.name`, with the cluster name of the Datadog Agent ([A-06](#a-06-use-the-same-kubernetes-cluster-name-as-the-opentelemetry-collectors)). |
+  | [C-11](#c-11-set-the-deployment-environment)                    | Apply it with a `resource` processor when the cluster runs one environment.                                                                                                                  |
   | [C-12](#c-12-collect-middleware-telemetry-from-the-daemon-opentelemetry-collector-on-the-same-node) | Possible with `receiver_creator` and `k8s_observer`, which need more RBAC. Only when you need it.                                                     |
   | [C-13](#c-13-keep-the-daemon-opentelemetry-collectors-service-node-local) | Doesn't apply: the local Service of the Datadog Agent is already node-local.                                                                                       |
 
@@ -2654,9 +2650,8 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
 - **Requirement: move the pod logs one workload at a time,** when the `daemon` OpenTelemetry Collector replaces the log
   collection of the Datadog Agent ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) level
   1). At levels 2 and 3, the Datadog Agent keeps tailing the pod logs, and nothing moves. During the migration, keep
-  the log collection of the Datadog Agent enabled for the whole Kubernetes cluster, with
-  `spec.features.logCollection.enabled`, and move the pod logs of each workload to the `daemon` OpenTelemetry Collector
-  when you migrate it:
+  the log collection of the Datadog Agent enabled for the whole cluster, with `spec.features.logCollection.enabled`,
+  and move the pod logs of each workload to the `daemon` OpenTelemetry Collector when you migrate it:
   - Add the `ad.datadoghq.com/logs_exclude: "true"` annotation to the pod template of the workload, for example with
     the `openTelemetry.podLogs.enabled` value of a shared Helm chart, so that the Datadog
     Agent stops collecting its logs, from Datadog Agent 7.45 ([container discovery management][dd-container-discovery]).
@@ -2689,9 +2684,9 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
   ([S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator)).
 
   With GitOps, for example Argo CD or Flux, set the two values to `false` in the workload's values in Git, and let the
-  pipeline deploy them: a rollback then takes one pipeline run. Don't change them directly in the Kubernetes cluster,
-  with `helm` or `kubectl`: with self-heal on, Argo CD reverts direct changes to what Git says, and the workload
-  switches back to the DDOT SDK.
+  pipeline deploy them: a rollback then takes one pipeline run. Don't change them directly in the cluster, with
+  `helm` or `kubectl`: with self-heal on, Argo CD reverts direct changes to what Git says, and the workload switches
+  back to the DDOT SDK.
 
   When Helm deploys the release directly, set the two values explicitly to `false` in the complete desired values for
   the release. Don't rely on omitting a canary values file: the previous value can remain in the Helm release or be
@@ -2775,7 +2770,7 @@ in the pods ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
   | `orchestratorExplorer`, `DD_ORCHESTRATOR_EXPLORER_KUBELET_CONFIG_CHECK_ENABLED`        | `cluster` OpenTelemetry Collector's `kubernetesObjects` preset (`k8s_objects` receiver), and `orchestrator_explorer.enabled: true` on its Datadog exporter                                                                         |
   | `eventCollection.collectKubernetesEvents`                                              | `kubernetesEvents` preset (`k8s_objects` receiver watching the `events.k8s.io` events), on one OpenTelemetry Collector only. The `kubernetesObjects` preset doesn't collect events. **Not enabled in the reference `values.yaml`**       |
   | `logCollection`                                                                        | `daemon` OpenTelemetry Collector's `logsCollection` preset (`file_log` receiver), tailing the container logs, enabled by the chart's `daemon` defaults                                                                             |
-  | `clusterChecks`                                                                        | OpenTelemetry Collector receivers for the Kubernetes cluster-level services, such as the middleware of [C-12](#c-12-collect-middleware-telemetry-from-the-daemon-opentelemetry-collector-on-the-same-node)                                                  |
+  | `clusterChecks`                                                                        | OpenTelemetry Collector receivers for the cluster-level services, such as the middleware of [C-12](#c-12-collect-middleware-telemetry-from-the-daemon-opentelemetry-collector-on-the-same-node)                                                  |
   | `liveProcessCollection`, `processDiscovery`, `DD_DISCOVERY_ENABLED`                    | No exact equivalent: disabled in the reference to keep the Datadog Agent to its enabler role. Keep them if the user uses them                                                                                        |
 
   The reference configuration disables the Datadog Agent's Kubernetes events collection although the OpenTelemetry Collectors don't
@@ -2820,7 +2815,7 @@ in the pods ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
 ### A-02: Keep the Datadog Cluster Agent
 
 - **Requirement:** don't disable the Datadog Cluster Agent: the Datadog Agent running on each node relies on it for
-  Kubernetes cluster-level metadata, and the Datadog Operator doesn't fully support running without it
+  cluster-level metadata, and the Datadog Operator doesn't fully support running without it
   ([datadog-operator#3521][dd-operator-3521]).
 
 ### A-03: Enable Live Debugger and Dynamic Instrumentation
