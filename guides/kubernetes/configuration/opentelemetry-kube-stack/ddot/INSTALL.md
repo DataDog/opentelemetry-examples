@@ -50,7 +50,7 @@ On the machine running the script:
 
 - **Bash** 3.2 or later, on Linux or macOS (the stock `/bin/bash` 3.2 on macOS works).
 - **`kubectl`**, with its current context pointing at the target Kubernetes cluster (`kubectl config current-context`),
-  and permissions to create namespaces, CRDs, cluster roles, and webhooks (typically `cluster-admin`).
+  and permissions to create namespaces, CRDs, Kubernetes ClusterRoles, and webhooks (typically `cluster-admin`).
 - **`helm`**, v3 or v4.
 - **`curl`**, to download the script and its configuration files.
 
@@ -146,8 +146,8 @@ kubectl get datadogagent --namespace datadog
 ```
 
 Expect a `cluster` OpenTelemetry Collector pod, one `daemon` OpenTelemetry Collector pod per node (plus one 
-`host-profiler` pod per node when enabled), and one Datadog Agent pod per node next to the Datadog Operator and Cluster
-Agent.
+`host-profiler` pod per node when enabled), and one Datadog Agent pod per node next to the Datadog Operator and the
+Datadog Cluster Agent.
 
 ### Verify in Datadog
 
@@ -205,8 +205,8 @@ for example with `kubectl rollout restart deployment/<name> --namespace <namespa
   the [OpenTelemetry Kubernetes conventions][otel-semconv-k8s-attributes], `service.version` comes from the container
   image tag: tag the images with the application version
   ([C-03](ADAPT-EXISTING-CONFIG.md#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)). The
-  collectors set `deployment.environment.name` for the whole cluster, from the `DEPLOYMENT_ENVIRONMENT_NAME` variable
-  of the script. To set a different environment per workload, see
+  collectors set `deployment.environment.name` for the whole Kubernetes cluster, from the `DEPLOYMENT_ENVIRONMENT_NAME`
+  variable of the script. To set a different environment per workload, see
   [C-11](ADAPT-EXISTING-CONFIG.md#c-11-set-the-deployment-environment).
 - **Log source:** the `resource.opentelemetry.io/datadog.log.source` annotation sets the `source` tag of the logs,
   which activates the matching Datadog [log integration pipeline][dd-log-integration-pipelines] to parse them. Use the
@@ -395,7 +395,7 @@ the OpenTelemetry Kube Stack Helm chart, and the parent folder's [`install`](../
 | 6  | `kubectl create namespace datadog`                                                                                              | Always (warns and continues on failure)                                                                                     | Creates the namespace of the Datadog Operator and Agent.                                                                                                                      |
 | 7  | `kubectl apply` of the `datadog-secret` secret in `datadog`                                                                     | Always                                                                                                                     | Creates or updates the secret with `api-key`, and `app-key` when `DD_APP_KEY` is set.                                                                                         |
 | 8  | `helm upgrade --install datadog-operator datadog-operator --repo https://helm.datadoghq.com --namespace datadog ...`             | Always                                                                                                                     | Installs or upgrades the Datadog Operator and its CRDs, with Fleet Automation when `DD_APP_KEY` is set.                                                                       |
-| 9  | `kubectl apply --namespace datadog -f -` (`datadog-agent.yaml`, with the Kubernetes cluster name, site, and `env` tag substituted) | Always                                                                                                                  | Creates or updates the `DatadogAgent` custom resource, from which the Datadog Operator deploys the Datadog Agent DaemonSet and the Cluster Agent.                            |
+| 9  | `kubectl apply --namespace datadog -f -` (`datadog-agent.yaml`, with the Kubernetes cluster name, site, and `env` tag substituted) | Always                                                                                                                  | Creates or updates the `DatadogAgent` custom resource, from which the Datadog Operator deploys the Datadog Agent DaemonSet and the Datadog Cluster Agent.                            |
 | 10 | `helm upgrade --install opentelemetry-kube-stack opentelemetry-kube-stack --repo https://open-telemetry.github.io/opentelemetry-helm-charts --namespace opentelemetry-operator-system --wait ...` | Always | Installs or upgrades the OpenTelemetry Operator and its CRDs, the `cluster` and `daemon` collectors, and the `Instrumentation` custom resource, plus the `host-profiler` collector and its RBAC (`host-profiler-rbac-values.yaml`) when enabled. |
 
 Before making any change, the script also runs read-only checks and stops on a conflict:
@@ -449,8 +449,8 @@ On `K8S_CLUSTER_TYPE=other`, `ddot/install` set the Kubernetes cluster name to `
 
 The [`uninstall` script of the parent folder](../uninstall) removes everything the `install` script deployed. It's meant for development Kubernetes
 clusters: it also uninstalls cert-manager and deletes the cert-manager, OpenTelemetry, and Datadog Operator CRDs, which
-deletes all their custom resources cluster-wide, including ones the `install` script didn't create. It lists what it
-deletes and asks for confirmation:
+deletes all their custom resources across the Kubernetes cluster, including ones the `install` script didn't create. It
+lists what it deletes and asks for confirmation:
 
 ```sh
 curl -fsSL -o uninstall https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/uninstall
