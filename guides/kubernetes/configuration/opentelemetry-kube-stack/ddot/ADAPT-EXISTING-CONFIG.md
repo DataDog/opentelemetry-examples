@@ -1142,6 +1142,14 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     reference file, remove these entries from the reference copy too. Render the chart before deploying and check
     that the `daemon` Collector has no `prometheus/cadvisor` receiver or `metrics/cadvisor` pipeline.
 
+    Also set `collectors.daemon.presets.logsCollection.storeCheckpoints: false`, which this repository's
+    [`values.yaml`][values] sets to `true`. With chart 0.27.3, `storeCheckpoints: true` adds the `varlibotelcol`
+    volume mount to the `daemon` OpenTelemetry Collector even when `logsCollection.enabled` is `false`, but adds its
+    volume only when `logsCollection.enabled` is `true`. The OpenTelemetry Operator then rejects the
+    `OpenTelemetryCollector` resource, and `helm upgrade` fails with
+    `spec.volumes in body must be of type array: "null"`. Set `storeCheckpoints` back to `true` when you turn the log
+    collection back on.
+
     The `daemon` OpenTelemetry Collector then receives the OTLP telemetry of the SDKs and reports its own health.
     Move the logs or the infrastructure metrics later, as a separate step: restore their receiver and pipeline
     configuration, turn on the corresponding values, and apply A-01 together. The
@@ -2517,15 +2525,24 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
     the OTLP spans, which Datadog uses as the operation name. In Python and Node.js, some HTTP spans take OpenTelemetry
     operation names instead, and so do their trace metrics. For example, with `ddtrace` 4.17.2 and `dd-trace` 6.23.0:
     - Python: the `flask.request` spans become `http.server.request`, and `trace.flask.request.hits` becomes
-      `trace.http.server.request.hits`;
+      `trace.http.server.request.hits`. The PostgreSQL spans of `psycopg`, `postgres.query` with the Datadog SDK,
+      become `postgresql.query`, the operation name that the Java agent already uses, observed with `ddtrace` 4.17.2;
     - Node.js: part of the `web.request` and `http.request` spans become `http.server.request`,
       `http.client.request`, and `client.request`. The Redis spans, `redis.command` with the `redis` span type with the
       Datadog SDK, also become `client.request`, with the `http` span type and the command as resource name, such as
-      `GET`, observed with `dd-trace` 6.21.0. The MongoDB spans keep `mongodb.query` and the `mongodb` span type;
+      `GET`, observed with `dd-trace` 6.21.0. The MongoDB spans keep `mongodb.query` and the `mongodb` span type.
+      In a Next.js application, each request has two server spans, from the `http` and `next` integrations:
+      `web.request` and `next.request` with the Datadog SDK. Both become `http.server.request`, so
+      `trace.http.server.request.hits` counts each request twice, where `trace.web.request.hits` and
+      `trace.next.request.hits` each counted it once. Observed with `dd-trace` 6.23.0 and Next.js. To count the
+      requests, filter the trace metric on the resource names of one of the two spans;
     - Python and Node.js: the internal spans of the frameworks, such as the Django middleware spans
-      (`django.middleware`), the Express middleware spans (`express.middleware`), and the GraphQL `parse`, `validate`,
-      and resolver spans, get the `Internal` operation name, with their resource names unchanged. Observed with
-      `ddtrace` 4.17.2 and `dd-trace` 6.21.0, through the DDOT Collector bundled in Datadog Agent 7.86.0;
+      (`django.middleware`), the Flask spans other than `flask.request` (`flask.dispatch_request`,
+      `flask.preprocess_request`, `flask.process_response`, ...), the Express middleware spans
+      (`express.middleware`), and the GraphQL `parse`, `validate`, and resolver spans, get the `Internal` operation
+      name, with their resource names unchanged. Observed with `ddtrace` 4.17.2 and `dd-trace` 6.21.0, through the
+      DDOT Collector bundled in Datadog Agent 7.86.0, and for Flask through the DDOT Collector 7.86.0 deployed as a
+      DaemonSet;
     - .NET: the spans of the process integration, `command_execution` with the Datadog SDK, which the tracer creates
       for `Process.Start` with the `internal` span kind, also get the `Internal` operation name, with the command as
       their resource name, such as `/bin/bash`. Observed with the .NET tracer 3.59.0, through the same DDOT Collector.
