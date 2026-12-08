@@ -1143,12 +1143,13 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     that the `daemon` Collector has no `prometheus/cadvisor` receiver or `metrics/cadvisor` pipeline.
 
     Also set `collectors.daemon.presets.logsCollection.storeCheckpoints: false`, which this repository's
-    [`values.yaml`][values] sets to `true`. With chart 0.27.3, `storeCheckpoints: true` adds the `varlibotelcol`
-    volume mount to the `daemon` OpenTelemetry Collector even when `logsCollection.enabled` is `false`, but adds its
-    volume only when `logsCollection.enabled` is `true`. The OpenTelemetry Operator then rejects the
+    [`values.yaml`][values] sets to `true`. In chart 0.27.3 to 0.29.0 at least, `storeCheckpoints: true` adds the
+    `varlibotelcol` volume mount to the `daemon` OpenTelemetry Collector even when `logsCollection.enabled` is `false`,
+    but adds its volume only when `logsCollection.enabled` is `true`
+    ([opentelemetry-helm-charts#2596][kube-stack-2596]). The OpenTelemetry Operator then rejects the
     `OpenTelemetryCollector` resource, and `helm upgrade` fails with
     `spec.volumes in body must be of type array: "null"`. Set `storeCheckpoints` back to `true` when you turn the log
-    collection back on.
+    collection back on, and remove this setting once the deployed chart version includes the fix.
 
     The `daemon` OpenTelemetry Collector then receives the OTLP telemetry of the SDKs and reports its own health.
     Move the logs or the infrastructure metrics later, as a separate step: restore their receiver and pipeline
@@ -3095,6 +3096,7 @@ does not appear.
 [dd-agent-yaml]: ./datadog-agent.yaml
 [cert-manager]: https://cert-manager.io/
 [kube-stack-upgrading]: https://github.com/open-telemetry/opentelemetry-helm-charts/blob/main/charts/opentelemetry-kube-stack/UPGRADING.md
+[kube-stack-2596]: https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2596
 [dd-helm-chart]: https://github.com/DataDog/helm-charts/tree/main/charts/datadog
 [helm-charts-3111]: https://github.com/DataDog/helm-charts/issues/3111
 [helm-charts-3112]: https://github.com/DataDog/helm-charts/pull/3112
