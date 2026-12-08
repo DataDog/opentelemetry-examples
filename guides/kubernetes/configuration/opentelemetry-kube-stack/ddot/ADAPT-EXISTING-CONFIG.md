@@ -449,6 +449,14 @@ configures one OpenTelemetry Collector.
   query. Without it, the trace metrics have the operation names, such as `trace.http.server.request.hits`. The DDOT
   SDK Java agent sets `operation.name`, so the setting only affects the other DDOT SDKs and the upstream OpenTelemetry
   SDKs.
+- **Conflicts:** when a DDOT SDK computes the APM trace metrics itself, it writes the `_dd.stats_computed=true`
+  resource attribute on its OTLP traces, so that the `datadog` connector doesn't count the same requests again. The
+  connector honors it from the DDOT Collector and the bundled DDOT Collector 7.84.0, and from Collector Contrib
+  v0.165.0 ([datadog-agent#54280](https://github.com/DataDog/datadog-agent/pull/54280)). With an older `datadog`
+  connector, or with the span metrics connector, which ignores the attribute, each request is counted twice. Keep
+  `OTEL_TRACES_SPAN_METRICS_ENABLED=false` ([S-01](#s-01-enable-the-ddot-sdks)): it matters most for .NET and for
+  `dd-trace-go` v2.11.x and v2.12.x, which compute these metrics by default with the variables that activate the DDOT
+  SDKs.
 
 ### C-03: Enrich the telemetry with the resource attributes Datadog needs
 
@@ -1312,7 +1320,8 @@ environment when the SDK is installed and configured manually.
   `ddtrace` 4.17.2 exports traces over `http/protobuf` by default, but logs and metrics over `grpc`, and their export
   to an HTTP endpoint fails without any error. This is a workaround: comment the variable as such
   ([instructions for coding agents](#instructions-for-coding-agents), step 7), and remove it once `ddtrace` defaults
-  every signal to `http/protobuf`. The OpenTelemetry Operator's Python injection already sets this variable when the
+  every signal to `http/protobuf`: the fix, [dd-trace-py#21593](https://github.com/DataDog/dd-trace-py/pull/21593), is
+  merged for a coming `ddtrace` release. The OpenTelemetry Operator's Python injection already sets this variable when the
   workload doesn't.
 - **Conflicts:** inspect signal-specific endpoint and protocol settings as well as the shared settings. Change a gRPC
   endpoint on port `4317` to HTTP on port `4318` only together with a compatible HTTP protocol. Check the current
@@ -1400,8 +1409,11 @@ in [`values.yaml`][values] list them:
   instead, for the DDOT SDK for Go.
   Full Data Streams Monitoring also monitors the message brokers themselves, such as Kafka or RabbitMQ, with the
   Datadog Agent's integration of the broker, which adds their health and their metrics ([Kafka][dd-dsm-kafka],
-  [RabbitMQ][dd-dsm-rabbitmq], [Data Streams Monitoring setup][dd-dsm-setup]). This integration is optional: keep an
-  existing one, and don't report Data Streams Monitoring as `blocked` without one.
+  [RabbitMQ][dd-dsm-rabbitmq], [Data Streams Monitoring setup][dd-dsm-setup]). Full Data Streams Monitoring requires
+  this integration: keep an existing one, or add it. The DDOT SDKs only cover the application side, and the brokers
+  are monitored by the Datadog Agent, whatever the SDK. Without the integration, report the application side of Data
+  Streams Monitoring as `applied`, and the monitoring of the message brokers as `blocked`, as for full Database
+  Monitoring.
 - **Conflicts:** at level 1 of [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes), keep the
   Datadog Agent's checks of the databases and the message brokers when you disable its other features
   ([A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)).
@@ -1464,8 +1476,15 @@ in [`values.yaml`][values] list them:
   Kafka JMX metrics, and custom JMXFetch configurations, always go through DogStatsD: keep UDP `8125` of the Datadog
   Agent reachable for them, or report them as `blocked`. Datadog maps the OpenTelemetry names for the service page and
   the default runtime dashboards ([OpenTelemetry runtime metrics][dd-otel-runtime-metrics]).
-- **Python:** the runtime metrics of `ddtrace` go through DogStatsD, also with the DDOT SDK
+- **Python:** with the current `ddtrace` releases, the runtime metrics go through DogStatsD, also with the DDOT SDK
   ([OpenTelemetry API support][dd-otel-api]): keep the DogStatsD path to the Datadog Agent, UDP `8125` or its socket.
+  A coming `ddtrace` release exports them over OTLP, with `DD_RUNTIME_METRICS_ENABLED=true` and
+  `DD_METRICS_OTEL_ENABLED=true`, under OpenTelemetry names such as `cpython.gc.*` and `process.cpu.time`
+  ([dd-trace-py#21928](https://github.com/DataDog/dd-trace-py/pull/21928)). Until it's released, keep the DogStatsD
+  path; then update this item.
+- **.NET, Node.js, and Go:** the runtime metrics go over OTLP with `DD_RUNTIME_METRICS_ENABLED=true`, from the .NET
+  tracer 3.44.0 (.NET 6 and later), `dd-trace` 5.107.0 for Node.js, and `dd-trace-go` v2.10.0, all earlier than the
+  minimum versions of the DDOT SDKs ([OpenTelemetry runtime metrics][dd-otel-runtime-metrics]).
 - **Compatibility:** follow the [runtime metrics documentation][dd-runtime-metrics]. If the SDK sends runtime metrics
   only through DogStatsD, keep the existing reachable Datadog Agent path. For a setup without a Datadog Agent, report
   runtime-metrics delivery as `blocked` until a supported delivery path is configured.
@@ -1480,9 +1499,8 @@ SDK DogStatsD metric paths in Java, Python, Node.js, Go, and .NET and the creati
 Update this section as affected versions and supported delivery paths are verified. Until then, preserve the
 DogStatsD paths required by the workload.
 
-FIXME check in the source code of the other DDOT SDKs (Python, Node.js, Go, .NET) whether runtime
-metrics go over OTLP or DogStatsD with the DDOT SDKs, from which version, with which metric names, and whether
-`DD_RUNTIME_METRICS_ENABLED` is needed. Then add a per-language item, as for Java. The sampling
+FIXME check in the source code of the DDOT SDKs for .NET, Node.js, and Go the names of their OTLP runtime metrics,
+and verify their delivery in Datadog, as for Java. The sampling
 behavior of the five DDOT SDKs is in [S-13](#s-13-migrate-workloads-from-the-datadog-sdks). Still to check: whether
 the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales the trace metrics with the `th` value.
 [APMAPI-2883][dotnet-sampling-investigation] tracks the remaining .NET sampling verification.
