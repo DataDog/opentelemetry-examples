@@ -70,8 +70,12 @@ Run the coding agent from the repository that owns the applications and deployme
    owned by a platform team. When you have access to the cluster, also find them there, with read-only commands:
 
    ```sh
-   # An error that the resource type doesn't exist means that its operator isn't installed
-   kubectl get datadogagents,opentelemetrycollectors,instrumentations --all-namespaces
+   # One command per resource type: when one type doesn't exist, a combined `kubectl get a,b,c` fails as a whole
+   # and hides the resources of the other types. An error that the resource type doesn't exist means that its
+   # operator isn't installed
+   for type in datadogagents opentelemetrycollectors instrumentations; do
+     kubectl get "$type" --all-namespaces
+   done
    # Releases of the datadog, datadog-operator, opentelemetry-kube-stack, opentelemetry-collector,
    # and opentelemetry-operator charts
    helm list --all-namespaces
@@ -1056,6 +1060,53 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     the pod logs and metrics that the OpenTelemetry Collector collects itself
     ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)). Levels 1 and 2 can use it, but
     level 3 can't.
+- **Fix, to move existing OpenTelemetry Collectors to the DDOT Collector at level 1:** when the OpenTelemetry
+  Collectors run the upstream OpenTelemetry Collector Contrib image, keep their deployment and their configuration,
+  and change the following:
+  1. **The image.** Take the DDOT Collector's repository and tag from [`values.yaml`][values]. With the OpenTelemetry
+     Kube Stack Helm chart, set `opentelemetry-operator.manager.collectorImage`, which the OpenTelemetry Operator
+     uses for every `OpenTelemetryCollector` that doesn't set its own image. With `OpenTelemetryCollector`
+     custom resources, set `spec.image`. With the [OpenTelemetry Collector Helm chart][otel-collector-chart], set
+     `image.repository` and `image.tag`.
+  2. **The components that the DDOT Collector adds by itself.** At startup, the DDOT Collector's converter
+     ([converter README][ddot-converter]) adds components to the configuration. When the variable isn't set, it adds all of them,
+     including a `prometheus` receiver that scrapes the OpenTelemetry Collector's internal metrics on port 8888,
+     which fails with the OTLP loop of [C-08](#c-08-export-the-opentelemetry-collectors-internal-metrics-through-its-own-pipeline).
+     Set `DD_OTELCOLLECTOR_CONVERTER_FEATURES` on each OpenTelemetry Collector to the components it needs, as
+     [`values.yaml`][values] does:
+
+     | OpenTelemetry Collector | `DD_OTELCOLLECTOR_CONVERTER_FEATURES` | Why |
+     |---|---|---|
+     | `daemon` | `infraattributes,pprof,zpages` | `infraattributes` adds the Datadog container and pod tags from the local tagger, which knows the pods of its node. `pprof` and `zpages` are the debug endpoints that the flare of the DDOT Collector collects |
+     | `cluster` | `pprof,zpages` | No `infraattributes`: the local tagger only knows the pods of its own node, so the cluster-wide telemetry would be tagged inconsistently |
+
+     The other components of the converter are left out because the configuration already declares them
+     (`cumulative_to_delta`, `health_check`, the `datadog` extension), or because they don't apply (`ddflare`, which
+     only the Datadog Agent's flare uses in connected mode).
+  3. **The `env` list of each OpenTelemetry Collector.** With the OpenTelemetry Kube Stack Helm chart,
+     `collectors.<name>.env` replaces `defaultCRConfig.env` instead of merging with it. When you add
+     `DD_OTELCOLLECTOR_CONVERTER_FEATURES` to `collectors.<name>.env`, repeat the `DD_API_KEY` and `DD_SITE` entries
+     of `defaultCRConfig.env` ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter)) in the same list.
+     Otherwise, the Datadog exporter of that OpenTelemetry Collector has no API key. Render the chart and check the
+     `env` of each `OpenTelemetryCollector`.
+  4. **The export to Datadog.** An upstream configuration that exports to Datadog's OTLP intake, with an `otlp_http`
+     exporter to `https://otlp.<site>`, and computes the APM trace metrics with the `span_metrics` connector, moves to
+     the Datadog exporter ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter)) and the Datadog connector
+     ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)). Replace them, don't
+     add the Datadog components next to them: otherwise, every signal and every APM trace metric reaches Datadog
+     twice. Keep the exporters to other observability backends.
+  5. **The rollout.** The OpenTelemetry Operator reconciles the `OpenTelemetryCollector` resources after
+     `helm upgrade --wait` returns, so wait for the new OpenTelemetry Collector pods before checking the OTLP endpoint
+     or switching the first workload:
+
+     ```sh
+     kubectl rollout status daemonset/<helm-release-name>-daemon-collector --namespace <namespace>
+     kubectl rollout status deployment/<helm-release-name>-cluster-collector --namespace <namespace>
+     ```
+
+  The DDOT Collector is in Public Preview. Moving back to the upstream OpenTelemetry Collector Contrib image takes
+  reverting steps 1 and 2: the Datadog exporter, the Datadog connector, and the rest of the configuration are also
+  components of the upstream OpenTelemetry Collector Contrib.
 - **Conflicts:**
   - When the user already runs one of these setups, keep it, and report the level it corresponds to and its limits,
     instead of migrating it without the user's approval.
@@ -2822,7 +2873,9 @@ in the pods ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
 
   The reference configuration disables the Datadog Agent's Kubernetes events collection although the OpenTelemetry Collectors don't
   collect them. To collect Kubernetes events, enable the `kubernetesEvents` preset on the `cluster` OpenTelemetry Collector, or keep
-  `eventCollection.collectKubernetesEvents` enabled in the Datadog Agent:
+  `eventCollection.collectKubernetesEvents` enabled in the Datadog Agent. When you adapt an existing setup, apply the
+  requirement rather than the reference: keep `eventCollection.collectKubernetesEvents` enabled unless the user
+  confirms that they don't need the Kubernetes events, or enables the `kubernetesEvents` preset instead:
 
   <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/datadog-agent.yaml path=.spec.features snippet-path=.spec.features mode=subset sha=da0c09aa1264 -->
   <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/datadog-agent.yaml path=.spec.override.nodeAgent.containers.agent.env snippet-path=.spec.override.nodeAgent.containers.agent.env mode=subset sha=9c17ce9913bc -->
