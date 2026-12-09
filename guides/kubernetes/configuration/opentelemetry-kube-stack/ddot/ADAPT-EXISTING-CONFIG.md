@@ -216,25 +216,15 @@ When you install the DDOT components:
 
 - **With the `install` script:** set `DD_ONBOARDING_FLOW=coding-agent`, also when you re-run the script on an
   installation that a person made: the labels describe the last run. The script sets the other labels.
-- **In a repository, without the script:** add these labels to what you write.
-
-  | Label | Value |
-  |---|---|
-  | `install.datadoghq.com/installed-by` | `datadog-otel-onboarding-agent` |
-  | `install.datadoghq.com/installer-version` | The revision of this guide that you follow: the tag or commit SHA of its URL, such as `v0.1.0`, or the commit SHA of `main` when you read it from `main`, from `git ls-remote https://github.com/DataDog/opentelemetry-examples refs/heads/main` |
-  | `install.datadoghq.com/install-flow` | `ddot` |
-  | `install.datadoghq.com/onboarding-flow` | `coding-agent` |
-
-  Put them in the `commonLabels` value of the OpenTelemetry Kube Stack Helm chart, version 0.24.4 or later, in
-  `spec.global.commonLabels` of the `DatadogAgent` or the `commonLabels` value of the `datadog` Helm chart, in the
-  `global.commonLabels` value of the cert-manager Helm chart when you install it, and in `metadata.labels` of the
-  other manifests that you add, such as namespaces. The `datadog-operator` Helm chart has
-  no `commonLabels` value: leave its resources without the labels.
+- **In a repository, without the script:** add the four labels to what you write, with
+  `installed-by=datadog-otel-onboarding-agent`, `install-flow=ddot`, `onboarding-flow=coding-agent`, and the revision
+  of this guide that you follow as `installer-version`. [Provenance labels](INSTALL.md#provenance-labels) in
+  `INSTALL.md` gives the values and where to put them.
 
 When you change a component that has `installed-by=datadog-otel-onboarding-agent`, set its `installer-version` to the
 revision that you follow. Don't add the labels to the components that you adapt but didn't install: they would
 claim that a Datadog onboarding flow installed a component that the user installed. Record these changes in the
-report instead. These labels are on pod templates, so changing them restarts the pods once.
+report instead.
 
 ## Adapt applications
 

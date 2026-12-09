@@ -422,7 +422,7 @@ and run deployed each component:
 | Label | Value |
 |---|---|
 | `install.datadoghq.com/installed-by` | `datadog-otel-onboarding-script` for the `install` script. A coding agent that writes the installation to a repository itself, following [`ADAPT-EXISTING-CONFIG.md`](ADAPT-EXISTING-CONFIG.md), sets `datadog-otel-onboarding-agent`. |
-| `install.datadoghq.com/installer-version` | Version of the `install` script, such as `v0.1.0`. For `datadog-otel-onboarding-agent`, the revision of `ADAPT-EXISTING-CONFIG.md` that the coding agent followed: a tag, or a commit SHA. |
+| `install.datadoghq.com/installer-version` | Version of the `install` script, such as `v0.1.0`. For `datadog-otel-onboarding-agent`, the revision of `ADAPT-EXISTING-CONFIG.md` that the coding agent followed: the tag or commit SHA of its URL, or, when the coding agent reads it from `main`, the commit SHA of `main`, from `git ls-remote https://github.com/DataDog/opentelemetry-examples refs/heads/main`. |
 | `install.datadoghq.com/install-flow` | `ddot` or `upstream`, from `DD_INSTALL_FLOW`. |
 | `install.datadoghq.com/onboarding-flow` | `manual` when a person runs the script, or `coding-agent` when a coding agent runs it, from `DD_ONBOARDING_FLOW`. |
 
@@ -440,6 +440,12 @@ Where the labels go:
 - **Resources managed by the Datadog Operator:** the four labels, through `spec.global.commonLabels` of the
   `DatadogAgent`. They cover the Agent DaemonSet, the Cluster Agent Deployment, their pods, ServiceAccounts,
   ConfigMaps, and Services.
+- **An installation without the script**, such as one that a coding agent writes to a repository: the four labels, in
+  the `commonLabels` value of the OpenTelemetry Kube Stack Helm chart, in `spec.global.commonLabels` of the
+  `DatadogAgent` or the `commonLabels` value of the `datadog` Helm chart, in the `global.commonLabels` value of the
+  cert-manager Helm chart, and in `metadata.labels` of the other manifests, such as namespaces. The
+  `datadog-operator` Helm chart has no `commonLabels` value
+  ([DataDog/helm-charts#3145](https://github.com/DataDog/helm-charts/issues/3145)), so its resources don't get them.
 
 The labels describe the last run that applied each resource. Changes made afterwards with other tools don't update
 them. The labels are on the pod templates, so a new installer version restarts the collector and Agent pods once.
