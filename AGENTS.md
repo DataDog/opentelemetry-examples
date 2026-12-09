@@ -10,6 +10,21 @@ These rules apply to Markdown documentation in this repository, including README
 - Cover each topic in one file in this repository. Link to that file from other files.
 - Refer to configuration that exists in this repository by file and key path, for example "`collectors.daemon.config.exporters` in `values.yaml`". Don't copy it into code blocks or link to line numbers.
 
+## Content that coding agents read
+
+Coding agents read the Markdown files under `guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/`, such as
+`ADAPT-EXISTING-CONFIG.md`, to install DDOT and adapt existing setups. A coding agent often reads one file only,
+doesn't follow links, or only gets a summary of a linked page. In these files, the following rules replace the last
+three rules above:
+
+- Keep in the file everything that a coding agent needs to apply an instruction, even when another file of this
+  repository or another source already documents it. Also link to that source, for the details.
+- Copy the configuration that an instruction requires into code blocks, and also name its file and key path in this
+  repository. Don't link to line numbers.
+- Don't remove content from these files to deduplicate it, and don't replace it with a link.
+
+The other rules above still apply to these files.
+
 # Generated files
 
 Some files in this repository are generated. Edit their source, then regenerate them. CI fails when a generated file
