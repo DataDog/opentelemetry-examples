@@ -485,6 +485,11 @@ if [[ "$DD_INSTALL_FLOW" == "ddot" && "$DD_AGENT_ENABLED" == "true" ]]; then
     echo "Applying the DatadogAgent custom resource..."
 
     GLOBAL_JSON="\"site\":\"$DD_SITE\",\"tags\":[\"env:$DEPLOYMENT_ENVIRONMENT_NAME\"]"
+    # global.commonLabels makes the Datadog Operator stamp the provenance labels on the resources it manages: the
+    # Agent DaemonSet, the Cluster Agent Deployment, their pods, ServiceAccounts, ConfigMaps, and Services.
+    GLOBAL_JSON+=",\"commonLabels\":{\"install.datadoghq.com/installed-by\":\"$INSTALLED_BY\""
+    GLOBAL_JSON+=",\"install.datadoghq.com/installer-version\":\"$INSTALLER_VERSION\""
+    GLOBAL_JSON+=",\"install.datadoghq.com/install-flow\":\"$DD_INSTALL_FLOW\"}"
     if [[ -n "${K8S_CLUSTER_NAME:-}" ]]; then
         GLOBAL_JSON+=",\"clusterName\":\"$K8S_CLUSTER_NAME\""
     fi
