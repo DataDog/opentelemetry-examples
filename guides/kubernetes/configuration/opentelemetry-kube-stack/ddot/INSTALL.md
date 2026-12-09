@@ -381,16 +381,9 @@ DD_INSTALL_FLOW=ddot TESTING_BASE_URL="file://$PWD" ./install my-overlay-values.
 ## Changes to the Kubernetes cluster
 
 The `install` script modifies the Kubernetes cluster with the following commands, in this order. All of them create or
-update resources: the script never deletes anything from the Kubernetes cluster, so re-running it is safe. Every
-resource that the script creates with `kubectl` gets the `install.datadoghq.com/installed-by=datadog-otel-onboarding-script`
-label and `install.datadoghq.com/*` provenance annotations. Every Helm release gets the
-`install.datadoghq.com/installed-by`, `install.datadoghq.com/installer-version`, and `install.datadoghq.com/install-flow`
-labels. The script also passes these three labels to the `commonLabels` value of the OpenTelemetry Kube Stack Helm
-chart, which applies them to the collectors, the `Instrumentation`, the RBAC resources, and the hooks that the chart
-renders. The resources of the chart's OpenTelemetry Operator and kube-state-metrics subcharts don't get them. To find
-the installer version that deployed the collectors, run
-`kubectl get opentelemetrycollectors -n opentelemetry-operator-system -L install.datadoghq.com/installer-version`. See [Chart version](../README.md#chart-version) for the version of
-the OpenTelemetry Kube Stack Helm chart, and the parent folder's [`install`](../install) script for the other versions.
+update resources: the script never deletes anything from the Kubernetes cluster, so re-running it is safe. The
+script labels what it deploys with the [provenance labels](#provenance-labels). See
+[Chart version](../README.md#chart-version) for the version of the OpenTelemetry Kube Stack Helm chart, and the parent folder's [`install`](../install) script for the other versions.
 
 | #  | Command                                                                                                                         | When                                                                                                                       | Effect                                                                                                                                                                        |
 |:---|:--------------------------------------------------------------------------------------------------------------------------------|:---------------------------------------------------------------------------------------------------------------------------|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -415,6 +408,43 @@ Before making any change, the script also runs read-only checks and stops on a c
 
 On the machine running the script, it downloads the configuration files to a temporary directory deleted on exit. It leaves your Helm repositories unchanged. When it exits, it sends [install telemetry](../README.md#install-telemetry)
 to Datadog, unless `DD_INSTRUMENTATION_TELEMETRY_ENABLED=false`.
+
+### Provenance labels
+
+The `install` script labels what it deploys, so that you and coding agents can tell which installation flow, version,
+and run deployed each component:
+
+| Label | Value |
+|---|---|
+| `install.datadoghq.com/installed-by` | `datadog-otel-onboarding-script` for the `install` script. A coding agent that writes the installation to a repository itself, following [`ADAPT-EXISTING-CONFIG.md`](ADAPT-EXISTING-CONFIG.md), sets `datadog-otel-onboarding-agent`. |
+| `install.datadoghq.com/installer-version` | Version of the `install` script, such as `v0.1.0`. For `datadog-otel-onboarding-agent`, the revision of `ADAPT-EXISTING-CONFIG.md` that the coding agent followed: a tag, or a commit SHA. |
+| `install.datadoghq.com/install-flow` | `ddot` or `upstream`, from `DD_INSTALL_FLOW`. |
+| `install.datadoghq.com/onboarding-flow` | `manual` when a person runs the script, or `coding-agent` when a coding agent runs it, from `DD_ONBOARDING_FLOW`. |
+
+Where the labels go:
+
+- **Resources that the script creates with `kubectl`**, such as the namespaces, Secrets, the install options
+  ConfigMap, and the `DatadogAgent` custom resource: the `installed-by` and `onboarding-flow` labels. The
+  `installer-version` and `install-flow` values, and the time of the run, are `install.datadoghq.com/*` annotations.
+- **Helm releases:** the four labels. Read them with `helm get metadata <release> --namespace <namespace>`.
+- **Resources rendered by the OpenTelemetry Kube Stack Helm chart:** the four labels, through the chart's
+  `commonLabels` value. They cover the collectors, the `Instrumentation`, the RBAC resources, and the hooks. The
+  OpenTelemetry Operator copies them to the collector Deployment, DaemonSet, and pods. The resources of the chart's
+  OpenTelemetry Operator and kube-state-metrics subcharts don't get them.
+- **Resources managed by the Datadog Operator:** the four labels, through `spec.global.commonLabels` of the
+  `DatadogAgent`. They cover the Agent DaemonSet, the Cluster Agent Deployment, their pods, ServiceAccounts,
+  ConfigMaps, and Services.
+
+The labels describe the last run that applied each resource. Changes made afterwards with other tools don't update
+them. The labels are on the pod templates, so a new installer version restarts the collector and Agent pods once.
+
+To list the components that the script deployed, with their provenance:
+
+```sh
+L=install.datadoghq.com
+kubectl get opentelemetrycollectors,instrumentations,datadogagents --all-namespaces \
+  -L $L/installed-by,$L/installer-version,$L/install-flow,$L/onboarding-flow
+```
 
 ## Upgrade an installation of the deprecated `ddot/install` script
 

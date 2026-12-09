@@ -72,13 +72,17 @@ Run the coding agent from the repository that owns the applications and deployme
    ```sh
    # One command per resource type: when one type doesn't exist, a combined `kubectl get a,b,c` fails as a whole
    # and hides the resources of the other types. An error that the resource type doesn't exist means that its
-   # operator isn't installed
+   # operator isn't installed. The columns show the provenance labels of the components that the install script or
+   # a coding agent deployed
+   L=install.datadoghq.com
    for type in datadogagents opentelemetrycollectors instrumentations; do
-     kubectl get "$type" --all-namespaces
+     kubectl get "$type" --all-namespaces \
+       -L $L/installed-by,$L/installer-version,$L/install-flow,$L/onboarding-flow
    done
    # Releases of the datadog, datadog-operator, opentelemetry-kube-stack, opentelemetry-collector,
-   # and opentelemetry-operator charts
+   # and opentelemetry-operator charts. The LABELS of helm get metadata show the provenance labels of a release
    helm list --all-namespaces
+   helm get metadata <release> --namespace <namespace>
    # Components installed another way: look for the datadog/agent, DDOT Collector, and opentelemetry-collector images
    kubectl get daemonsets,deployments --all-namespaces \
      -o custom-columns='NS:.metadata.namespace,NAME:.metadata.name,IMAGES:.spec.template.spec.containers[*].image'
@@ -88,6 +92,9 @@ Run the coding agent from the repository that owns the applications and deployme
    kubectl get kustomizations.kustomize.toolkit.fluxcd.io,helmreleases.helm.toolkit.fluxcd.io --all-namespaces
    ```
 
+   Read the provenance labels that these commands show, following
+   [Read and record the provenance labels](#read-and-record-the-provenance-labels): they tell whether the `install`
+   script or a coding agent deployed a component, and how to change it.
    Without access to the cluster, ask the user how the Datadog Agent is installed, with the Datadog Operator or the
    `datadog` Helm chart, and its version, whether an OpenTelemetry Collector or the OpenTelemetry Operator exists, and
    who owns each of them. Until the user answers, report the rules that depend on them as `blocked`. Apply the rules of
@@ -163,14 +170,62 @@ before adapting the applications. The installation changes the whole Kubernetes 
    - When the repository or a GitOps tool manages the Kubernetes cluster, write the installation to the repository that
      owns the Kubernetes cluster components, following
      [Install without the `install` script](INSTALL.md#install-without-the-install-script) in `INSTALL.md`, and
-     deliver it through that repository's review and sync. Reference the Datadog API key from a Secret that the
+     deliver it through that repository's review and sync. Add the provenance labels to it
+     ([Record the provenance labels](#record-the-provenance-labels)). Reference the Datadog API key from a Secret that the
      repository's existing secret mechanism creates. Running the `install` script would change the Kubernetes cluster
      outside that tooling, and the next sync could revert or conflict with it. When another team owns that repository,
      report the installation as `blocked` for that owner (step 8).
-   - Otherwise, run the [`install` script][install], as described in `INSTALL.md`.
+   - Otherwise, run the [`install` script][install], as described in `INSTALL.md`, with
+     `DD_ONBOARDING_FLOW=coding-agent`. The script then records in its provenance labels that a coding agent ran it.
 5. **Verify the installation**, following [Verify the installation](INSTALL.md#4-verify-the-installation) in
    `INSTALL.md`, before switching the first workload. Then apply [Adapt applications](#adapt-applications) and the
    rules of the workloads, such as [O-05](#o-05-annotate-workloads-and-prevent-double-instrumentation).
+
+### Read and record the provenance labels
+
+The `install` script and the coding agents that follow this guide label what they deploy with
+`install.datadoghq.com/*` provenance labels. [Provenance labels](INSTALL.md#provenance-labels) in `INSTALL.md` lists
+the labels, their values, and the resources that get them.
+
+#### Read the provenance labels
+
+Read the labels of the components that you find in step 2 of
+[Instructions for coding agents](#instructions-for-coding-agents), and choose how to change each component:
+
+| Labels | Meaning | How to change the component |
+|---|---|---|
+| `installed-by=datadog-otel-onboarding-script` | The `install` script deployed the component, at the version of `installer-version`. `onboarding-flow` tells whether a person (`manual`) or a coding agent (`coding-agent`) ran it. The `opentelemetry-kube-stack-install-options` ConfigMap in the `opentelemetry-operator-system` namespace holds the options of that run. | Change it through the script: an [overlay values file](INSTALL.md#use-an-overlay-values-file-for-the-opentelemetry-kube-stack-helm-chart) for the OpenTelemetry Kube Stack Helm chart, or [local copies of the configuration files](INSTALL.md#copy-the-configuration-files-locally), then re-run the script. Each run re-applies the script's Helm values and `datadog-agent.yaml`, which reverts the same settings changed with `helm upgrade` or `kubectl edit`. When `installer-version` is older than the latest [tag][tags], tell the user that an upgrade is available. |
+| `installed-by=datadog-otel-onboarding-agent` | A coding agent wrote the installation to a repository, following the revision of this guide in `installer-version`. | Find the files in the repository that deploys the component (step 2). Compare this guide between that revision and the current one, for example with `https://github.com/DataDog/opentelemetry-examples/compare/<installer-version>...main`, and apply the rules that changed. |
+| `install-flow=upstream` | The script deployed the upstream OpenTelemetry flow, without the DDOT components. | The script refuses to switch an installation from `upstream` to `ddot`. Ask the user before you remove the installation, following [Uninstalling][uninstall], and install the `ddot` flow. |
+| No `install.datadoghq.com/*` label | The user or a platform team installed the component another way. | Apply the rules of the component. Find its owner with the Argo CD or Flux resources of step 2. |
+
+The labels describe the last run that applied each resource: changes made afterwards with other tools don't update
+them. Check the effective configuration before you rely on them, and record the labels that you find in the report
+([Verify and report](#verify-and-report)).
+
+#### Record the provenance labels
+
+When you install the DDOT components:
+
+- **With the `install` script:** set `DD_ONBOARDING_FLOW=coding-agent`. The script sets the other labels.
+- **In a repository, without the script:** add these labels to what you write.
+
+  | Label | Value |
+  |---|---|
+  | `install.datadoghq.com/installed-by` | `datadog-otel-onboarding-agent` |
+  | `install.datadoghq.com/installer-version` | The revision of this guide that you follow: the tag of its URL, such as `v0.1.0`, or the commit SHA of `main` when you read it from `main`, from `git ls-remote https://github.com/DataDog/opentelemetry-examples refs/heads/main` |
+  | `install.datadoghq.com/install-flow` | `ddot` |
+  | `install.datadoghq.com/onboarding-flow` | `coding-agent` |
+
+  Put them in the `commonLabels` value of the OpenTelemetry Kube Stack Helm chart, version 0.24.4 or later, in
+  `spec.global.commonLabels` of the `DatadogAgent` or the `commonLabels` value of the `datadog` Helm chart, and in
+  `metadata.labels` of the other manifests that you add, such as namespaces. The `datadog-operator` Helm chart has
+  no `commonLabels` value: leave its resources without the labels.
+
+When you change a component that has `installed-by=datadog-otel-onboarding-agent`, set its `installer-version` to the
+revision that you follow. Don't add the labels to the components that you adapt but didn't install: they would
+claim that a Datadog onboarding flow installed a component that the user installed. Record these changes in the
+report instead. These labels are on pod templates, so changing them restarts the pods once.
 
 ## Adapt applications
 
@@ -3110,7 +3165,7 @@ Record a result for every attempted application:
 
 | Field | Required evidence |
 |---|---|
-| Source | Application revision, guide revision, fixture revision, and starting state |
+| Source | Application revision, guide revision, fixture revision, starting state, and the `install.datadoghq.com/*` provenance labels of the components found |
 | Versions | Runtime, operating system, architecture, SDK package or image digest, OpenTelemetry Collector, and Datadog Agent |
 | Activation | Exact build and startup mechanism and evidence that it loaded |
 | Configuration | Effective non-secret destination, protocol, enabled signals, resource identity, and whether application code or an injected SDK registers the `TracerProvider`, `MeterProvider`, and `LoggerProvider` and configures their exporters |
@@ -3127,6 +3182,8 @@ does not appear.
 
 [install]: ./INSTALL.md
 [install-script]: ../install
+[uninstall]: ./INSTALL.md#uninstalling
+[tags]: https://github.com/DataDog/opentelemetry-examples/tags
 [host-profiler]: ./README.md#host-profiler-optional
 [values]: ./values.yaml
 [dd-agent-yaml]: ./datadog-agent.yaml

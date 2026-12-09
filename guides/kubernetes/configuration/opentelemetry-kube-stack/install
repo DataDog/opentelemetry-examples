@@ -24,6 +24,9 @@ if [[ "${DD_INSTRUMENTATION_TELEMETRY_ENABLED:-true}" != "false" && "${DD_SITE:-
 fi
 
 INSTALLED_BY=datadog-otel-onboarding-script
+# Who drove this run: "manual" for a person, "coding-agent" for a coding agent that follows ddot/ADAPT-EXISTING-CONFIG.md.
+# It's recorded per run, so it isn't saved in the options of the previous run.
+DD_ONBOARDING_FLOW=${DD_ONBOARDING_FLOW:-manual}
 
 # Keeps only characters that are safe in a JSON string, or prints unknown.
 telemetry_value() {
@@ -89,6 +92,7 @@ report_install_telemetry() {
       "version": "$INSTALLER_VERSION",
       "script_source": "$(telemetry_value "${DD_INSTALL_SOURCE:-unset}")",
       "install_flow": "$(telemetry_value "${DD_INSTALL_FLOW:-}")",
+      "onboarding_flow": "$(telemetry_value "${DD_ONBOARDING_FLOW:-}")",
       "k8s_cluster_type": "$(telemetry_value "${K8S_CLUSTER_TYPE:-}")",
       "dd_agent_enabled": "$(telemetry_value "${DD_AGENT_ENABLED:-}")",
       "dd_collector_enabled": "$(telemetry_value "${DD_COLLECTOR_ENABLED:-}")",
@@ -245,6 +249,7 @@ STEP="Validate Options"
 require_set DD_INSTALL_FLOW
 require_set DD_API_KEY
 require_one_of DD_INSTALL_FLOW upstream ddot
+require_one_of DD_ONBOARDING_FLOW manual coding-agent
 require_one_of K8S_CLUSTER_TYPE eks gcp aks other
 require_bool DD_AUTOINSTRUMENTATION_ENABLED
 require_bool DD_COLLECTOR_ENABLED
@@ -373,19 +378,22 @@ fi
 
 INSTALLATION_STARTED=true
 
-INSTALLED_BY_LABEL="install.datadoghq.com/installed-by=$INSTALLED_BY"
+PROVENANCE_LABELS=(
+    "install.datadoghq.com/installed-by=$INSTALLED_BY"
+    "install.datadoghq.com/onboarding-flow=$DD_ONBOARDING_FLOW"
+)
 PROVENANCE_ANNOTATIONS=(
     "install.datadoghq.com/installer-version=$INSTALLER_VERSION"
     "install.datadoghq.com/install-flow=$DD_INSTALL_FLOW"
     "install.datadoghq.com/installed-at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 )
 HELM_PROVENANCE_ARGS=(
-    --labels "$INSTALLED_BY_LABEL,install.datadoghq.com/installer-version=$INSTALLER_VERSION,install.datadoghq.com/install-flow=$DD_INSTALL_FLOW"
+    --labels "install.datadoghq.com/installed-by=$INSTALLED_BY,install.datadoghq.com/installer-version=$INSTALLER_VERSION,install.datadoghq.com/install-flow=$DD_INSTALL_FLOW,install.datadoghq.com/onboarding-flow=$DD_ONBOARDING_FLOW"
     --description "$INSTALLED_BY $INSTALLER_VERSION"
 )
 
 stamp_provenance() {
-    kubectl label --local -f - -o yaml "$INSTALLED_BY_LABEL" \
+    kubectl label --local -f - -o yaml --overwrite "${PROVENANCE_LABELS[@]}" \
       | kubectl annotate --local -f - -o yaml "${PROVENANCE_ANNOTATIONS[@]}"
 }
 
@@ -489,7 +497,8 @@ if [[ "$DD_INSTALL_FLOW" == "ddot" && "$DD_AGENT_ENABLED" == "true" ]]; then
     # Agent DaemonSet, the Cluster Agent Deployment, their pods, ServiceAccounts, ConfigMaps, and Services.
     GLOBAL_JSON+=",\"commonLabels\":{\"install.datadoghq.com/installed-by\":\"$INSTALLED_BY\""
     GLOBAL_JSON+=",\"install.datadoghq.com/installer-version\":\"$INSTALLER_VERSION\""
-    GLOBAL_JSON+=",\"install.datadoghq.com/install-flow\":\"$DD_INSTALL_FLOW\"}"
+    GLOBAL_JSON+=",\"install.datadoghq.com/install-flow\":\"$DD_INSTALL_FLOW\""
+    GLOBAL_JSON+=",\"install.datadoghq.com/onboarding-flow\":\"$DD_ONBOARDING_FLOW\"}"
     if [[ -n "${K8S_CLUSTER_NAME:-}" ]]; then
         GLOBAL_JSON+=",\"clusterName\":\"$K8S_CLUSTER_NAME\""
     fi
@@ -511,6 +520,7 @@ HELM_SET_ARGS=(
     --set-string "commonLabels.install\.datadoghq\.com/installed-by=$INSTALLED_BY"
     --set-string "commonLabels.install\.datadoghq\.com/installer-version=$INSTALLER_VERSION"
     --set-string "commonLabels.install\.datadoghq\.com/install-flow=$DD_INSTALL_FLOW"
+    --set-string "commonLabels.install\.datadoghq\.com/onboarding-flow=$DD_ONBOARDING_FLOW"
 )
 
 if [[ "$K8S_CLUSTER_TYPE" != "other" ]]; then

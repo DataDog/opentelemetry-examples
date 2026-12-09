@@ -38,6 +38,7 @@ Configure the installer with environment variables, then run it:
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP/HTTP endpoint of the Collector that autoinstrumented workloads send telemetry to, for example `http://my-collector.my-namespace.svc.cluster.local:4318`. Required when `DD_COLLECTOR_ENABLED` is `false`. | Unset |
 | `DD_HOST_PROFILER_ENABLED` | Enable the eBPF host profiler: `true` or `false`. See [Host profiler (optional)](#host-profiler-optional). | `false` |
 | `DD_HOST_PROFILER_NETWORK_POLICY` | Host profiler egress NetworkPolicy: `none`, `standard`, or `cilium`. | `none` |
+| `DD_ONBOARDING_FLOW` | Who runs the installer: `manual` for a person, or `coding-agent` for a coding agent that follows [`ADAPT-EXISTING-CONFIG.md`](ddot/ADAPT-EXISTING-CONFIG.md). Sets the `install.datadoghq.com/onboarding-flow` label, see [Provenance labels](ddot/INSTALL.md#provenance-labels). | `manual` |
 | `DD_INSTRUMENTATION_TELEMETRY_ENABLED` | Send install telemetry to Datadog when the installation exits: `true` or `false`. See [Install telemetry](#install-telemetry). | `true` |
 
 ```sh
@@ -56,7 +57,7 @@ source .env
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/install)"
 ```
 
-When you re-run the installer, variables that are not set, except `DD_API_KEY`, `DD_APP_KEY`, and `OTEL_EXPORTER_OTLP_ENDPOINT`, take their value from the previous run.
+When you re-run the installer, variables that are not set, except `DD_API_KEY`, `DD_APP_KEY`, `DD_ONBOARDING_FLOW`, and `OTEL_EXPORTER_OTLP_ENDPOINT`, take their value from the previous run.
 
 For EKS, GKE, and AKS, the installer enables the matching resource-detection preset.
 
@@ -164,6 +165,7 @@ When the installation exits, the installer sends the following to Datadog:
 - Whether the installer ran before on the cluster
 - Installer version
 - Install options
+- Onboarding flow, `manual` or `coding-agent`
 - Operating system
 - Bash, Helm, kubectl, and Kubernetes versions
 
