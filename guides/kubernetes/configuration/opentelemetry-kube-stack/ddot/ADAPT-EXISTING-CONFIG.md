@@ -237,13 +237,16 @@ When the image already contains a Datadog SDK, check its version against these m
 switching the workload. Java has more minimums per feature
 ([S-09](#s-09-configure-a-java-agent-bundled-in-the-container-image)):
 
-| Datadog SDK | OTLP trace export | OpenTelemetry semantic conventions of HTTP (`DD_TRACE_OTEL_SEMANTICS_ENABLED`) |
-|---|---|---|
-| `dd-java-agent` | 1.62.0 | 1.68.0 |
-| `ddtrace` (Python) | 4.8.0 | 4.17.0 |
-| `dd-trace` (Node.js) | 5.98.0 | 5.110.0 |
-| `dd-trace-go` v2 | 2.8.0 | 2.12.0, which also reads the shared `OTEL_EXPORTER_OTLP_ENDPOINT` ([O-06](#o-06-instrument-go-applications-at-compile-time)) |
-| .NET tracer | 3.41.0 | 3.55.0 |
+| Datadog SDK | OTLP trace export | OpenTelemetry semantic conventions of HTTP (`DD_TRACE_OTEL_SEMANTICS_ENABLED`) | Runtime metrics over OTLP ([S-07](#s-07-enable-runtime-metrics-where-supported)) |
+|---|---|---|---|
+| `dd-java-agent` | 1.62.0 | 1.68.0 | 1.63.0 |
+| `ddtrace` (Python) | 4.8.0 | 4.17.0 | Not released yet: DogStatsD only ([dd-trace-py#21928](https://github.com/DataDog/dd-trace-py/pull/21928)) |
+| `dd-trace` (Node.js) | 5.98.0 | 5.110.0 | 5.107.0 |
+| `dd-trace-go` v2 | 2.8.0 | 2.12.0, which also reads the shared `OTEL_EXPORTER_OTLP_ENDPOINT` ([O-06](#o-06-instrument-go-applications-at-compile-time)) | 2.10.0 |
+| .NET tracer | 3.41.0 | 3.55.0 | 3.44.0, on .NET 6 and later |
+
+With a version older than the runtime metrics column, the SDK sends its runtime metrics through DogStatsD: keep the
+DogStatsD path to the Datadog Agent, or upgrade the SDK ([S-07](#s-07-enable-runtime-metrics-where-supported)).
 
 An upgrade can raise the requirements of the build too: for example, `dd-trace-go` v2.12.0 requires Go 1.26.0 in
 `go.mod`, so the image needs a Go 1.26 builder, or a Go toolchain download at build time. For Python, install the
@@ -1483,8 +1486,11 @@ in [`values.yaml`][values] list them:
   ([dd-trace-py#21928](https://github.com/DataDog/dd-trace-py/pull/21928)). Until it's released, keep the DogStatsD
   path; then update this item.
 - **.NET, Node.js, and Go:** the runtime metrics go over OTLP with `DD_RUNTIME_METRICS_ENABLED=true`, from the .NET
-  tracer 3.44.0 (.NET 6 and later), `dd-trace` 5.107.0 for Node.js, and `dd-trace-go` v2.10.0, all earlier than the
-  minimum versions of the DDOT SDKs ([OpenTelemetry runtime metrics][dd-otel-runtime-metrics]).
+  tracer 3.44.0 (.NET 6 and later), `dd-trace` 5.107.0 for Node.js, and `dd-trace-go` v2.10.0
+  ([OpenTelemetry runtime metrics][dd-otel-runtime-metrics]). These versions are later than the minimums for OTLP
+  trace export in [Install or reuse one SDK](#2-install-or-reuse-one-sdk): between the two, the runtime metrics go
+  through DogStatsD. Check the version of the SDK, and keep the DogStatsD path to the Datadog Agent until you upgrade
+  it.
 - **Compatibility:** follow the [runtime metrics documentation][dd-runtime-metrics]. If the SDK sends runtime metrics
   only through DogStatsD, keep the existing reachable Datadog Agent path. For a setup without a Datadog Agent, report
   runtime-metrics delivery as `blocked` until a supported delivery path is configured.
