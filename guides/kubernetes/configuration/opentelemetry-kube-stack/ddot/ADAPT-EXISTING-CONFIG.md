@@ -73,7 +73,8 @@ Run the coding agent from the repository that owns the applications and deployme
    # One command per resource type: when one type doesn't exist, a combined `kubectl get a,b,c` fails as a whole
    # and hides the resources of the other types. An error that the resource type doesn't exist means that its
    # operator isn't installed. The columns show the provenance labels of the components that the install script or
-   # a coding agent deployed
+   # a coding agent deployed. On a DatadogAgent that the install script applied, installer-version and install-flow
+   # are annotations, so these columns are empty
    L=install.datadoghq.com
    for type in datadogagents opentelemetrycollectors instrumentations; do
      kubectl get "$type" --all-namespaces \
@@ -194,20 +195,27 @@ Read the labels of the components that you find in step 2 of
 
 | Labels | Meaning | How to change the component |
 |---|---|---|
-| `installed-by=datadog-otel-onboarding-script` | The `install` script deployed the component, at the version of `installer-version`. `onboarding-flow` tells whether a person (`manual`) or a coding agent (`coding-agent`) ran it. The `opentelemetry-kube-stack-install-options` ConfigMap in the `opentelemetry-operator-system` namespace holds the options of that run. | Change it through the script: an [overlay values file](INSTALL.md#use-an-overlay-values-file-for-the-opentelemetry-kube-stack-helm-chart) for the OpenTelemetry Kube Stack Helm chart, or [local copies of the configuration files](INSTALL.md#copy-the-configuration-files-locally), then re-run the script. Each run re-applies the script's Helm values and `datadog-agent.yaml`, which reverts the same settings changed with `helm upgrade` or `kubectl edit`. When `installer-version` is older than the latest [tag][tags], tell the user that an upgrade is available. |
+| `installed-by=datadog-otel-onboarding-script` | The `install` script deployed the component, at the version of `installer-version`. `onboarding-flow` tells whether a person (`manual`) or a coding agent (`coding-agent`) ran it. The `opentelemetry-kube-stack-install-options` ConfigMap in the `opentelemetry-operator-system` namespace holds the options of that run. | Change it through the script: an [overlay values file](INSTALL.md#use-an-overlay-values-file-for-the-opentelemetry-kube-stack-helm-chart) for the OpenTelemetry Kube Stack Helm chart, or [local copies of the configuration files](INSTALL.md#copy-the-configuration-files-locally), then re-run the script. Each run re-applies the script's Helm values and `datadog-agent.yaml`, which reverts the same settings changed with `helm upgrade` or `kubectl edit`. The script doesn't keep the overlay values file, and its own options take precedence over it: see the notes of the overlay values file in `INSTALL.md`. Tell the user where to keep the overlay and the command, for example in a repository. Run the script at the version of `installer-version` or a later one: an earlier version reverts newer settings. When `installer-version` is older than the latest [tag][tags], tell the user that an upgrade is available. |
 | `installed-by=datadog-otel-onboarding-agent` | A coding agent wrote the installation to a repository, following the revision of this guide in `installer-version`. | Find the files in the repository that deploys the component (step 2). Compare this guide between that revision and the current one, for example with `https://github.com/DataDog/opentelemetry-examples/compare/<installer-version>...main`, and apply the rules that changed. |
 | `install-flow=upstream` | The script deployed the upstream OpenTelemetry flow, without the DDOT components. | The script refuses to switch an installation from `upstream` to `ddot`. Ask the user before you remove the installation, following [Uninstalling][uninstall], and install the `ddot` flow. |
 | No `install.datadoghq.com/*` label | The user or a platform team installed the component another way. | Apply the rules of the component. Find its owner with the Argo CD or Flux resources of step 2. |
 
 The labels describe the last run that applied each resource: changes made afterwards with other tools don't update
 them. Check the effective configuration before you rely on them, and record the labels that you find in the report
-([Verify and report](#verify-and-report)).
+([Verify and report](#verify-and-report)). To find the changes made after the last run:
+
+- compare `helm get values <release> --namespace <namespace>` with the reference values files at the revision of
+  `installer-version`;
+- read `helm history <release> --namespace <namespace>`: each run of the script adds a revision;
+- read the field managers with `kubectl get <resource> --show-managed-fields -o yaml`: a manager such as
+  `kubectl-edit` or `kubectl-patch` shows a change made by hand.
 
 #### Record the provenance labels
 
 When you install the DDOT components:
 
-- **With the `install` script:** set `DD_ONBOARDING_FLOW=coding-agent`. The script sets the other labels.
+- **With the `install` script:** set `DD_ONBOARDING_FLOW=coding-agent`, also when you re-run the script on an
+  installation that a person made: the labels describe the last run. The script sets the other labels.
 - **In a repository, without the script:** add these labels to what you write.
 
   | Label | Value |
@@ -555,7 +563,7 @@ Until the user approves the upgrade, keep the workarounds, and report the upgrad
   | `host.name`                                                                                                                                                                                                                          | Links to the host metrics                                                                             | `resource/hostname`, from `k8s.node.name`                                                                                                                                |
   | `host.id`, `cloud.provider`, `cloud.account.id`                                                                                                                                                                                      | Datadog hostname of cloud hosts, cloud context                                                        | `resource_detection` with the cloud provider's detector                                                                                                                  |
   | `datadog.host.name`                                                                                                                                                                                                                  | Datadog hostname, when `host.id` can't be reliably discovered                                         | Not set in the reference as `k8s.cluster.name` is set when it can't be discovered                                                                                        |
-  | `k8s.pod.name`                                                                                                                                                                                                                       | Links the pod and container views                                                                     | OpenTelemetry Operator and OpenTelemetry Operator, `k8s_attributes`                                                                                                      |
+  | `k8s.pod.name`                                                                                                                                                                                                                       | Links the pod and container views                                                                     | OpenTelemetry Operator and `k8s_attributes`                                                                                                                                |
   | `k8s.container.name`                                                                                                                                                                                                                 | Container name displayed in Datadog                                                                   | OpenTelemetry Operator (`OTEL_RESOURCE_ATTRIBUTES`), `k8s_attributes` for the other workloads                                                                            |
   | `k8s.cluster.name`                                                                                                                                                                                                                   | Kubernetes Explorer, Kubernetes dashboards                                                            | `resource_detection` (EKS, GKE, AKS) or `resourceAttributes` ([C-10](#c-10-use-the-same-kubernetes-cluster-name-everywhere))                                             |
   | `datadog.log.source`                                                                                                                                                                                                                 | `source` log tag, which selects the Datadog log integration pipeline                                  | `resource.opentelemetry.io/datadog.log.source` annotation, through `k8s_attributes`                                                                                      |

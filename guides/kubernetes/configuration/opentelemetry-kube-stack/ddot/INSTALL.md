@@ -341,6 +341,11 @@ curl -fsSL -o jaeger-values.yaml https://raw.githubusercontent.com/DataDog/opent
 - Adapt the endpoint and the TLS settings to your Jaeger instance: this example expects the OTLP gRPC endpoint of a
   Jaeger instance in the `jaeger` namespace, without TLS.
 - The same pattern applies to any OTLP-compatible observability backend, and to the `logs` and `metrics` pipelines.
+- The script doesn't save the overlay values file with the options of the previous run: pass it again at every run.
+  A run without it removes its settings. Keep it in a repository, with the command that runs the script.
+- The script sets some values with `--set` flags, which take precedence over the overlay: the deployment environment,
+  the Kubernetes cluster name, the resource detection of the cluster type, and the `commonLabels`. Change them with the
+  options of the script, such as `DEPLOYMENT_ENVIRONMENT_NAME` and `K8S_CLUSTER_NAME`, instead of in the overlay.
 
 ### Copy the configuration files locally
 
