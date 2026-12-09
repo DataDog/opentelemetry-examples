@@ -429,8 +429,9 @@ and run deployed each component:
 Where the labels go:
 
 - **Resources that the script creates with `kubectl`**, such as the namespaces, Secrets, the install options
-  ConfigMap, and the `DatadogAgent` custom resource: the `installed-by` and `onboarding-flow` labels. The
-  `installer-version` and `install-flow` values, and the time of the run, are `install.datadoghq.com/*` annotations.
+  ConfigMap, and the `DatadogAgent` custom resource: the four labels. The `install.datadoghq.com/*`
+  annotations also record the version, the flow, and the time of the run. The script only creates the namespaces, so
+  they keep the labels of the run that created them.
 - **Helm releases:** the four labels. Read them with `helm get metadata <release> --namespace <namespace>`.
 - **Resources rendered by the OpenTelemetry Kube Stack Helm chart:** the four labels, through the chart's
   `commonLabels` value. They cover the collectors, the `Instrumentation`, the RBAC resources, and the hooks. The
@@ -640,6 +641,10 @@ kubectl patch --local \
   -p "{\"spec\":{\"global\":{$GLOBAL_JSON}}}" \
   -o yaml | kubectl apply --namespace datadog -f -
 ```
+
+The `install` script also sets the `env:<deployment environment>` tag in `spec.global.tags` of the `DatadogAgent`,
+and the [provenance labels](#provenance-labels) on what it deploys. Set the same tag. A coding agent that follows
+[`ADAPT-EXISTING-CONFIG.md`](ADAPT-EXISTING-CONFIG.md) also adds the provenance labels.
 
 [chart]: https://github.com/open-telemetry/opentelemetry-helm-charts/tree/main/charts/opentelemetry-kube-stack
 [cm]: https://cert-manager.io/docs/installation/

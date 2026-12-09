@@ -73,8 +73,7 @@ Run the coding agent from the repository that owns the applications and deployme
    # One command per resource type: when one type doesn't exist, a combined `kubectl get a,b,c` fails as a whole
    # and hides the resources of the other types. An error that the resource type doesn't exist means that its
    # operator isn't installed. The columns show the provenance labels of the components that the install script or
-   # a coding agent deployed. On a DatadogAgent that the install script applied, installer-version and install-flow
-   # are annotations, so these columns are empty
+   # a coding agent deployed
    L=install.datadoghq.com
    for type in datadogagents opentelemetrycollectors instrumentations; do
      kubectl get "$type" --all-namespaces \
@@ -159,7 +158,8 @@ before adapting the applications. The installation changes the whole Kubernetes 
 1. **Confirm with the user before installing.** List what the installation adds, from
    [Changes to the Kubernetes cluster](INSTALL.md#changes-to-the-kubernetes-cluster) in `INSTALL.md`: cert-manager
    when it's missing, the OpenTelemetry Operator and the Datadog Operator with their custom resource definitions and
-   admission webhooks, the OpenTelemetry Collectors, and a Datadog Agent. Install only after the user approves.
+   admission webhooks, the custom resource definitions of the Prometheus Operator (`ServiceMonitor`, `PodMonitor`,
+   `Probe`, `ScrapeConfig`), kube-state-metrics, the OpenTelemetry Collectors, and a Datadog Agent. Install only after the user approves.
 2. **Check the prerequisites** in [Before you begin](INSTALL.md#before-you-begin) in `INSTALL.md`, including the
    `kubectl` context of the target Kubernetes cluster and permissions to create Kubernetes cluster-scoped resources.
 3. **Keep the Datadog API key out of the repository and the conversation.** Ask the user to set `DD_API_KEY` in their
@@ -221,13 +221,14 @@ When you install the DDOT components:
   | Label | Value |
   |---|---|
   | `install.datadoghq.com/installed-by` | `datadog-otel-onboarding-agent` |
-  | `install.datadoghq.com/installer-version` | The revision of this guide that you follow: the tag of its URL, such as `v0.1.0`, or the commit SHA of `main` when you read it from `main`, from `git ls-remote https://github.com/DataDog/opentelemetry-examples refs/heads/main` |
+  | `install.datadoghq.com/installer-version` | The revision of this guide that you follow: the tag or commit SHA of its URL, such as `v0.1.0`, or the commit SHA of `main` when you read it from `main`, from `git ls-remote https://github.com/DataDog/opentelemetry-examples refs/heads/main` |
   | `install.datadoghq.com/install-flow` | `ddot` |
   | `install.datadoghq.com/onboarding-flow` | `coding-agent` |
 
   Put them in the `commonLabels` value of the OpenTelemetry Kube Stack Helm chart, version 0.24.4 or later, in
-  `spec.global.commonLabels` of the `DatadogAgent` or the `commonLabels` value of the `datadog` Helm chart, and in
-  `metadata.labels` of the other manifests that you add, such as namespaces. The `datadog-operator` Helm chart has
+  `spec.global.commonLabels` of the `DatadogAgent` or the `commonLabels` value of the `datadog` Helm chart, in the
+  `global.commonLabels` value of the cert-manager Helm chart when you install it, and in `metadata.labels` of the
+  other manifests that you add, such as namespaces. The `datadog-operator` Helm chart has
   no `commonLabels` value: leave its resources without the labels.
 
 When you change a component that has `installed-by=datadog-otel-onboarding-agent`, set its `installer-version` to the
@@ -813,6 +814,10 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
   ```
 
 - **Conflicts:** keep the cloud provider detectors (EKS, GKE, AKS) and `k8s_api`: they detect `k8s.cluster.name`.
+  On EKS, the `daemon` OpenTelemetry Collector is the exception: `collectors.daemon.config.processors` in
+  `examples/eks-deployment/values.yaml`, which the `install` script also sets, enables `host.name` in the `eks`
+  detector with `override: true`. The Java, Node.js, and .NET SDK host detectors set `host.name` to the pod name, and
+  Datadog would report each pod name as a host alias of its node. Keep this exception.
 
 ### C-06: Convert cumulative metrics to delta
 
@@ -3152,7 +3157,9 @@ Verify all of the following:
 For Kubernetes deployments, also verify:
 
 1. **Rendered configuration:** run `helm template` with the deployment values, or
-   `kubectl apply --dry-run=server`. Compare the result with [`examples/default/rendered/`][examples-rendered].
+   `kubectl apply --dry-run=server`. Compare the result with the rendered example of the Kubernetes cluster platform,
+   such as `examples/eks-deployment/rendered/`, or [`examples/default/rendered/`][examples-rendered] for other
+   platforms.
 2. **Runtime resources:** confirm that every OpenTelemetry Collector, OpenTelemetry Operator, Datadog Operator, and Datadog Agent
    component present in the selected architecture is healthy. A deployment without a Datadog Agent and manual
    instrumentation without an Operator are valid. Confirm that each instrumented pod has the intended DDOT SDK and

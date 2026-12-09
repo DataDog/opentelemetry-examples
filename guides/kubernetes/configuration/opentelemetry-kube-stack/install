@@ -380,8 +380,11 @@ INSTALLATION_STARTED=true
 
 PROVENANCE_LABELS=(
     "install.datadoghq.com/installed-by=$INSTALLED_BY"
+    "install.datadoghq.com/installer-version=$INSTALLER_VERSION"
+    "install.datadoghq.com/install-flow=$DD_INSTALL_FLOW"
     "install.datadoghq.com/onboarding-flow=$DD_ONBOARDING_FLOW"
 )
+# Kept for the installations made before the version and the flow became labels as well.
 PROVENANCE_ANNOTATIONS=(
     "install.datadoghq.com/installer-version=$INSTALLER_VERSION"
     "install.datadoghq.com/install-flow=$DD_INSTALL_FLOW"
