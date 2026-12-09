@@ -1492,15 +1492,27 @@ in [`values.yaml`][values] list them:
   keep arriving over OTLP, but the Data Streams Monitoring data doesn't: report Data Streams Monitoring as `blocked`.
   [OTEL-3492](https://datadoghq.atlassian.net/browse/OTEL-3492) tracks exporting the pathway statistics over OTLP
   instead, for the DDOT SDK for Go.
-  Full Data Streams Monitoring also monitors the message brokers themselves, such as Kafka or RabbitMQ, with the
-  Datadog Agent's integration of the broker, which adds their health and their metrics ([Kafka][dd-dsm-kafka],
-  [RabbitMQ][dd-dsm-rabbitmq], [Data Streams Monitoring setup][dd-dsm-setup]). Full Data Streams Monitoring requires
-  this integration: keep an existing one, or add it. The DDOT SDKs only cover the application side, and the brokers
-  are monitored by the Datadog Agent, whatever the SDK. Without the integration, report the application side of Data
-  Streams Monitoring as `applied`, and the monitoring of the message brokers as `blocked`, as for full Database
-  Monitoring.
+  Full Data Streams Monitoring also monitors the message brokers themselves, which adds their health and their
+  metrics. Full Data Streams Monitoring requires the integration of the broker: keep an existing one, or add it
+  ([Kafka][dd-dsm-kafka], [RabbitMQ][dd-dsm-rabbitmq], [Data Streams Monitoring setup][dd-dsm-setup]). The DDOT SDKs
+  only cover the application side, and the brokers are monitored the same way whatever the SDK. Each integration
+  collects the metrics of the broker in one of two ways, depending on the integration, whoever runs the broker:
+  - **A Datadog Agent check:** for example the Kafka Broker and Kafka Consumer checks of a self-hosted Kafka, the
+    RabbitMQ check, or the `amazon_msk` check, which scrapes the Prometheus exporters of Amazon MSK
+    ([Amazon MSK (Agent)][dd-amazon-msk-agent]).
+  - **An integration without a Datadog Agent**, which collects the metrics from the service or the cloud provider: for
+    example the Confluent Cloud integration, with an API key ([Confluent Cloud][dd-confluent-cloud]), or the Amazon
+    MSK metrics of the AWS integration, from CloudWatch.
+
+  Some brokers support both, such as Amazon MSK. The [Kafka][dd-dsm-kafka] page lists the integrations of each Kafka
+  deployment model. Keep the integration that the user already has: don't replace a working Datadog Agent check with
+  an integration without the Datadog Agent, or the other way around, without the user's approval.
+
+  Without the integration, report the application side of Data Streams Monitoring as `applied`, and the monitoring of
+  the message brokers as `blocked`, as for full Database Monitoring.
 - **Conflicts:** at level 1 of [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes), keep the
-  Datadog Agent's checks of the databases and the message brokers when you disable its other features
+  Datadog Agent's checks of the databases and the message brokers, including managed brokers such as Amazon MSK,
+  when you disable its other features
   ([A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)).
 - **Requirement:** when migrating a workload from the Datadog SDKs
   ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)), record the Datadog features enabled for it today, and set
@@ -3141,6 +3153,8 @@ does not appear.
 [dd-dsm-setup]: https://docs.datadoghq.com/data_streams/setup/
 [dd-dsm-kafka]: https://docs.datadoghq.com/data_streams/setup/technologies/kafka/#supported-kafka-deployments
 [dd-dsm-rabbitmq]: https://docs.datadoghq.com/data_streams/setup/technologies/rabbitmq/
+[dd-confluent-cloud]: https://docs.datadoghq.com/integrations/confluent_cloud/
+[dd-amazon-msk-agent]: https://docs.datadoghq.com/integrations/amazon-kafka/
 [spring-boot-structured-logging]: https://docs.spring.io/spring-boot/reference/features/logging.html#features.logging.structured
 [dd-secrets-k8s-namespaces]: https://docs.datadoghq.com/agent/configuration/secrets-management/#example-reading-a-kubernetes-secret-across-namespaces
 [dd-dbm-postgres]: https://docs.datadoghq.com/database_monitoring/setup_postgres/
