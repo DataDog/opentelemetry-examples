@@ -126,7 +126,9 @@ Run the coding agent from the repository that owns the applications and deployme
 5. **Use placeholders for unknown values.** List every placeholder in the report. Reference Kubernetes Secrets for API
    and application keys.
 6. **Use current reference versions.** Read image versions from [`values.yaml`][values] and
-   [`datadog-agent.yaml`][dd-agent-yaml] instead of copying versions from prose.
+   [`datadog-agent.yaml`][dd-agent-yaml], and chart versions from the [`install`][install-script] script, instead of
+   copying versions from prose. For an older OpenTelemetry Kube Stack Helm chart, see
+   [Chart version](#chart-version).
 7. **Explain workarounds in the generated files.** When a setting only works around a missing feature or a known issue
    of a tool, for example a Helm chart that doesn't detect the new name of an OpenTelemetry Collector component, add a
    comment next to it. The comment says what the setting works around, links the issue when one exists, and says what
@@ -380,6 +382,23 @@ These rules apply to the OpenTelemetry Collector configuration, whatever the way
 `opentelemetry-kube-stack` chart, where `defaultCRConfig` is merged into every OpenTelemetry Collector and `collectors.<name>`
 configures one OpenTelemetry Collector.
 
+### Chart version
+
+The rules and [`values.yaml`][values] use the OpenTelemetry Kube Stack Helm chart 0.29.0 or later, the version that
+the [`install`][install-script] script installs. Earlier versions need workarounds that the later versions make
+unnecessary:
+
+| Since chart version | Change | Workaround that the upgrade removes |
+|---|---|---|
+| 0.27.4 | The `kubernetesAttributes` preset extracts `container.id`. | `container.id` added to `k8s_attributes.extract.metadata` ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)). |
+| 0.28.0 | The `kubernetesAttributes` preset extracts `container.image.tags` instead of the deprecated `container.image.tag`. | A `k8s_attributes.extract.metadata` list that replaces the preset's list ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)). |
+| 0.29.0 | `resourceAttributesAction` sets the action of the `resource/global` processor. | A separate `resource` processor with `action: insert` for the default `deployment.environment.name`, with the entry removed from `resourceAttributes` ([C-11](#c-11-set-the-deployment-environment)). |
+
+When the installed chart is older, the `CHART` column of `helm list` shows its version. Propose to upgrade it to the
+version of the `install` script as a decision for the user. Read the chart's [upgrade notes][kube-stack-upgrading]
+for the versions in between, then remove the workarounds of the table, and set `resourceAttributesAction: insert`.
+Until the user approves the upgrade, keep the workarounds, and report the upgrade as `blocked`.
+
 ### C-01: Export to Datadog with the Datadog exporter
 
 - **Requirement:** a `datadog` exporter, with the API key and site read from a Kubernetes Secret.
@@ -475,7 +494,8 @@ configures one OpenTelemetry Collector.
 - **Fix:** enrich the telemetry in the OpenTelemetry Collector with the `k8s_attributes` processor, in every pipeline that receives
   telemetry from the workloads, rather than setting these attributes by hand in each application:
   - with the OpenTelemetry Kube Stack Helm chart, `presets.kubernetesAttributes.enabled: true`. It extracts the
-    attributes above, except `container.id` and `k8s.cluster.name`, and sets `otel_annotations: true`;
+    attributes above, except `k8s.cluster.name`, and sets `otel_annotations: true`. Older chart versions don't
+    extract `container.id` or `container.image.tags` ([Chart version](#chart-version));
   - otherwise, the `k8s_attributes` processor with its RBAC (`get`, `list`, and `watch` on pods, namespaces, and
     replica sets, and on nodes when you extract node metadata, such as `k8s.node.uid` or node labels), and the
     `metadata` to extract:
@@ -651,9 +671,10 @@ configures one OpenTelemetry Collector.
   ([S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator)). In pods with several containers,
   the processor can only tell which container sent the telemetry from its `container.id` resource attribute, and doesn't
   set `k8s.container.name` without it.
-- **`container.id`:** check that the application traces carry it. The reference configuration has `container.id` in the
-  `k8s_attributes` processor's `extract.metadata`: the processor then looks up the container ID from the pod's status,
-  using the `k8s.container.name` that the OpenTelemetry Operator injects in `OTEL_RESOURCE_ATTRIBUTES`.
+- **`container.id`:** check that the application traces carry it. The `kubernetesAttributes` preset of the
+  OpenTelemetry Kube Stack Helm chart extracts it since version 0.27.4. Without the chart, add `container.id` to the
+  `k8s_attributes` processor's `extract.metadata`, as above. The processor then looks up the container ID from the
+  pod's status, using the `k8s.container.name` that the OpenTelemetry Operator injects in `OTEL_RESOURCE_ATTRIBUTES`.
 - **`container.image.tags`:** extract it with the `k8s_attributes` processor. Only extract the deprecated
   `container.image.tag` for the Collectors and the consumers of the telemetry that don't support
   `container.image.tags` yet:
@@ -2998,6 +3019,7 @@ operating system, architecture, deployment type, and signals. See [TROUBLESHOOTI
 does not appear.
 
 [install]: ./INSTALL.md
+[install-script]: ../install
 [host-profiler]: ./README.md#host-profiler-optional
 [values]: ./values.yaml
 [dd-agent-yaml]: ./datadog-agent.yaml
