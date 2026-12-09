@@ -22,6 +22,10 @@ three rules above:
 - Copy the configuration that an instruction requires into code blocks, and also name its file and key path in this
   repository. Don't link to line numbers.
 - Don't remove content from these files to deduplicate it, and don't replace it with a link.
+- Write the content so that maintainers can check and update it when its sources change. Next to each copied fact,
+  configuration, version, or workaround, keep the reference to its source: the documentation page, the issue or pull
+  request, or the release notes. For a workaround, also say what to remove once the issue is fixed. Update the content
+  when a source changes, for example when an issue is closed or a new version is released.
 
 The other rules above still apply to these files.
 
