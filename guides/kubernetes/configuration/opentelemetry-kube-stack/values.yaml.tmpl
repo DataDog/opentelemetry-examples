@@ -1024,15 +1024,15 @@ instrumentation:
     # image: otel/autoinstrumentation-java:2.34.0
     image: datadog/dd-otel-autoinstrumentation-java:1.69.1-preview
   nodejs:
-    # image: otel/autoinstrumentation-nodejs:0.83.1
-    image: datadog/dd-otel-autoinstrumentation-js:6.27-preview
+    # image: otel/autoinstrumentation-nodejs:0.84.1
+    image: datadog/dd-otel-autoinstrumentation-js:6.27.0-preview
     env:
       # Logs are collected from the standard output: DD_LOGS_OTEL_ENABLED=true would turn off the log injection
       # (DD_LOGS_INJECTION) of the DDOT SDK for Node.js.
       - name: DD_LOGS_OTEL_ENABLED
         value: "false"
   python:
-    # image: otel/autoinstrumentation-python:0.66b3
+    # image: otel/autoinstrumentation-python:0.67b1
     image: datadog/dd-otel-autoinstrumentation-python:4.17.2-preview
     env:
       # Logs are collected from the standard output: with DD_LOGS_OTEL_ENABLED=true, the DDOT SDK for Python would also
@@ -1051,11 +1051,11 @@ instrumentation:
   java:
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2.34.0
   nodejs:
-    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-nodejs:0.83.1
+    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-nodejs:0.84.1
     # Upstream Node.js auto-instrumentation 0.78.0 defaults trace export to gRPC; this endpoint uses OTLP/HTTP.
     env:
       - name: OTEL_EXPORTER_OTLP_TRACES_PROTOCOL
         value: http/protobuf
   python:
-    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.66b3
+    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.67b1
 {{- end}}
