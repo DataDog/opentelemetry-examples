@@ -1492,15 +1492,21 @@ in [`values.yaml`][values] list them:
   keep arriving over OTLP, but the Data Streams Monitoring data doesn't: report Data Streams Monitoring as `blocked`.
   [OTEL-3492](https://datadoghq.atlassian.net/browse/OTEL-3492) tracks exporting the pathway statistics over OTLP
   instead, for the DDOT SDK for Go.
-  Full Data Streams Monitoring also monitors the message brokers themselves, such as Kafka or RabbitMQ, with the
-  Datadog Agent's integration of the broker, which adds their health and their metrics ([Kafka][dd-dsm-kafka],
-  [RabbitMQ][dd-dsm-rabbitmq], [Data Streams Monitoring setup][dd-dsm-setup]). Full Data Streams Monitoring requires
-  this integration: keep an existing one, or add it. The DDOT SDKs only cover the application side, and the brokers
-  are monitored by the Datadog Agent, whatever the SDK. Without the integration, report the application side of Data
-  Streams Monitoring as `applied`, and the monitoring of the message brokers as `blocked`, as for full Database
-  Monitoring.
+  Full Data Streams Monitoring also monitors the message brokers themselves, which adds their health and their
+  metrics. Full Data Streams Monitoring requires the integration of the broker: keep an existing one, or add it
+  ([Kafka][dd-dsm-kafka], [RabbitMQ][dd-dsm-rabbitmq], [Data Streams Monitoring setup][dd-dsm-setup]). The DDOT SDKs
+  only cover the application side, and the brokers are monitored the same way whatever the SDK. The integration
+  depends on who runs the broker:
+  - **Self-managed brokers**, such as Kafka or RabbitMQ running in the cluster: the Datadog Agent's integration of the
+    broker.
+  - **Brokers offered as a service**, such as Confluent Cloud: Datadog's integration with the service, which collects
+    its metrics directly from the service, with no Datadog Agent ([Confluent Cloud][dd-confluent-cloud]). The
+    [Kafka][dd-dsm-kafka] page lists the integration of each Kafka deployment model.
+
+  Without the integration, report the application side of Data Streams Monitoring as `applied`, and the monitoring of
+  the message brokers as `blocked`, as for full Database Monitoring.
 - **Conflicts:** at level 1 of [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes), keep the
-  Datadog Agent's checks of the databases and the message brokers when you disable its other features
+  Datadog Agent's checks of the databases and the self-managed message brokers when you disable its other features
   ([A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)).
 - **Requirement:** when migrating a workload from the Datadog SDKs
   ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)), record the Datadog features enabled for it today, and set
@@ -3141,6 +3147,7 @@ does not appear.
 [dd-dsm-setup]: https://docs.datadoghq.com/data_streams/setup/
 [dd-dsm-kafka]: https://docs.datadoghq.com/data_streams/setup/technologies/kafka/#supported-kafka-deployments
 [dd-dsm-rabbitmq]: https://docs.datadoghq.com/data_streams/setup/technologies/rabbitmq/
+[dd-confluent-cloud]: https://docs.datadoghq.com/integrations/confluent_cloud/
 [spring-boot-structured-logging]: https://docs.spring.io/spring-boot/reference/features/logging.html#features.logging.structured
 [dd-secrets-k8s-namespaces]: https://docs.datadoghq.com/agent/configuration/secrets-management/#example-reading-a-kubernetes-secret-across-namespaces
 [dd-dbm-postgres]: https://docs.datadoghq.com/database_monitoring/setup_postgres/
