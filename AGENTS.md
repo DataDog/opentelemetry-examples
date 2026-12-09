@@ -12,8 +12,9 @@ These rules apply to Markdown documentation in this repository, including README
 
 ## Content that coding agents read
 
-Coding agents read the Markdown files under `guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/`, such as
-`ADAPT-EXISTING-CONFIG.md`, to install DDOT and adapt existing setups. A coding agent often reads one file only,
+Coding agents read the Markdown files under `guides/kubernetes/configuration/opentelemetry-kube-stack/`, such as
+`ddot/ADAPT-EXISTING-CONFIG.md`, to install the OpenTelemetry Kube Stack Helm chart and DDOT, and to adapt existing
+setups. A coding agent often reads one file only,
 doesn't follow links, or only gets a summary of a linked page. In these files, the following rules replace the last
 three rules above:
 
