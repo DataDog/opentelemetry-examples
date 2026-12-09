@@ -168,7 +168,7 @@ Kubernetes clusters.
 
 Verified against:
 
-- `opentelemetry-kube-stack` chart `>= 0.27.3`
+- `opentelemetry-kube-stack` chart `>= 0.29.0`
 - Collector image `datadog/ddot-collector:7.86.0` (pinned in values.yaml under
   `opentelemetry-operator.manager.collectorImage`)
 

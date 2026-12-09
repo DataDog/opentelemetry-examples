@@ -666,10 +666,11 @@ configures one OpenTelemetry Collector.
     `k8s.pod.label.<key>`.
   - **Since Collector v0.161.0:** both feature gates are enabled by default. `k8s_attributes` emits
     `container.image.tags`, and ignores `container.image.tag` in `extract.metadata` with a startup warning:
-    `container.image.tag is configured but will NOT be emitted`. The kube-stack chart's `kubernetesAttributes` preset
-    still extracts `container.image.tag` ([opentelemetry-helm-charts#2538][otel-helm-charts-2538]), so the reference
-    configuration replaces the preset's list in `defaultCRConfig.config.processors.k8s_attributes.extract.metadata` and
-    `collectors.host-profiler.config.processors.k8s_attributes.extract.metadata` in [`values.yaml`][values].
+    `container.image.tag is configured but will NOT be emitted`. Since version 0.28.0, the `kubernetesAttributes`
+    preset of the OpenTelemetry Kube Stack Helm chart extracts `container.image.tags`
+    ([opentelemetry-helm-charts#2538][otel-helm-charts-2538]). With Collectors older than v0.152.0, this preset
+    fails to start: replace its list in `extract.metadata`, as the chart's [upgrade notes][kube-stack-upgrading]
+    describe.
   - **Datadog:** since Collector v0.161.0, the Datadog exporter and connector map `container.image.tags` to the
     `image_tag` tag, using the first element of the array. Earlier versions only map `container.image.tag`. The DDOT
     Collector maps `container.image.tags` since Datadog Agent v7.85.0.
@@ -844,16 +845,16 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     deployment.environment.name: <ENVIRONMENT>
   ```
 
-  The chart adds a `resource/global` processor with `action: upsert` to every pipeline of the OpenTelemetry
-  Collectors. The installer's [`values.yaml`][values] sets it to `production`, and the `install` script to its
+  The chart adds a `resource/global` processor to every pipeline of the OpenTelemetry Collectors, with the action of
+  `resourceAttributesAction`. The chart's default action, `upsert`, overwrites the `deployment.environment.name` that
+  workloads set themselves, for example with `production` on the workloads of a staging cluster
+  ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). Set
+  `resourceAttributesAction: insert`, available since chart version 0.29.0, to make the value a default that keeps the
+  workloads' value. The installer's [`values.yaml`][values] sets `resourceAttributesAction` to `insert` and
+  `deployment.environment.name` to `production`, and the `install` script sets `deployment.environment.name` to its
   `DEPLOYMENT_ENVIRONMENT_NAME` variable, `production` by default. Before reusing these values, set the environment of
-  each cluster, and remove the entry when workloads carry their own `deployment.environment.name`: with `upsert`, the
-  value overwrites theirs, for example `production` on the workloads of a staging cluster
-  ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). The chart doesn't
-  support `action: insert` for `resourceAttributes` yet ([opentelemetry-helm-charts#2577][kube-stack-2577]). Without
-  the chart,
-  add a `resource` processor to every pipeline that receives telemetry from the workloads, including the pod logs and
-  metrics pipelines. A `transform` processor with
+  each cluster. Without the chart, add a `resource` processor to every pipeline that receives telemetry from the
+  workloads, including the pod logs and metrics pipelines. A `transform` processor with
   `set(resource.attributes["deployment.environment.name"], "<ENVIRONMENT>")` also works.
 
   ```yaml
@@ -898,10 +899,10 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     still applies its default `env` to the traces that arrive without one. Setting the same value in the bundled DDOT
     Collector is optional.
 - **Conflicts:** when both the SDKs and the OpenTelemetry Collector set it, use the same value. With `action: upsert`,
-  which the OpenTelemetry Kube Stack Helm chart uses, the OpenTelemetry Collector's value overwrites a different value
-  set in the SDK. To use the OpenTelemetry Collector's value as a default that workloads can override, remove
-  `deployment.environment.name` from `resourceAttributes` and use a `resource` processor with `action: insert`, until
-  the chart supports it ([opentelemetry-helm-charts#2577][kube-stack-2577]). A
+  the default of the OpenTelemetry Kube Stack Helm chart, the OpenTelemetry Collector's value overwrites a different
+  value set in the SDK. To use the OpenTelemetry Collector's value as a default that workloads can override, set
+  `resourceAttributesAction: insert` in the chart's values. Without the chart, use a `resource` processor with
+  `action: insert`. A
   `transform` processor gets the same result with `where resource.attributes["deployment.environment.name"] == nil`.
   Place that processor after `k8s_attributes` in each pipeline, so that a value from the
   `resource.opentelemetry.io/deployment.environment.name` annotation is already set when the default applies.
@@ -2061,11 +2062,10 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
 - **Requirement:** don't change the `service` or `env` of a workload that reports to Datadog APM without the user's
   approval. Report each change as a decision, with the value before and after.
 - **Requirement:** when the workload carries `deployment.environment.name`, the OpenTelemetry Collector doesn't
-  overwrite it. Don't set `deployment.environment.name` in the `resourceAttributes` of the OpenTelemetry Kube Stack
-  Helm chart, which uses `action: upsert` and doesn't support `action: insert` yet
-  ([opentelemetry-helm-charts#2577][kube-stack-2577]). To keep a default for the other workloads, use a `resource`
-  processor with `action: insert`, after `k8s_attributes`, as the conflicts of
-  [C-11](#c-11-set-the-deployment-environment) describe.
+  overwrite it. When you set `deployment.environment.name` in the `resourceAttributes` of the OpenTelemetry Kube Stack
+  Helm chart, also set `resourceAttributesAction: insert`: the chart's default, `upsert`, overwrites the workload's
+  value. Without the chart, use a `resource` processor with `action: insert`, after `k8s_attributes`, as the conflicts
+  of [C-11](#c-11-set-the-deployment-environment) describe.
   The same applies to the bundled DDOT Collector
   ([S-12](#s-12-send-otlp-to-the-datadog-agent-instead-of-standalone-opentelemetry-collectors)). The OpenTelemetry
   Collectors don't set `service.name` or `service.version`, and the `infraattributes` processor only adds the values
@@ -3002,7 +3002,7 @@ does not appear.
 [values]: ./values.yaml
 [dd-agent-yaml]: ./datadog-agent.yaml
 [cert-manager]: https://cert-manager.io/
-[kube-stack-2577]: https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2577
+[kube-stack-upgrading]: https://github.com/open-telemetry/opentelemetry-helm-charts/blob/main/charts/opentelemetry-kube-stack/UPGRADING.md
 [dd-helm-chart]: https://github.com/DataDog/helm-charts/tree/main/charts/datadog
 [helm-charts-3111]: https://github.com/DataDog/helm-charts/issues/3111
 [helm-charts-3112]: https://github.com/DataDog/helm-charts/pull/3112
