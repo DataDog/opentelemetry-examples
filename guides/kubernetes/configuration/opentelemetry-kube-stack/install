@@ -506,6 +506,11 @@ echo "Installing OpenTelemetry Kube Stack Helm Chart..."
 
 HELM_SET_ARGS=(
     --set-string "resourceAttributes.deployment\.environment\.name=$DEPLOYMENT_ENVIRONMENT_NAME"
+    # commonLabels stamps the provenance labels on the resources the chart renders: collectors, Instrumentation,
+    # RBAC, and hooks. The resources of the Operator and kube-state-metrics subcharts don't get them.
+    --set-string "commonLabels.install\.datadoghq\.com/installed-by=$INSTALLED_BY"
+    --set-string "commonLabels.install\.datadoghq\.com/installer-version=$INSTALLER_VERSION"
+    --set-string "commonLabels.install\.datadoghq\.com/install-flow=$DD_INSTALL_FLOW"
 )
 
 if [[ "$K8S_CLUSTER_TYPE" != "other" ]]; then

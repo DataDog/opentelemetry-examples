@@ -382,8 +382,14 @@ DD_INSTALL_FLOW=ddot TESTING_BASE_URL="file://$PWD" ./install my-overlay-values.
 
 The `install` script modifies the Kubernetes cluster with the following commands, in this order. All of them create or
 update resources: the script never deletes anything from the Kubernetes cluster, so re-running it is safe. Every
-resource and Helm release gets the `install.datadoghq.com/installed-by=datadog-otel-onboarding-script` label and
-`install.datadoghq.com/*` provenance annotations. See [Chart version](../README.md#chart-version) for the version of
+resource that the script creates with `kubectl` gets the `install.datadoghq.com/installed-by=datadog-otel-onboarding-script`
+label and `install.datadoghq.com/*` provenance annotations. Every Helm release gets the
+`install.datadoghq.com/installed-by`, `install.datadoghq.com/installer-version`, and `install.datadoghq.com/install-flow`
+labels. The script also passes these three labels to the `commonLabels` value of the OpenTelemetry Kube Stack Helm
+chart, which applies them to the collectors, the `Instrumentation`, the RBAC resources, and the hooks that the chart
+renders. The resources of the chart's OpenTelemetry Operator and kube-state-metrics subcharts don't get them. To find
+the installer version that deployed the collectors, run
+`kubectl get opentelemetrycollectors -n opentelemetry-operator-system -L install.datadoghq.com/installer-version`. See [Chart version](../README.md#chart-version) for the version of
 the OpenTelemetry Kube Stack Helm chart, and the parent folder's [`install`](../install) script for the other versions.
 
 | #  | Command                                                                                                                         | When                                                                                                                       | Effect                                                                                                                                                                        |
