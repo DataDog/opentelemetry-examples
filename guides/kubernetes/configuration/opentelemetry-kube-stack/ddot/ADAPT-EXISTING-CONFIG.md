@@ -1169,15 +1169,32 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     | `kubeStateMetrics.enabled`                         | `false` | The kube-state-metrics deployment that the `cluster` OpenTelemetry Collector scrapes     |
 
     When starting from this repository's [`values.yaml`][values], also remove these entries from the local copy of
-    that values file:
+    that values file. If you layer another values file over the reference file, remove them from the reference copy
+    too: a values file can't remove a key of another one.
 
-    - `collectors.daemon.config.receivers.prometheus/cadvisor`;
-    - `collectors.daemon.config.service.pipelines.metrics/cadvisor`.
+    | Entry under `collectors.daemon.config` | Why remove it |
+    |---|---|
+    | `service.pipelines.metrics/cadvisor` | It collects the cAdvisor container metrics independently of the presets: keeping it duplicates them even when all the values in the table are `false` |
+    | `receivers.prometheus/cadvisor` | Only `metrics/cadvisor` uses it |
+    | `processors.transform/cadvisor_labels`, `processors.groupbyattrs`, `processors.delta_to_rate/cadvisor` | Only `metrics/cadvisor` uses them |
+    | `receivers.file_log`, `receivers.host_metrics`, `receivers.kubelet_stats` | They customize the receivers of the `logsCollection`, `hostMetrics`, and `kubeletMetrics` presets. With the presets off, no pipeline uses them |
 
-    These entries configure cAdvisor collection independently of the presets. Keeping them continues collecting
-    container metrics even when all the values in the table are `false`. If you layer another values file over the
-    reference file, remove these entries from the reference copy too. Render the chart before deploying and check
-    that the `daemon` Collector has no `prometheus/cadvisor` receiver or `metrics/cadvisor` pipeline.
+    The OpenTelemetry Collector doesn't start the components that no pipeline uses, so the entries of the last three
+    rows collect nothing. Remove them anyway: they make the rendered configuration look like it still collects the pod
+    logs and the host and kubelet metrics, which misleads the review of the change and the audit of
+    [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors). Restore them, with their presets,
+    when you move this collection to the OpenTelemetry Collectors.
+
+    Render the chart before deploying, and check that every component the `daemon` OpenTelemetry Collector declares is
+    used by a pipeline. On the rendered `OpenTelemetryCollector` resource as JSON, such as the `daemon` document of
+    `helm template` converted to JSON, or `kubectl get opentelemetrycollector <helm-release-name>-daemon -o json` after
+    the rollout, this prints the unused components, and nothing when there are none:
+
+    ```sh
+    jq -r '.spec.config as $c | ($c.service.pipelines | [.[] | (.receivers, .processors, .exporters)[]?]) as $used
+      | ("receivers", "processors", "connectors", "exporters") as $k | ($c[$k] // {} | keys[]) as $n
+      | select($used | index($n) | not) | "\($k): \($n) declared, not used"' daemon-collector.json
+    ```
 
     Also set `collectors.daemon.presets.logsCollection.storeCheckpoints: false`, which this repository's
     [`values.yaml`][values] sets to `true`. In chart 0.27.3 to 0.29.0 at least, `storeCheckpoints: true` adds the
