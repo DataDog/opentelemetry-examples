@@ -10,6 +10,27 @@ These rules apply to Markdown documentation in this repository, including README
 - Cover each topic in one file in this repository. Link to that file from other files.
 - Refer to configuration that exists in this repository by file and key path, for example "`collectors.daemon.config.exporters` in `values.yaml`". Don't copy it into code blocks or link to line numbers.
 
+## Content that coding agents read
+
+Coding agents read the Markdown files under `guides/kubernetes/configuration/opentelemetry-kube-stack/`, such as
+`ddot/ADAPT-EXISTING-CONFIG.md`, to install the OpenTelemetry Kube Stack Helm chart and DDOT, and to adapt existing
+setups. A coding agent often reads one file only,
+doesn't follow links, or only gets a summary of a linked page. In these files, the following rules replace the last
+three rules above:
+
+- Keep in the file everything that a coding agent needs to apply an instruction, even when another file of this
+  repository or another source already documents it. Also link to that source, for the details.
+- Copy the configuration that an instruction requires into code blocks, and also name its file and key path in this
+  repository. Don't link to line numbers.
+- Don't remove content from these files to deduplicate it, and don't replace it with a link.
+- Write the content so that coding agents can maintain it: check it and update it when its sources change. Coding
+  agents, more than people, do this maintenance. Next to each copied fact, configuration, version, or workaround, keep
+  the reference to its source: the documentation page, the issue or pull request, or the release notes. A coding agent
+  can then check each source without searching for it. For a workaround, also say what to remove once the issue is
+  fixed. Update the content when a source changes, for example when an issue is closed or a new version is released.
+
+The other rules above still apply to these files.
+
 # Generated files
 
 Some files in this repository are generated. Edit their source, then regenerate them. CI fails when a generated file
