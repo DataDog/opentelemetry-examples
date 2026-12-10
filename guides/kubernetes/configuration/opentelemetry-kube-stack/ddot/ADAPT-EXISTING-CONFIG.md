@@ -1645,9 +1645,11 @@ in [`values.yaml`][values] list them:
   trace export in [Install or reuse one SDK](#2-install-or-reuse-one-sdk): between the two, the runtime metrics go
   through DogStatsD. Check the version of the SDK, and keep the DogStatsD path to the Datadog Agent until you upgrade
   it. Observed with `dd-trace-go` v2.12.0 compiled with Orchestrion, with `DD_RUNTIME_METRICS_ENABLED=true` and the
-  `inject-sdk` configuration: the Go runtime metrics arrived with their Datadog names, such as
-  `runtime.go.num_goroutine`, through DogStatsD to the Datadog Agent, not over OTLP. Keep the DogStatsD path for Go
-  until OTLP delivery is verified (FIXME below).
+  `inject-sdk` configuration: the Go runtime metrics arrive over OTLP with their Datadog names, such as
+  `runtime.go.num_goroutine` and `runtime.go.mem_stats.heap_alloc`, not with OpenTelemetry semantic convention names.
+  A Datadog name doesn't mean DogStatsD: to tell the transport, group the metric by `k8s.pod.name`, which the
+  `k8s_attributes` processor of the OpenTelemetry Collector adds to OTLP data, and by `pod_name`, which the Datadog
+  Agent's origin detection adds to DogStatsD data.
 - **Compatibility:** follow the [runtime metrics documentation][dd-runtime-metrics]. If the SDK sends runtime metrics
   only through DogStatsD, keep the existing reachable Datadog Agent path. For a setup without a Datadog Agent, report
   runtime-metrics delivery as `blocked` until a supported delivery path is configured.
