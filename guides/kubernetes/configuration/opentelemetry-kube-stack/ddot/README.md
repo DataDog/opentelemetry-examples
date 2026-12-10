@@ -43,7 +43,7 @@ files (`ddot/values.yaml`, `ddot/datadog-agent.yaml`...) from GitHub. It reads i
 variables:
 
 ```sh
-curl -fsSL -o install https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/install
+curl -fsSL -o install https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack/install
 chmod +x install
 export DD_INSTALL_FLOW=ddot
 export DD_API_KEY="<your-datadog-api-key>"
