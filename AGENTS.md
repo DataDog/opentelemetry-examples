@@ -31,6 +31,19 @@ three rules above:
 
 The other rules above still apply to these files.
 
+## Skills that read the guide
+
+The `dd-apm` skills of [datadog-labs/agent-skills](https://github.com/datadog-labs/agent-skills), in `dd-apm/k8s-otel/`,
+read `ddot/ADAPT-EXISTING-CONFIG.md` and `ddot/INSTALL.md` at a pinned revision, `GUIDE_REV`. They extract sections by
+their exact `##` and `###` headings, and cite rules by ID, such as `C-14`. When you change these files:
+
+- Keep the rule IDs stable. Give a new rule the next free ID of its section, and leave the ID of a removed rule unused.
+- Keep the headings stable. When you rename or remove one, say so in the pull request description, so that the skills'
+  maintainers update their references at the next `GUIDE_REV` bump.
+- Skill content that waits on a pull request of this repository names it, for example "remove when `GUIDE_REV`
+  includes DataDog/opentelemetry-examples#592". `tools/check-k8s-otel-guide.sh` in datadog-labs/agent-skills checks
+  the headings and rule IDs that the skills cite at a revision, and lists the pull requests that the revision includes.
+
 # Generated files
 
 Some files in this repository are generated. Edit their source, then regenerate them. CI fails when a generated file
