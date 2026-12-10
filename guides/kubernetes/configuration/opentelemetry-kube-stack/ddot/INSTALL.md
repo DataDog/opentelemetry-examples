@@ -13,7 +13,7 @@ monitoring for Datadog in one go. It installs:
   Instrumentation, Remote Configuration of head sampling, or Feature Flag Management, on top of the standard
   OpenTelemetry capabilities. The Datadog Agent also collects the Kubernetes events, for
   [Datadog Event Management][dd-event-management]: Datadog doesn't handle the Kubernetes events that the OpenTelemetry
-  collectors can collect. Otherwise, the Datadog Agent neither collects the Kubernetes telemetry nor instruments the
+  Collectors can collect. Otherwise, the Datadog Agent neither collects the Kubernetes telemetry nor instruments the
   applications: the OpenTelemetry collectors and the OpenTelemetry Operator do.
 
 ![Deployment architecture: the OpenTelemetry Kube Stack deploys the DDOT SDKs, Collectors, and host profiler, next to a Datadog Agent acting as an enabler of the DDOT SDKs](assets/deployment-architecture-diagram_k8s_ddot-with-dd-agent.svg.png)

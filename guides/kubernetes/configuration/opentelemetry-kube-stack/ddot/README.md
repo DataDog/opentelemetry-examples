@@ -31,9 +31,9 @@ as Live Debugger, Dynamic Instrumentation, Remote Configuration of head sampling
 deliberately scoped down (cluster checks, orchestrator explorer, KSM core, process collection, log collection, and APM
 auto-instrumentation are all disabled): the OTel collectors above already handle Kubernetes object/metrics monitoring
 and log collection, and application SDKs are instrumented via the OpenTelemetry Operator instead of Datadog single-step
-APM instrumentation. The Agent keeps collecting the Kubernetes events, for [Datadog Event Management][dd-event-management]:
-Datadog doesn't handle the Kubernetes events of the OTel collectors' `k8s_events` and `k8s_objects` receivers. The
-Datadog Cluster Agent is kept, as the node Agent relies on it for cluster-level metadata.
+APM instrumentation. The Datadog Agent keeps collecting the Kubernetes events, for [Datadog Event Management][dd-event-management]:
+Datadog doesn't handle the Kubernetes events of the OpenTelemetry Collectors' `k8s_events` and `k8s_objects` receivers. The
+Datadog Cluster Agent is kept, as the node Datadog Agent relies on it for cluster-level metadata.
 Dynamic Instrumentation, which Live Debugger is built on, stays enabled, including the system-probe module needed for Go
 apps (Linux kernel >= 5.17, see [Live Debugger for Go][dd-live-debugger-go]).
 

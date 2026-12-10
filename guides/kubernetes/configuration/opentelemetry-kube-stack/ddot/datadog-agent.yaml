@@ -2,9 +2,9 @@
 # Datadog Agent to run alongside the OpenTelemetry Kube Stack:
 # the OTel collectors handle Kubernetes object/metrics monitoring and log collection,
 # so cluster checks, orchestrator explorer, KSM core and process collection are disabled
-# here to avoid duplicate collection. The Kubernetes events stay in the Agent: Datadog
-# Event Management doesn't handle the events that the OTel collectors' k8s_events and
-# k8s_objects receivers collect (OTEL-3509).
+# here to avoid duplicate collection. The Kubernetes events stay in the Datadog Agent:
+# Datadog Event Management doesn't handle the events that the OpenTelemetry Collectors'
+# k8s_events and k8s_objects receivers collect (OTEL-3509).
 #
 # The Cluster Agent is kept: the node Agent relies on it for cluster-level metadata (node
 # labels, Service/Endpoints tags) and the Operator doesn't fully support running without it.
@@ -32,9 +32,9 @@ spec:
     processDiscovery:
       enabled: false
     # Kubernetes events for Datadog Event Management (https://docs.datadoghq.com/events/).
-    # No OTel collector equivalent: Datadog doesn't handle the events of the k8s_events and
-    # k8s_objects receivers (the kubernetesEvents preset of the opentelemetry-kube-stack chart),
-    # so the Agent collects them, and the preset stays disabled in values.yaml.
+    # No OpenTelemetry Collector equivalent: Datadog doesn't handle the events of the k8s_events
+    # and k8s_objects receivers (the kubernetesEvents preset of the opentelemetry-kube-stack chart),
+    # so the Datadog Agent collects them, and the preset stays disabled in values.yaml.
     eventCollection:
       collectKubernetesEvents: true
     # No log collection by the Agent: the OTel Kube Stack daemon collector handles logs.
