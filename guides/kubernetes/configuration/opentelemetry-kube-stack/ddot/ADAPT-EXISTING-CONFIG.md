@@ -895,8 +895,8 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
 - **Fix: set it in the OpenTelemetry Collector's ingestion pipeline.** This is strongly recommended:
   - the setup is simple, and the application deployment manifests stay the same across environments;
   - it enriches all the telemetry that goes through the OpenTelemetry Collector: the telemetry of the SDKs, and the
-    telemetry that the OpenTelemetry Collector collects itself, such as pod logs and metrics, Kubernetes events, and
-    its own internal telemetry
+    telemetry that the OpenTelemetry Collector collects itself, such as pod logs and metrics, and its own internal
+    telemetry
     ([C-08](#c-08-export-the-opentelemetry-collectors-internal-metrics-through-its-own-pipeline)).
 
   With the OpenTelemetry Kube Stack Helm chart, set `resourceAttributes` in the values:
@@ -1806,8 +1806,7 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
   `resource.opentelemetry.io/service.name` and `resource.opentelemetry.io/service.version`
   ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)). The annotations are the source of
   the service identity: the variables above read them with the downward API, so each value is set once. The
-  OpenTelemetry Collector produces telemetry about the same pod, such as its logs, metrics, and Kubernetes events,
-  and can't read the SDK's environment variables. With the `k8s_attributes` processor and
+  OpenTelemetry Collector produces telemetry about the same pod, such as its logs and metrics, and can't read the SDK's environment variables. With the `k8s_attributes` processor and
   `extract.otel_annotations: true`, the Collector reads the annotations and enriches this telemetry with the same
   resource attributes, following the [OpenTelemetry Kubernetes conventions][otel-semconv-k8s-attributes]. Add the
   annotations to the pod template of the workload, for example of a Deployment:
@@ -1838,7 +1837,7 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
   following goals:
   - **Correlation with the rest of the telemetry:** the SDKs' telemetry must carry the same resource attributes as the
     telemetry that other components collect about the same workload. These components include the OpenTelemetry
-    Collector, for pod logs, metrics, and Kubernetes events, the OpenTelemetry eBPF profiler, and OpenTelemetry eBPF
+    Collector, for pod logs and metrics, the OpenTelemetry eBPF profiler, and OpenTelemetry eBPF
     instrumentation. The attributes that link them include `service.name`, `service.namespace`,
     `service.instance.id`, `k8s.pod.name`, `k8s.pod.uid`, `k8s.deployment.name`, `k8s.cluster.name`, and
     `k8s.node.name`. With `k8s.pod.uid`, the `k8s_attributes` processor associates the telemetry with its pod, and with
@@ -2189,7 +2188,7 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
     label of S-08 stops the Datadog Cluster Agent's Admission Controller from injecting the `DD_*` variables from the
     labels, so the SDK only gets these values from the annotations;
   - the `k8s_attributes` processor reads for the telemetry that the OpenTelemetry Collector collects about the pod,
-    such as its logs, metrics, and Kubernetes events
+    such as its logs and metrics
     ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)).
 
   | Datadog source                                 | OpenTelemetry attribute       | SDK variable                                                                   | Pod annotation                                         |
@@ -2959,8 +2958,8 @@ in the pods ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
 ### A-01: Disable the features that duplicate the OpenTelemetry Collectors
 
 - **Requirement:** disable a Datadog Agent feature only when its equivalent is enabled in the OpenTelemetry Collectors,
-  to avoid collecting the same telemetry twice. The reference [`values.yaml`][values] enables all these equivalents
-  except Kubernetes events, but the user may have changed the installer's defaults or configured OpenTelemetry Collectors without
+  to avoid collecting the same telemetry twice. The reference [`values.yaml`][values] enables all these equivalents,
+  but the user may have changed the installer's defaults or configured OpenTelemetry Collectors without
   some of them: check each equivalent in the user's OpenTelemetry Collector configuration before disabling the Datadog Agent feature,
   and keep the Datadog Agent feature when its equivalent isn't enabled. The presets add their receivers to the
   pipelines: check the receivers in the rendered `OpenTelemetryCollector` custom resources, not only in the values.
@@ -2969,18 +2968,19 @@ in the pods ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
   |----------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
   | `kubeStateMetricsCore`, and the legacy `kubernetes_state` check (`DD_IGNORE_AUTOCONF`) | `cluster` OpenTelemetry Collector scraping kube-state-metrics (`prometheus/ksm` receiver), and its `clusterMetrics` preset (`k8s_cluster` receiver)                                                                                |
   | `orchestratorExplorer`, `DD_ORCHESTRATOR_EXPLORER_KUBELET_CONFIG_CHECK_ENABLED`        | `cluster` OpenTelemetry Collector's `kubernetesObjects` preset (`k8s_objects` receiver), and `orchestrator_explorer.enabled: true` on its Datadog exporter                                                                         |
-  | `eventCollection.collectKubernetesEvents`                                              | `kubernetesEvents` preset (`k8s_objects` receiver watching the `events.k8s.io` events), on one OpenTelemetry Collector only. The `kubernetesObjects` preset doesn't collect events. **Not enabled in the reference `values.yaml`**       |
+  | `eventCollection.collectKubernetesEvents`                                              | **No equivalent: keep it in the Datadog Agent.** Datadog Event Management doesn't handle the Kubernetes events that the `k8s_events` receiver, or the `k8s_objects` receiver of the `kubernetesEvents` preset, collects (OTEL-3509)      |
   | `logCollection`                                                                        | `daemon` OpenTelemetry Collector's `logsCollection` preset (`file_log` receiver), tailing the container logs, enabled by the chart's `daemon` defaults                                                                             |
   | `clusterChecks`                                                                        | OpenTelemetry Collector receivers for the cluster-level services, such as the middleware of [C-12](#c-12-collect-middleware-telemetry-from-the-daemon-opentelemetry-collector-on-the-same-node)                                                  |
   | `liveProcessCollection`, `processDiscovery`, `DD_DISCOVERY_ENABLED`                    | No exact equivalent: disabled in the reference to keep the Datadog Agent to its enabler role. Keep them if the user uses them                                                                                        |
 
-  The reference configuration disables the Datadog Agent's Kubernetes events collection although the OpenTelemetry Collectors don't
-  collect them. To collect Kubernetes events, enable the `kubernetesEvents` preset on the `cluster` OpenTelemetry Collector, or keep
-  `eventCollection.collectKubernetesEvents` enabled in the Datadog Agent. When you adapt an existing setup, apply the
-  requirement rather than the reference: keep `eventCollection.collectKubernetesEvents` enabled unless the user
-  confirms that they don't need the Kubernetes events, or enables the `kubernetesEvents` preset instead:
+  Kubernetes events have no OpenTelemetry Collector equivalent for Datadog: the `k8s_events` receiver, and the
+  `k8s_objects` receiver watching the `events.k8s.io` events, collect them, but Datadog doesn't turn them into events of
+  [Datadog Event Management][dd-event-management] (OTEL-3509). Keep `eventCollection.collectKubernetesEvents` enabled in
+  the Datadog Agent, as the reference does, and keep the `kubernetesEvents` preset disabled. A deployment of
+  OpenTelemetry Collectors without a Datadog Agent gets no Kubernetes events in Datadog: report them as `blocked` by
+  this gap when the user needs them:
 
-  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/datadog-agent.yaml path=.spec.features snippet-path=.spec.features mode=subset sha=da0c09aa1264 -->
+  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/datadog-agent.yaml path=.spec.features snippet-path=.spec.features mode=subset sha=217b1a33b30c -->
   <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/datadog-agent.yaml path=.spec.override.nodeAgent.containers.agent.env snippet-path=.spec.override.nodeAgent.containers.agent.env mode=subset sha=9c17ce9913bc -->
   ```yaml
   spec:
@@ -2990,7 +2990,7 @@ in the pods ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
       kubeStateMetricsCore: { enabled: false }
       liveProcessCollection: { enabled: false }
       processDiscovery: { enabled: false }
-      eventCollection: { collectKubernetesEvents: false }
+      eventCollection: { collectKubernetesEvents: true }
       logCollection: { enabled: false }
     override:
       nodeAgent:
@@ -3188,6 +3188,7 @@ does not appear.
 [install-script]: ../install
 [host-profiler]: ./README.md#host-profiler-optional
 [values]: ./values.yaml
+[dd-event-management]: https://docs.datadoghq.com/events/
 [dd-agent-yaml]: ./datadog-agent.yaml
 [cert-manager]: https://cert-manager.io/
 [kube-stack-upgrading]: https://github.com/open-telemetry/opentelemetry-helm-charts/blob/main/charts/opentelemetry-kube-stack/UPGRADING.md

@@ -391,6 +391,11 @@ collectors:
         memory: 500Mi
 
     presets:
+{{- if .DDOT}}
+      # Disabled: Datadog Event Management doesn't handle the Kubernetes events of the k8s_objects receiver
+      # that this preset enables (OTEL-3509). The Datadog Agent of datadog-agent.yaml collects them instead,
+      # with eventCollection.collectKubernetesEvents.
+{{- end}}
       kubernetesEvents:
         enabled: false
       clusterMetrics:

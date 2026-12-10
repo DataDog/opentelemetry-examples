@@ -13,7 +13,7 @@ spec:
     dynamicInstrumentation:
       enabled: true
     eventCollection:
-      collectKubernetesEvents: false
+      collectKubernetesEvents: true
     kubeStateMetricsCore:
       enabled: false
     liveProcessCollection:

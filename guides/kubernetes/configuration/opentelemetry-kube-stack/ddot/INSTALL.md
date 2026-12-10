@@ -11,7 +11,9 @@ monitoring for Datadog in one go. It installs:
 - the [Datadog Operator][dd-operator] and a Datadog Agent, installed only so that the Datadog Agent acts as an enabler
   of the DDOT SDKs: the Agent enables the Datadog-specific features of the DDOT SDKs, such as Live Debugger, Dynamic
   Instrumentation, Remote Configuration of head sampling, or Feature Flag Management, on top of the standard
-  OpenTelemetry capabilities. The Datadog Agent neither collects the Kubernetes telemetry nor instruments the
+  OpenTelemetry capabilities. The Datadog Agent also collects the Kubernetes events, for
+  [Datadog Event Management][dd-event-management]: Datadog doesn't handle the Kubernetes events that the OpenTelemetry
+  collectors can collect. Otherwise, the Datadog Agent neither collects the Kubernetes telemetry nor instruments the
   applications: the OpenTelemetry collectors and the OpenTelemetry Operator do.
 
 ![Deployment architecture: the OpenTelemetry Kube Stack deploys the DDOT SDKs, Collectors, and host profiler, next to a Datadog Agent acting as an enabler of the DDOT SDKs](assets/deployment-architecture-diagram_k8s_ddot-with-dd-agent.svg.png)
@@ -619,3 +621,4 @@ kubectl patch --local \
 [dd-fleet-automation]: https://docs.datadoghq.com/agent/fleet_automation/
 [dd-otel-collector-health]: https://docs.datadoghq.com/opentelemetry/integrations/collector_health_metrics/
 [dd-otel-extension]: https://docs.datadoghq.com/opentelemetry/integrations/datadog_extension/
+[dd-event-management]: https://docs.datadoghq.com/events/
