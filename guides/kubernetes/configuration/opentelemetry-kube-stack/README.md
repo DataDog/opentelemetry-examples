@@ -44,7 +44,7 @@ Configure the installer with environment variables, then run it:
 DD_API_KEY="<your-datadog-api-key>" \
 DD_INSTALL_FLOW=upstream \
 K8S_CLUSTER_TYPE=eks \
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/install)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack/install)"
 ```
 
 Alternatively, copy `.env.example` to `.env`, fill it in, and load it before running the installer:
@@ -53,7 +53,7 @@ Alternatively, copy `.env.example` to `.env`, fill it in, and load it before run
 cp .env.example .env
 # Edit .env
 source .env
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/install)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack/install)"
 ```
 
 When you re-run the installer, variables that are not set, except `DD_API_KEY`, `DD_APP_KEY`, and `OTEL_EXPORTER_OTLP_ENDPOINT`, take their value from the previous run.

@@ -73,7 +73,7 @@ components or upstream OpenTelemetry. You don't need to clone the repository: by
 configuration files (`ddot/values.yaml`, `ddot/datadog-agent.yaml`...) from GitHub.
 
 ```sh
-curl -fsSL -o install https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/install
+curl -fsSL -o install https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack/install
 chmod +x install
 ```
 
@@ -103,7 +103,7 @@ Alternatively, keep the configuration in a `.env` file, starting from
 [`.env.example`](../.env.example) with `DD_INSTALL_FLOW=ddot`, and load it before running the script:
 
 ```sh
-curl -fsSL -o .env https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/.env.example
+curl -fsSL -o .env https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack/.env.example
 chmod 600 .env
 # Edit .env, and set DD_INSTALL_FLOW=ddot
 source .env
@@ -331,7 +331,7 @@ collectors:
 Download it, or write your own, then pass it to the script:
 
 ```sh
-curl -fsSL -o jaeger-values.yaml https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/examples/export-to-datadog-and-jaeger/values.yaml
+curl -fsSL -o jaeger-values.yaml https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/examples/export-to-datadog-and-jaeger/values.yaml
 ./install jaeger-values.yaml
 ```
 
@@ -349,7 +349,7 @@ when it's set, including a `file://` URL. Download the script and its configurat
 their folder layout:
 
 ```sh
-CONFIG_RAW_URL=https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack
+CONFIG_RAW_URL=https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack
 for file in install upstream/values.yaml ddot/values.yaml ddot/datadog-agent.yaml \
     ddot/host-profiler-rbac-values.yaml ddot/host-profiler-network-policy.yaml \
     ddot/host-profiler-cilium-network-policy.yaml; do
@@ -460,7 +460,7 @@ deletes all their custom resources cluster-wide, including ones the `install` sc
 deletes and asks for confirmation:
 
 ```sh
-curl -fsSL -o uninstall https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/uninstall
+curl -fsSL -o uninstall https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack/uninstall
 chmod +x uninstall
 ./uninstall
 ```
