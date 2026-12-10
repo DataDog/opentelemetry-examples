@@ -1282,6 +1282,23 @@ variables in the workload container instead of an `Instrumentation` custom resou
   `OTEL_EXPORTER_OTLP_ENDPOINT` for traces ([dd-trace-go#5407][dd-trace-go-5407]). Earlier versions require
   `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=<collector endpoint>/v1/traces` for OTLP/HTTP. Keep that override until the SDK
   is upgraded and shared-endpoint trace delivery is verified.
+- **Orchestrion integrations:** `orchestrion pin` imports `github.com/DataDog/dd-trace-go/orchestrion/all/v2` in
+  `orchestrion.tool.go`, which instruments every supported library. With a web framework, both `net/http` and the
+  framework then create a server span for each request, for example `net/http` and `gin-gonic/gin`, and the APM trace
+  metrics count each request twice. Import only the integrations the application needs, next to
+  `github.com/DataDog/dd-trace-go/v2/orchestrion` and `github.com/DataDog/dd-trace-go/v2/ddtrace/tracer`, such as
+  `github.com/DataDog/dd-trace-go/contrib/gin-gonic/gin/v2` and `github.com/DataDog/dd-trace-go/contrib/database/sql/v2`,
+  and check `orchestrion.tool.go` again after each `orchestrion pin`, which imports `all/v2` again. The `gorm`
+  integration reports the GORM spans under a separate `gorm.db` service. `orchestrion pin` can also raise the `go`
+  directive of `go.mod` and the versions of the OpenTelemetry modules: update the Go version of the image and of the
+  tools that pin it, such as `.mise.toml`. With a new file in the `main` package, build the package (`go build .`), not
+  `go build main.go`.
+- **One image for several deployments:** an image compiled with Orchestrion always starts the DDOT SDK for Go, also
+  in the deployments that keep the upstream OpenTelemetry SDK for Go, such as Docker Compose. Select Orchestrion at
+  build time, for example with a Docker build argument, and start the upstream SDK only in the builds without it, with
+  `built.WithOrchestrion` of `github.com/DataDog/orchestrion/runtime/built`. Don't select the upstream SDK on the
+  presence of an `OTEL_*` variable: the `inject-sdk` annotation sets `OTEL_SERVICE_NAME` and the OTLP endpoint, so both
+  SDKs would run.
 
 ### Existing manually instrumented Go applications
 
@@ -1584,7 +1601,10 @@ in [`values.yaml`][values] list them:
   ([OpenTelemetry runtime metrics][dd-otel-runtime-metrics]). These versions are later than the minimums for OTLP
   trace export in [Install or reuse one SDK](#2-install-or-reuse-one-sdk): between the two, the runtime metrics go
   through DogStatsD. Check the version of the SDK, and keep the DogStatsD path to the Datadog Agent until you upgrade
-  it.
+  it. Observed with `dd-trace-go` v2.12.0 compiled with Orchestrion, with `DD_RUNTIME_METRICS_ENABLED=true` and the
+  `inject-sdk` configuration: the Go runtime metrics arrived with their Datadog names, such as
+  `runtime.go.num_goroutine`, through DogStatsD to the Datadog Agent, not over OTLP. Keep the DogStatsD path for Go
+  until OTLP delivery is verified (FIXME below).
 - **Compatibility:** follow the [runtime metrics documentation][dd-runtime-metrics]. If the SDK sends runtime metrics
   only through DogStatsD, keep the existing reachable Datadog Agent path. For a setup without a Datadog Agent, report
   runtime-metrics delivery as `blocked` until a supported delivery path is configured.
@@ -2070,7 +2090,10 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
   - **Loggers that the SDK doesn't inject the IDs into,** such as the NestJS logger in Node.js, or the access log of
     Gin in Go: write the JSON lines with the IDs of the active span, read from the OpenTelemetry API, which works with
     the DDOT SDKs and with the upstream OpenTelemetry SDKs. In Node.js, register the `TracerProvider` of the DDOT SDK
-    first ([S-01](#s-01-enable-the-ddot-sdks)).
+    first ([S-01](#s-01-enable-the-ddot-sdks)). In Go compiled with Orchestrion, the OpenTelemetry API doesn't return
+    the active span of the DDOT SDK for Go ([known gaps](#known-gaps), [orchestrion#936][orchestrion-936]): read the
+    IDs from `tracer.SpanFromContext` of `dd-trace-go`, and fall back to the OpenTelemetry API in the builds without
+    Orchestrion.
 
   Verify: in the Log Explorer, search for `trace_id:<trace ID>` with the trace ID of a request, which finds the logs of
   every service that the request went through.
@@ -3044,6 +3067,16 @@ Report these as `blocked` when the user's setup depends on them:
 - **OpenTelemetry API in Go compiled with Orchestrion:** spans created with the OpenTelemetry API aren't bridged to the
   DDOT SDK for Go ([orchestrion#936][orchestrion-936]). Check whether the selected stable `dd-trace-go/v2` release
   includes that fix, and verify the bridge before removing the block.
+- **Datadog Agent checks next to the OpenTelemetry Collectors:** the Datadog Agent of the reference
+  [`datadog-agent.yaml`][dd-agent-yaml] still runs its `container`, `kubelet`, `docker`, `cpu`, `disk`, `io`,
+  `memory`, and `network` core checks, and the Autodiscovery checks of the middleware it finds, such as `redisdb`,
+  `rabbitmq`, `openmetrics`, and `cert_manager`. Some of their metrics have the same names as those of the
+  `kubelet_stats`, `host_metrics`, and middleware receivers of the OpenTelemetry Collectors, such as
+  `container.cpu.usage`, and Datadog merges series with the same name and tags.
+  [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors) doesn't cover these checks yet. List
+  them with `agent status` in the Datadog Agent pod, keep the Autodiscovery checks of the middleware that no
+  OpenTelemetry Collector receiver monitors ([C-12](#c-12-collect-middleware-telemetry-from-the-daemon-opentelemetry-collector-on-the-same-node)),
+  and report a possible duplicate of the container and host metrics as `blocked`.
 - **Pod logs tailed by the `daemon` OpenTelemetry Collector:** at level 1 of
   [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes), when the Collector tails the pod logs
   instead of the Datadog Agent, the logs miss enrichments of the Datadog Agent. Set the `source` tag that selects the
