@@ -1644,12 +1644,33 @@ in [`values.yaml`][values] list them:
   ([OpenTelemetry runtime metrics][dd-otel-runtime-metrics]). These versions are later than the minimums for OTLP
   trace export in [Install or reuse one SDK](#2-install-or-reuse-one-sdk): between the two, the runtime metrics go
   through DogStatsD. Check the version of the SDK, and keep the DogStatsD path to the Datadog Agent until you upgrade
-  it. Observed with `dd-trace-go` v2.12.0 compiled with Orchestrion, with `DD_RUNTIME_METRICS_ENABLED=true` and the
-  `inject-sdk` configuration: the Go runtime metrics arrive over OTLP with their Datadog names, such as
-  `runtime.go.num_goroutine` and `runtime.go.mem_stats.heap_alloc`, not with OpenTelemetry semantic convention names.
-  A Datadog name doesn't mean DogStatsD: to tell the transport, group the metric by `k8s.pod.name`, which the
-  `k8s_attributes` processor of the OpenTelemetry Collector adds to OTLP data, and by `pod_name`, which the Datadog
-  Agent's origin detection adds to DogStatsD data.
+  it.
+- **Go: the OTLP runtime metrics need an import.** `dd-trace-go` only sends the runtime metrics over OTLP when the
+  application links `github.com/DataDog/dd-trace-go/v2/ddtrace/opentelemetry/metric`: the `init()` of that package
+  installs the hook that `computeOtelRuntimeMetricsShouldBeEnabled` in `ddtrace/tracer/option.go` checks (read in the
+  `dd-trace-go` source at v2.12.0). Without it, for example with Orchestrion, the tracer sends the legacy runtime
+  metrics through DogStatsD, with no warning, even with `DD_RUNTIME_METRICS_ENABLED=true` and
+  `DD_METRICS_OTEL_ENABLED=true`. Observed with `dd-trace-go` v2.12.0 compiled with Orchestrion v1.15.0 and the
+  `inject-sdk` configuration (2026-12-10). Keep the DogStatsD path to the Datadog Agent for Go, unless the application
+  imports the package:
+
+  ```go
+  import _ "github.com/DataDog/dd-trace-go/v2/ddtrace/opentelemetry/metric"
+  ```
+
+  This import is a workaround ([instructions for coding agents](#instructions-for-coding-agents), step 7), not yet
+  verified end to end: [dd-trace-go#6132](https://github.com/DataDog/dd-trace-go/issues/6132) tracks exporting the
+  runtime metrics over OTLP without it. Once it's fixed, remove the import and this item, and keep the version rule of
+  the previous item.
+- **Go: tell the transport by the metric name.** Over OTLP, the Go runtime metrics have the OpenTelemetry semantic
+  convention names, such as `go.goroutine.count` and `go.memory.used` (`ddtrace/opentelemetry/metric/runtime_metrics.go`).
+  Through DogStatsD, they have the Datadog names, such as `runtime.go.num_goroutine` and
+  `runtime.go.mem_stats.heap_alloc` (`ddtrace/tracer/metrics.go`). The Datadog exporter doesn't rename the new names to
+  the Datadog ones: it only renames the legacy `process.runtime.go.*` names
+  (`pkg/opentelemetry-mapping-go/otlp/metrics/runtime_metric_mappings.go` in `datadog-agent`). Don't use
+  `k8s.pod.name` to tell the transport: `dd-trace-go` copies `OTEL_RESOURCE_ATTRIBUTES`, where the OpenTelemetry
+  Operator sets `k8s.pod.name`, into the tags of its DogStatsD metrics (`mapDDTags` in
+  `internal/config/provider/otelenvconfigsource.go`, then `statsTags()` in `ddtrace/tracer/option.go`).
 - **Compatibility:** follow the [runtime metrics documentation][dd-runtime-metrics]. If the SDK sends runtime metrics
   only through DogStatsD, keep the existing reachable Datadog Agent path. For a setup without a Datadog Agent, report
   runtime-metrics delivery as `blocked` until a supported delivery path is configured.
@@ -1664,7 +1685,7 @@ APMAPI-2862 tracks native runtime metrics over OTLP.
 Update this section as affected versions and supported delivery paths are verified. Until then, preserve the
 DogStatsD paths required by the workload.
 
-FIXME check in the source code of the DDOT SDKs for .NET, Node.js, and Go the names of their OTLP runtime metrics,
+FIXME check in the source code of the DDOT SDKs for .NET and Node.js the names of their OTLP runtime metrics,
 and verify their delivery in Datadog, as for Java. The sampling
 behavior of the five DDOT SDKs is in [S-13](#s-13-migrate-workloads-from-the-datadog-sdks). Still to check: whether
 the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales the trace metrics with the `th` value.
