@@ -296,16 +296,19 @@ OTEL_RESOURCE_ATTRIBUTES=service.namespace=<NAMESPACE>,service.version=<VERSION>
 ```
 
 On Kubernetes, follow the [OpenTelemetry Kubernetes resource-attribute conventions][otel-semconv-k8s-attributes].
-Set `deployment.environment.name` in the OpenTelemetry Collector's ingestion pipeline, and only in
-`OTEL_RESOURCE_ATTRIBUTES` when the OpenTelemetry Collector can't set it, or when one configuration automation sets
-it in both ([C-11](#c-11-set-the-deployment-environment)).
-Prefer using the OpenTelemetry Operator to inject these attributes from pod-template annotations. For manually
+Always set `deployment.environment.name` and `k8s.cluster.name` in the OpenTelemetry Collector's pipelines, as
+defaults, and also on the workloads when the deployment tooling can provide them for each environment
+([C-11](#c-11-set-the-deployment-environment)).
+Prefer using the OpenTelemetry Operator to inject these attributes from the `resource.opentelemetry.io/*` pod-template
+annotations, without setting `OTEL_SERVICE_NAME` or `OTEL_RESOURCE_ATTRIBUTES` in the container
+([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). For manually
 configured SDKs, align the environment variables with the pod annotations so application telemetry and telemetry
 collected by the OpenTelemetry Collector use the same identity
 ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)).
 
 When moving existing Datadog instrumentation from the Datadog SDK to the DDOT SDK, migrate `DD_SERVICE`, `DD_ENV`,
-`DD_VERSION`, and compatible `DD_TAGS` values to `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`. On Kubernetes,
+`DD_VERSION`, and compatible `DD_TAGS` values to `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`, or, on
+Kubernetes with the OpenTelemetry Operator, to the `resource.opentelemetry.io/*` pod annotations. On Kubernetes,
 also align the Unified Service Tagging labels
 ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). Convert Datadog tag
 syntax to OpenTelemetry resource-attribute syntax instead of copying the `DD_TAGS` string. The `DD_*` identity
@@ -883,8 +886,20 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     k8s.cluster.name: <CLUSTER_NAME>
   ```
 
-  Otherwise, add a `resource` processor that upserts `k8s.cluster.name` to the pipelines, and set `k8s.cluster.name`
+  Not the chart's top-level `clusterName`: it only sets `k8s.cluster.name` in the `OTEL_RESOURCE_ATTRIBUTES` of the
+  OpenTelemetry Collectors, for their own telemetry, and the telemetry of the workloads doesn't get it. The
+  `kube_cluster_name` tag can still show on that telemetry, from the Datadog Agent's host tags or the DDOT Collector's
+  `infraattributes` processor, and hide the missing attribute. Keep `clusterName` empty, as the reference values do:
+  `resourceAttributes.k8s.cluster.name` takes precedence over it.
+
+  Otherwise, add a `resource` processor that inserts `k8s.cluster.name` to the pipelines, and set `k8s.cluster.name`
   under `service.telemetry.resource`, as the [Datadog extension documentation][dd-otel-extension-resource] describes.
+- **Fix:** also set `k8s.cluster.name` on the workloads, with the same value, as
+  [C-11](#c-11-set-the-deployment-environment) describes for the environment-specific attributes. The chart's
+  `resourceAttributes` also sets it in the `Instrumentation` resource of the OpenTelemetry Operator. Without the
+  OpenTelemetry Operator, the pod can't read the cluster name: set the `resource.opentelemetry.io/k8s.cluster.name`
+  annotation of [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) from the deployment
+  tooling.
 - **Constraints:** dot-separated tokens of lowercase letters, digits, and `-`, starting with a letter and ending with a
   letter or a digit, at most 80 characters. See [Kubernetes cluster name constraints][cluster-name].
 
@@ -892,12 +907,11 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
 
 - **Recommendation:** strongly recommended, set `deployment.environment.name` on all the telemetry. Datadog maps it to
   the `env` tag of [Unified Service Tagging][dd-unified-service-tagging].
-- **Fix: set it in the OpenTelemetry Collector's ingestion pipeline.** This is strongly recommended:
-  - the setup is simple, and the application deployment manifests stay the same across environments;
-  - it enriches all the telemetry that goes through the OpenTelemetry Collector: the telemetry of the SDKs, and the
-    telemetry that the OpenTelemetry Collector collects itself, such as pod logs and metrics, and its own internal
-    telemetry
-    ([C-08](#c-08-export-the-opentelemetry-collectors-internal-metrics-through-its-own-pipeline)).
+- **Fix: always set it in the pipelines of the `daemon` OpenTelemetry Collector, as a default.** The pipelines
+  enrich all the telemetry that goes through the OpenTelemetry Collector: the telemetry of the SDKs, and the telemetry
+  that the OpenTelemetry Collector collects itself, such as pod logs and metrics, and its own internal telemetry
+  ([C-08](#c-08-export-the-opentelemetry-collectors-internal-metrics-through-its-own-pipeline)). Insert the value,
+  never overwrite it: a workload that sets its own value keeps it.
 
   With the OpenTelemetry Kube Stack Helm chart, set `resourceAttributes` in the values:
 
@@ -917,7 +931,8 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
   `DEPLOYMENT_ENVIRONMENT_NAME` variable, `production` by default. Before reusing these values, set the environment of
   each cluster. Without the chart, add a `resource` processor to every pipeline that receives telemetry from the
   workloads, including the pod logs and metrics pipelines. A `transform` processor with
-  `set(resource.attributes["deployment.environment.name"], "<ENVIRONMENT>")` also works.
+  `set(resource.attributes["deployment.environment.name"], "<ENVIRONMENT>")` and the condition
+  `where resource.attributes["deployment.environment.name"] == nil` also works.
 
   ```yaml
   processors:
@@ -925,31 +940,46 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
       attributes:
         - key: deployment.environment.name
           value: <ENVIRONMENT>
-          action: upsert   # or insert, to keep a value set by the workload
+          action: insert   # a default: keeps the value set by the workload
   ```
 
-- **Fix: set it in the SDKs only when you can't set it in the OpenTelemetry Collector,** for example when one
-  OpenTelemetry Collector receives the telemetry of several environments, or when you can't change its configuration.
-  Without the OpenTelemetry Operator, set the `deployment.environment.name` entry of `OTEL_RESOURCE_ATTRIBUTES` and
-  the `resource.opentelemetry.io/deployment.environment.name` pod annotation, with the same value
-  ([S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator)). The annotation lets the
-  `k8s_attributes` processor set the attribute on the telemetry that the OpenTelemetry Collector collects about the
-  pod.
+- **Fix: also set it on the workloads, with the same value.** The telemetry of the SDKs then has it before it
+  reaches any pipeline, including the data that doesn't go through the OpenTelemetry Collector, such as the profiles
+  of the DDOT SDK add-ons. This applies to `deployment.environment.name`, to `k8s.cluster.name`
+  ([C-10](#c-10-use-the-same-kubernetes-cluster-name-everywhere)), and to any custom resource attribute that has one
+  value per environment or Kubernetes cluster:
+  - **With the OpenTelemetry Operator,** the OpenTelemetry Kube Stack Helm chart shows the principle: its
+    `resourceAttributes` sets the attributes in the OpenTelemetry Collectors' pipelines and in the `Instrumentation`
+    resource, which the OpenTelemetry Operator injects in the workloads it instruments. One value, set once, reaches
+    both.
+  - **Without the OpenTelemetry Operator,** set the S-08 variables and `resource.opentelemetry.io/*` annotations, such
+    as `OTEL_RESOURCE_ATTRIBUTES_DEPLOYMENT_ENVIRONMENT_NAME` and
+    `resource.opentelemetry.io/deployment.environment.name`
+    ([S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator)). This is harder: when the same
+    manifests deploy to several environments, the values must come from the tooling that renders them for each
+    environment, such as Helm values, Kustomize overlays, or `envsubst`. The annotations also let the
+    `k8s_attributes` processor set the attributes on the telemetry that the OpenTelemetry Collector collects about
+    the pod.
 
-  **Exception:** set it in both the OpenTelemetry Collector and the SDKs when one configuration automation manages both,
-  such as the OpenTelemetry Kube Stack Helm chart. Its `resourceAttributes` sets the attributes in the OpenTelemetry
-  Collectors and in the `Instrumentation` resource, which the OpenTelemetry Operator injects in the workloads it
-  instruments, with the same values. The automation keeps the values consistent, and the telemetry gets the attributes
-  from the SDK, before it reaches any OpenTelemetry Collector pipeline. This applies to `deployment.environment.name`,
-  to `k8s.cluster.name` ([C-10](#c-10-use-the-same-kubernetes-cluster-name-everywhere)), and to any custom resource
-  attribute that has the same value for the whole Kubernetes cluster.
+  Where to start:
+  - **New installation:** set the attributes in both places, following the OpenTelemetry Kube Stack Helm chart's
+    principle.
+  - **Migration, the workloads already get environment-specific values from their manifests,** such as `DD_ENV`, the
+    `tags.datadoghq.com/env` label, or an `env:` entry of `DD_TAGS`: use the same mechanism to set the
+    environment-specific attributes in the `resource.opentelemetry.io/*` annotations, and, without the OpenTelemetry
+    Operator, in the S-08 variables that read them
+    ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)).
+  - **Migration, the values are split:** some are set on the workloads, and others only in the Datadog Agent or the
+    pipelines, for example `DD_ENV` on the workloads but the cluster name only in the Datadog Agent's
+    `spec.global.clusterName` or `datadog.clusterName`
+    ([A-06](#a-06-use-the-same-kubernetes-cluster-name-as-the-opentelemetry-collectors)). Recommend setting all of
+    them on the workloads too, with the mechanism that already sets the others, and keep them in the pipelines. Ask
+    the user, and report the choice as a decision.
+  - **Migration, no environment-specific value on the workloads:** the pipelines are enough. Also set the attributes
+    on the workloads, as for a new installation, when the deployment tooling can provide one value per environment.
 
-  **Exception:** set it in the SDKs when the workload already has a Datadog environment, the
-  `tags.datadoghq.com/env` label or `DD_ENV`: set `deployment.environment.name` in `OTEL_RESOURCE_ATTRIBUTES` and in
-  the `resource.opentelemetry.io/deployment.environment.name` annotation, with the same value
-  ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). The OpenTelemetry
-  Collector then only sets a default for the other workloads, with `action: insert`, and never overwrites the
-  workload's value.
+  When one OpenTelemetry Collector receives the telemetry of several environments, its pipelines can't set the
+  environment: set it on the workloads only.
 - **Conflicts:** when the workloads rely on the default `env` of the Datadog Agent, its `apm_config.env` or `env`
   settings, or an `env:` entry of its `tags`, keep the same value after the switch
   ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)):
@@ -1177,6 +1207,7 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     | `service.pipelines.metrics/cadvisor` | It collects the cAdvisor container metrics independently of the presets: keeping it duplicates them even when all the values in the table are `false` |
     | `receivers.prometheus/cadvisor` | Only `metrics/cadvisor` uses it |
     | `processors.transform/cadvisor_labels`, `processors.groupbyattrs`, `processors.delta_to_rate/cadvisor` | Only `metrics/cadvisor` uses them |
+    | `processors.delta_to_rate`, and its entry in `service.pipelines.metrics` | Its list only has the `k8s.pod.network.io` and `k8s.pod.network.errors` metrics of `kubelet_stats`: with the `kubeletMetrics` preset off, it converts nothing. Keep it when you add other counters to its list ([C-06](#c-06-convert-cumulative-metrics-to-delta)) |
     | `receivers.file_log`, `receivers.host_metrics`, `receivers.kubelet_stats` | They customize the receivers of the `logsCollection`, `hostMetrics`, and `kubeletMetrics` presets. With the presets off, no pipeline uses them |
 
     The OpenTelemetry Collector doesn't start the components that no pipeline uses, so the entries of the last three
@@ -1206,6 +1237,8 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     collection back on, and remove this setting once the deployed chart version includes the fix.
 
     The `daemon` OpenTelemetry Collector then receives the OTLP telemetry of the SDKs and reports its own health.
+    Keep its `logs` pipeline with the `otlp` receiver, even when no SDK exports logs over OTLP yet: it receives the
+    logs of the SDKs that do ([S-10](#s-10-send-each-log-line-to-datadog-once)), such as `dd-java-agent`.
     Move the logs or the infrastructure metrics later, as a separate step: restore their receiver and pipeline
     configuration, turn on the corresponding values, and apply A-01 together. The
     OpenTelemetry Collectors then also need a default `deployment.environment.name` for this telemetry, set with
@@ -1711,15 +1744,18 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
             valueFrom:
               fieldRef:
                 fieldPath: metadata.annotations['resource.opentelemetry.io/service.name']
-          # Only when the workload has a Datadog env, tags.datadoghq.com/env or DD_ENV, with its value (S-11), when
-          # the OpenTelemetry Collector can't set deployment.environment.name, or when a configuration management
-          # solution, such as the OpenTelemetry Kube Stack Helm chart, sets it in both the OpenTelemetry Collector and
-          # the SDKs, with the same value (C-11). When you remove this variable, also remove the
-          # deployment.environment.name entry of OTEL_RESOURCE_ATTRIBUTES below, and its annotation.
+          # Environment-specific values: the same as in the OpenTelemetry Collector's pipelines, from the deployment
+          # tooling of each environment (C-10, C-11). With a Datadog env, tags.datadoghq.com/env or DD_ENV, use its
+          # value (S-11). When the deployment tooling can't provide them, remove these variables, their entries in
+          # OTEL_RESOURCE_ATTRIBUTES below, and their annotations: the OpenTelemetry Collector still sets them.
           - name: OTEL_RESOURCE_ATTRIBUTES_DEPLOYMENT_ENVIRONMENT_NAME
             valueFrom:
               fieldRef:
                 fieldPath: metadata.annotations['resource.opentelemetry.io/deployment.environment.name']
+          - name: OTEL_RESOURCE_ATTRIBUTES_K8S_CLUSTER_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.annotations['resource.opentelemetry.io/k8s.cluster.name']
           - name: OTEL_RESOURCE_ATTRIBUTES_SERVICE_VERSION
             valueFrom:
               fieldRef:
@@ -1748,7 +1784,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
                 apiVersion: v1
                 fieldPath: metadata.namespace
           - name: OTEL_RESOURCE_ATTRIBUTES
-            value: deployment.environment.name=$(OTEL_RESOURCE_ATTRIBUTES_DEPLOYMENT_ENVIRONMENT_NAME),k8s.namespace.name=$(OTEL_RESOURCE_ATTRIBUTES_POD_NAMESPACE),k8s.node.name=$(OTEL_RESOURCE_ATTRIBUTES_NODE_NAME),k8s.pod.name=$(OTEL_RESOURCE_ATTRIBUTES_POD_NAME),k8s.pod.uid=$(OTEL_RESOURCE_ATTRIBUTES_POD_UID),k8s.container.name=$(OTEL_RESOURCE_ATTRIBUTES_CONTAINER_NAME),service.instance.id=$(OTEL_RESOURCE_ATTRIBUTES_POD_NAMESPACE).$(OTEL_RESOURCE_ATTRIBUTES_POD_NAME).$(OTEL_RESOURCE_ATTRIBUTES_CONTAINER_NAME),service.version=$(OTEL_RESOURCE_ATTRIBUTES_SERVICE_VERSION)
+            value: deployment.environment.name=$(OTEL_RESOURCE_ATTRIBUTES_DEPLOYMENT_ENVIRONMENT_NAME),k8s.cluster.name=$(OTEL_RESOURCE_ATTRIBUTES_K8S_CLUSTER_NAME),k8s.namespace.name=$(OTEL_RESOURCE_ATTRIBUTES_POD_NAMESPACE),k8s.node.name=$(OTEL_RESOURCE_ATTRIBUTES_NODE_NAME),k8s.pod.name=$(OTEL_RESOURCE_ATTRIBUTES_POD_NAME),k8s.pod.uid=$(OTEL_RESOURCE_ATTRIBUTES_POD_UID),k8s.container.name=$(OTEL_RESOURCE_ATTRIBUTES_CONTAINER_NAME),service.instance.id=$(OTEL_RESOURCE_ATTRIBUTES_POD_NAMESPACE).$(OTEL_RESOURCE_ATTRIBUTES_POD_NAME).$(OTEL_RESOURCE_ATTRIBUTES_CONTAINER_NAME),service.version=$(OTEL_RESOURCE_ATTRIBUTES_SERVICE_VERSION)
 
           ## DDOT SDK configuration, only for the DDOT SDKs
           - name: OTEL_TRACES_EXPORTER
@@ -1811,7 +1847,13 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     `DD_TRACE_AGENT_URL=unix:///var/run/datadog/apm.socket` with the `hostPath` volume of the socket directory in
     every workload, keep it and leave `DD_AGENT_HOST` out: `DD_TRACE_AGENT_URL` takes precedence over
     `DD_AGENT_HOST`, and the Datadog-specific features of the DDOT SDK keep using the socket. The OTLP export only
-    follows `OTEL_EXPORTER_OTLP_ENDPOINT` (not tested in this repository);
+    follows `OTEL_EXPORTER_OTLP_ENDPOINT` (not tested in this repository). When the manifest mounts the socket
+    directory and sets no path, the SDK finds the socket by itself, and also keeps using it without `DD_AGENT_HOST`.
+    But an SDK that starts before the Datadog Agent has created the socket, such as after a node restart, can send to
+    `localhost:8126` instead, and lose its data until the pod restarts: observed with `dd-java-agent` 1.69.1, which
+    logged `Detected /var/run/datadog/apm.socket` and then failed to send every trace to `localhost:8126`. Prefer
+    `DD_AGENT_HOST`, which doesn't depend on the order of startup, or keep the socket and check the workload's data in
+    Datadog, not the SDK's startup lines;
   - the `DD_ENTITY_ID`, `DD_EXTERNAL_ENV`, and `DD_INTERNAL_POD_UID` variables, which the Datadog Agent uses for the
     origin detection of what the SDK sends to it. The telemetry that the SDK exports over OTLP gets its Kubernetes
     attributes from the variables above. When a migrated workload still sends DogStatsD metrics to the Datadog Agent,
@@ -1835,10 +1877,10 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
         annotations:
           resource.opentelemetry.io/service.name: <service name>
           resource.opentelemetry.io/service.version: <service version>
-          # Only when the workload has a Datadog env, with its value (S-11), when the OpenTelemetry Collector can't
-          # set deployment.environment.name, or when a configuration management solution, such as the OpenTelemetry
-          # Kube Stack Helm chart, sets it in both the OpenTelemetry Collector and the SDKs, with the same value (C-11)
+          # Environment-specific: the same values as in the OpenTelemetry Collector's pipelines, from the deployment
+          # tooling of each environment (C-10, C-11). With a Datadog env, use its value (S-11)
           resource.opentelemetry.io/deployment.environment.name: <deployment environment name>
+          resource.opentelemetry.io/k8s.cluster.name: <Kubernetes cluster name>
           # Only when every container of the pod has a Datadog ad.datadoghq.com/<container name>.logs annotation with
           # the same "source": that value (C-03)
           resource.opentelemetry.io/datadog.log.source: <log source, such as java>
@@ -1872,13 +1914,13 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   - **APM troubleshooting:** some APM capabilities depend on specific attributes. For example, `service.version`
     enables [Deployment Tracking][dd-deployment-tracking], which compares the behavior of a service across its
     versions.
-- **`deployment.environment.name`:** setting it in the OpenTelemetry Collector's ingestion pipeline is strongly
-  recommended. Only keep `OTEL_RESOURCE_ATTRIBUTES_DEPLOYMENT_ENVIRONMENT_NAME`, the `deployment.environment.name`
-  entry of `OTEL_RESOURCE_ATTRIBUTES`, and the `resource.opentelemetry.io/deployment.environment.name` annotation
-  when the workload has a Datadog environment, `tags.datadoghq.com/env` or `DD_ENV`
-  ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)), when the
-  OpenTelemetry Collector can't set it, or when one configuration automation sets it in both the OpenTelemetry
-  Collector and the SDKs ([C-11](#c-11-set-the-deployment-environment)).
+- **`deployment.environment.name` and `k8s.cluster.name`:** the OpenTelemetry Collector's pipelines always set them,
+  as defaults ([C-10](#c-10-use-the-same-kubernetes-cluster-name-everywhere),
+  [C-11](#c-11-set-the-deployment-environment)). Set them on the workload too, with the same values, from the tooling
+  that deploys each environment. When a workload already gets environment-specific values from its manifest, such as
+  `DD_ENV` ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)), use the same
+  mechanism. When the tooling can't provide them, remove their variables, their entries in
+  `OTEL_RESOURCE_ATTRIBUTES`, and their annotations.
 - **Fix:** keep `OTEL_RESOURCE_ATTRIBUTES` after the variables it references. Kubernetes only expands a `$(VAR)`
   reference to a variable defined earlier in the same container's `env`, and leaves the other references as literal
   text ([dependent environment variables][k8s-dependent-env-vars]). For Go workloads that use a DDOT SDK for Go
@@ -2199,7 +2241,13 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
 - **Requirement, strongly recommended:** when a workload already has a Datadog value, a `tags.datadoghq.com/*` label
   or a `DD_SERVICE`, `DD_VERSION`, or `DD_ENV` variable, that value is the source of the OpenTelemetry service
   identity. Set it in the `resource.opentelemetry.io/*` pod annotations, which:
-  - the SDK variables of [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) read with
+  - the OpenTelemetry Operator adds to the `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` that it injects in the
+    workloads it instruments. They take precedence over the `resourceAttributes` of the `Instrumentation`, such as the
+    chart's defaults of [C-11](#c-11-set-the-deployment-environment). Don't set `OTEL_SERVICE_NAME` or
+    `OTEL_RESOURCE_ATTRIBUTES` in these containers: the container's variables take precedence over the annotations
+    and over the `Instrumentation`, and they would hide the values of both (see the
+    [OpenTelemetry Operator's priority of resource attributes][otel-operator-resource-attributes]);
+  - without the OpenTelemetry Operator, the SDK variables of [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) read with
     the downward API to configure the SDK: `OTEL_SERVICE_NAME`, and the `service.version` and
     `deployment.environment.name` entries of `OTEL_RESOURCE_ATTRIBUTES`. The `admission.datadoghq.com/enabled: "false"`
     label of S-08 stops the Datadog Cluster Agent's Admission Controller from injecting the `DD_*` variables from the
@@ -2216,6 +2264,9 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
 
   This keeps the existing Datadog service name, so the APM service, its monitors, and its history continue after the
   migration ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
+
+  Set the other environment-specific attributes, such as `k8s.cluster.name`, with the same mechanism as the
+  workload's Datadog environment ([C-11](#c-11-set-the-deployment-environment)).
 - **Requirement:** when the configuration has no Datadog value but the workload already reports to Datadog APM, the
   values in effect today are the source of `service.name` and `deployment.environment.name`. The Datadog SDK can
   derive a service name itself, for example from the jar or the main class in Java, the Datadog Cluster Agent's
@@ -2238,9 +2289,9 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   Then pin them, as for a Datadog value: in the `tags.datadoghq.com/*` labels, the SDK variables, and the
   annotations, with the same value. For `service.version`, which changes on every release, the image tag of S-08
   is enough. Use the other sources of S-08, such as the chart's service name, only for the workloads that don't report
-  to Datadog APM yet. Set `deployment.environment.name` in the OpenTelemetry Collector
-  ([C-11](#c-11-set-the-deployment-environment)) when no `env` is in effect, or when the `env` in effect is the
-  default of the Datadog Agent.
+  to Datadog APM yet. When no `env` is in effect, or when the `env` in effect is the default of the
+  Datadog Agent, set `deployment.environment.name` as [C-11](#c-11-set-the-deployment-environment) describes, with
+  that value.
 - **Requirement:** don't change the `service` or `env` of a workload that reports to Datadog APM without the user's
   approval. Report each change as a decision, with the value before and after.
 - **Requirement:** when the workload carries `deployment.environment.name`, the OpenTelemetry Collector doesn't
@@ -3266,6 +3317,7 @@ does not appear.
 [dd-collector-k8s-manifest]: https://docs.datadoghq.com/opentelemetry/setup/collector_exporter/?tab=kubernetesmanifestreference#2-configure-and-deploy-the-collector
 [dd-unified-service-tagging]: https://docs.datadoghq.com/getting_started/tagging/unified_service_tagging/?tab=kubernetes#configuration
 [otel-semconv-k8s-attributes]: https://opentelemetry.io/docs/specs/semconv/non-normative/k8s-attributes/
+[otel-operator-resource-attributes]: https://github.com/open-telemetry/opentelemetry-operator/blob/v0.159.0/docs/auto-instrumentation/resource-attributes.md#priority-for-setting-resource-attributes
 [otel-semconv-v1-22-0]: https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.22.0
 [otel-k8sattributes-semconv]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/processor/k8sattributesprocessor/README.md#semantic-conventions-compatibility
 [otel-helm-charts-2538]: https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2538
