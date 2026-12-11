@@ -1205,6 +1205,7 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     | `service.pipelines.metrics/cadvisor` | It collects the cAdvisor container metrics independently of the presets: keeping it duplicates them even when all the values in the table are `false` |
     | `receivers.prometheus/cadvisor` | Only `metrics/cadvisor` uses it |
     | `processors.transform/cadvisor_labels`, `processors.groupbyattrs`, `processors.delta_to_rate/cadvisor` | Only `metrics/cadvisor` uses them |
+    | `processors.delta_to_rate`, and its entry in `service.pipelines.metrics` | Its list only has the `k8s.pod.network.io` and `k8s.pod.network.errors` metrics of `kubelet_stats`: with the `kubeletMetrics` preset off, it converts nothing. Keep it when you add other counters to its list ([C-06](#c-06-convert-cumulative-metrics-to-delta)) |
     | `receivers.file_log`, `receivers.host_metrics`, `receivers.kubelet_stats` | They customize the receivers of the `logsCollection`, `hostMetrics`, and `kubeletMetrics` presets. With the presets off, no pipeline uses them |
 
     The OpenTelemetry Collector doesn't start the components that no pipeline uses, so the entries of the last three
@@ -1841,7 +1842,13 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
     `DD_TRACE_AGENT_URL=unix:///var/run/datadog/apm.socket` with the `hostPath` volume of the socket directory in
     every workload, keep it and leave `DD_AGENT_HOST` out: `DD_TRACE_AGENT_URL` takes precedence over
     `DD_AGENT_HOST`, and the Datadog-specific features of the DDOT SDK keep using the socket. The OTLP export only
-    follows `OTEL_EXPORTER_OTLP_ENDPOINT` (not tested in this repository);
+    follows `OTEL_EXPORTER_OTLP_ENDPOINT` (not tested in this repository). When the manifest mounts the socket
+    directory and sets no path, the SDK finds the socket by itself, and also keeps using it without `DD_AGENT_HOST`.
+    But an SDK that starts before the Datadog Agent has created the socket, such as after a node restart, can send to
+    `localhost:8126` instead, and lose its data until the pod restarts: observed with `dd-java-agent` 1.69.1, which
+    logged `Detected /var/run/datadog/apm.socket` and then failed to send every trace to `localhost:8126`. Prefer
+    `DD_AGENT_HOST`, which doesn't depend on the order of startup, or keep the socket and check the workload's data in
+    Datadog, not the SDK's startup lines;
   - the `DD_ENTITY_ID`, `DD_EXTERNAL_ENV`, and `DD_INTERNAL_POD_UID` variables, which the Datadog Agent uses for the
     origin detection of what the SDK sends to it. The telemetry that the SDK exports over OTLP gets its Kubernetes
     attributes from the variables above. When a migrated workload still sends DogStatsD metrics to the Datadog Agent,
