@@ -357,7 +357,7 @@ collectors:
 
     presets:
       # Disabled: Datadog Event Management doesn't handle the Kubernetes events of the k8s_objects receiver
-      # that this preset enables (OTEL-3509, https://datadoghq.atlassian.net/browse/OTEL-3509). The Datadog Agent of
+      # that this preset enables (OTEL-3509). The Datadog Agent of
       # datadog-agent.yaml collects them instead, with eventCollection.collectKubernetesEvents. Once OTEL-3509
       # is fixed, see ADAPT-EXISTING-CONFIG.md A-01 for the steps to enable this preset.
       kubernetesEvents:

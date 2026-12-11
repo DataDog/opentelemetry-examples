@@ -4,7 +4,7 @@
 # so cluster checks, orchestrator explorer, KSM core and process collection are disabled
 # here to avoid duplicate collection. The Kubernetes events stay in the Datadog Agent:
 # Datadog Event Management doesn't handle the events that the OpenTelemetry Collectors'
-# k8s_events and k8s_objects receivers collect (OTEL-3509, https://datadoghq.atlassian.net/browse/OTEL-3509).
+# k8s_events and k8s_objects receivers collect (OTEL-3509).
 # Once it's fixed, see ADAPT-EXISTING-CONFIG.md A-01 for the steps to move the events to the
 # kubernetesEvents preset of the cluster OpenTelemetry Collector.
 #

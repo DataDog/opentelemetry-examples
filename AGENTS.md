@@ -6,6 +6,7 @@ These rules apply to Markdown documentation in this repository, including README
 - Follow the [Federal Plain Language Guidelines](https://digital.gov/guides/plain-language).
 - Don't group items in threes for rhythm.
 - State claims directly. Avoid negative parallelisms such as "X, not Y", "not X but Y", "it's not just X, it's Y", and "not only X but also Y". For example, rewrite "This is a configuration change, not a code change." as "This change only touches configuration."
+- Link to public sources only. When a public issue or pull request tracks a problem, for example on GitHub, link to it. When only an internal Datadog issue tracks it, such as a Jira issue, write its identifier, for example "OTEL-3509", and don't link to `datadoghq.atlassian.net` or to another private system: readers outside Datadog, and coding agents, can't open these links. This rule also applies to comments in configuration files, such as `values.yaml.tmpl`, and to pull request descriptions.
 - When another source already documents a topic, link to it. Sources to link include the [OpenTelemetry documentation](https://opentelemetry.io/docs/), the [OpenTelemetry Helm charts documentation](https://github.com/open-telemetry/opentelemetry-helm-charts), and the [Datadog documentation](https://docs.datadoghq.com/).
 - Cover each topic in one file in this repository. Link to that file from other files.
 - Refer to configuration that exists in this repository by file and key path, for example "`collectors.daemon.config.exporters` in `values.yaml`". Don't copy it into code blocks or link to line numbers.
@@ -25,8 +26,9 @@ three rules above:
 - Don't remove content from these files to deduplicate it, and don't replace it with a link.
 - Write the content so that coding agents can maintain it: check it and update it when its sources change. Coding
   agents, more than people, do this maintenance. Next to each copied fact, configuration, version, or workaround, keep
-  the reference to its source: the documentation page, the issue or pull request, or the release notes. A coding agent
-  can then check each source without searching for it. For a workaround, also say what to remove once the issue is
+  the reference to its source: the documentation page, the issue or pull request, or the release notes. Prefer a
+  public issue, and cite an internal Jira issue by its identifier only, as the rule on public sources above says. A
+  coding agent can then check each source without searching for it. For a workaround, also say what to remove once the issue is
   fixed. Update the content when a source changes, for example when an issue is closed or a new version is released.
 
 The other rules above still apply to these files.
