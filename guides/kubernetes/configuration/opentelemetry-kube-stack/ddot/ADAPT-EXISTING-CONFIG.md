@@ -883,6 +883,12 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     k8s.cluster.name: <CLUSTER_NAME>
   ```
 
+  Not the chart's top-level `clusterName`: it only sets `k8s.cluster.name` in the `OTEL_RESOURCE_ATTRIBUTES` of the
+  OpenTelemetry Collectors, for their own telemetry, and the telemetry of the workloads doesn't get it. The
+  `kube_cluster_name` tag can still show on that telemetry, from the Datadog Agent's host tags or the DDOT Collector's
+  `infraattributes` processor, and hide the missing attribute. Keep `clusterName` empty, as the reference values do:
+  `resourceAttributes.k8s.cluster.name` takes precedence over it.
+
   Otherwise, add a `resource` processor that upserts `k8s.cluster.name` to the pipelines, and set `k8s.cluster.name`
   under `service.telemetry.resource`, as the [Datadog extension documentation][dd-otel-extension-resource] describes.
 - **Constraints:** dot-separated tokens of lowercase letters, digits, and `-`, starting with a letter and ending with a
@@ -1747,6 +1753,8 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
               fieldRef:
                 apiVersion: v1
                 fieldPath: metadata.namespace
+          # No k8s.cluster.name: the pod can't read it, and the OpenTelemetry Collector adds it to the telemetry of
+          # every workload (C-10)
           - name: OTEL_RESOURCE_ATTRIBUTES
             value: deployment.environment.name=$(OTEL_RESOURCE_ATTRIBUTES_DEPLOYMENT_ENVIRONMENT_NAME),k8s.namespace.name=$(OTEL_RESOURCE_ATTRIBUTES_POD_NAMESPACE),k8s.node.name=$(OTEL_RESOURCE_ATTRIBUTES_NODE_NAME),k8s.pod.name=$(OTEL_RESOURCE_ATTRIBUTES_POD_NAME),k8s.pod.uid=$(OTEL_RESOURCE_ATTRIBUTES_POD_UID),k8s.container.name=$(OTEL_RESOURCE_ATTRIBUTES_CONTAINER_NAME),service.instance.id=$(OTEL_RESOURCE_ATTRIBUTES_POD_NAMESPACE).$(OTEL_RESOURCE_ATTRIBUTES_POD_NAME).$(OTEL_RESOURCE_ATTRIBUTES_CONTAINER_NAME),service.version=$(OTEL_RESOURCE_ATTRIBUTES_SERVICE_VERSION)
 
