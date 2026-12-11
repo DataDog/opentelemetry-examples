@@ -29,6 +29,7 @@
             "version": "v0.1.1",
             "script_source": "unset",
             "install_flow": "upstream",
+            "onboarding_flow": "manual",
             "k8s_cluster_type": "other",
             "dd_agent_enabled": "true",
             "dd_collector_enabled": "true",
