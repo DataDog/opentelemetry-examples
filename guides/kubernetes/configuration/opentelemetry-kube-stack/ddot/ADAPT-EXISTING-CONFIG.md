@@ -956,6 +956,28 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
   ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). The OpenTelemetry
   Collector then only sets a default for the other workloads, with `action: insert`, and never overwrites the
   workload's value.
+- **Recommendation: keep the environment-specific values in one place.** Set the environment
+  (`deployment.environment.name`, and the `DD_ENV` and `tags.datadoghq.com/env` of the workloads), the cluster name
+  ([C-10](#c-10-use-the-same-kubernetes-cluster-name-everywhere)), and the other attributes that have one value per
+  environment or cluster, either all in the telemetry pipelines, the OpenTelemetry Collectors and the Datadog Agent, or
+  all in the deployment manifests or the tooling that renders them for each environment, such as Helm values, Kustomize
+  overlays, or `envsubst`. When the same manifests deploy to several environments, prefer the telemetry pipelines: the
+  manifests then carry none of these values. The exceptions above can split them, for example a workload's Datadog
+  environment kept in its manifest
+  ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)) while the
+  OpenTelemetry Collector sets `k8s.cluster.name`: a new environment then needs changes in two places. When the
+  existing setup is split this way, ask the user where to set all of them, and report the choice as a decision:
+  - **in the telemetry pipelines:** the chart's `resourceAttributes`, as this rule and C-10 describe, and the Datadog
+    Agent's `spec.global.tags` and `clusterName`
+    ([A-06](#a-06-use-the-same-kubernetes-cluster-name-as-the-opentelemetry-collectors)) for the telemetry that it
+    collects, such as the pod logs it tails. The manifests carry no environment. The data of the DDOT SDK add-ons,
+    such as profiles, doesn't go through the OpenTelemetry Collector either: check its `env` too (Verify, below);
+  - **in the manifests or the tooling:** the variables and annotations of
+    [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator), with `k8s.cluster.name` in
+    `OTEL_RESOURCE_ATTRIBUTES` too, and `resourceAttributesAction: insert`, so that the OpenTelemetry Collectors'
+    values stay defaults.
+
+  Either way, the values don't change, only where they're set.
 - **Conflicts:** when the workloads rely on the default `env` of the Datadog Agent, its `apm_config.env` or `env`
   settings, or an `env:` entry of its `tags`, keep the same value after the switch
   ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)):
@@ -2224,6 +2246,10 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
 
   This keeps the existing Datadog service name, so the APM service, its monitors, and its history continue after the
   migration ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
+
+  The environment is the exception when the user chose to keep the environment-specific values in the telemetry
+  pipelines ([C-11](#c-11-set-the-deployment-environment)): set the workload's Datadog environment there, with the
+  same value, instead of in its annotations and variables.
 - **Requirement:** when the configuration has no Datadog value but the workload already reports to Datadog APM, the
   values in effect today are the source of `service.name` and `deployment.environment.name`. The Datadog SDK can
   derive a service name itself, for example from the jar or the main class in Java, the Datadog Cluster Agent's
