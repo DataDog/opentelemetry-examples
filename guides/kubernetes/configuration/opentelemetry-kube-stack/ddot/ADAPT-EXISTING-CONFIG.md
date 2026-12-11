@@ -1426,7 +1426,7 @@ environment when the SDK is installed and configured manually.
 - **Python:** with `ddtrace` 4.17.2, OpenTelemetry logs and metrics setup runs on the first import of
   `opentelemetry`. An application using only Datadog APIs can therefore export traces while leaving OTLP
   logs inactive. When selecting SDK log export, import an OpenTelemetry API during bootstrap, before
-  emitting logs, and verify delivery. [OTEL-3485](https://datadoghq.atlassian.net/browse/OTEL-3485) tracks
+  emitting logs, and verify delivery. OTEL-3485 tracks
   this limitation; remove the import workaround once the selected SDK initializes the providers without it.
 - **Node.js: register the `TracerProvider` of the DDOT SDK.** The DDOT SDK for Node.js registers the OpenTelemetry
   metrics and logs APIs by itself, with `DD_METRICS_OTEL_ENABLED` and `DD_LOGS_OTEL_ENABLED`, but not the tracing API.
@@ -1437,7 +1437,7 @@ environment when the SDK is installed and configured manually.
   injects the SDK, it's loaded before the application, as `global._ddtrace`, which the application can test to
   register the provider only then. Verify that `trace.getActiveSpan()` of the OpenTelemetry API returns a span inside a
   request. This is a workaround ([instructions for coding agents](#instructions-for-coding-agents), step 7):
-  [OTEL-3490](https://datadoghq.atlassian.net/browse/OTEL-3490) tracks registering the `TracerProvider` automatically in
+  OTEL-3490 tracks registering the `TracerProvider` automatically in
   the SDK. Remove the registration once the SDK does it.
 - **Conflicts:** preserve explicit disables, `TracerProvider`, `MeterProvider`, or `LoggerProvider` registrations in
   application code, and alternative exporters until the user approves the migration. Record a signal-specific exception
@@ -1550,7 +1550,7 @@ in [`values.yaml`][values] list them:
   SDKs alongside a reachable Datadog Agent ([Data Streams Monitoring][dd-dsm]), through `DD_AGENT_HOST`
   ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)). Without a reachable Datadog Agent, the traces
   keep arriving over OTLP, but the Data Streams Monitoring data doesn't: report Data Streams Monitoring as `blocked`.
-  [OTEL-3492](https://datadoghq.atlassian.net/browse/OTEL-3492) tracks exporting the pathway statistics over OTLP
+  OTEL-3492 tracks exporting the pathway statistics over OTLP
   instead, for the DDOT SDK for Go.
   Full Data Streams Monitoring also monitors the message brokers themselves, which adds their health and their
   metrics. Full Data Streams Monitoring requires the integration of the broker: keep an existing one, or add it
@@ -1656,9 +1656,9 @@ in [`values.yaml`][values] list them:
 - **Conflicts:** preserve explicit runtime-metrics disables and existing runtime instrumentation. Ask before enabling disabled
   runtime-metrics collection or adding instrumentation that could duplicate the same measurements.
 
-**Internal follow-up:** [APMAPI-2870](https://datadoghq.atlassian.net/browse/APMAPI-2870) tracks the audit of remaining
+**Internal follow-up:** APMAPI-2870 tracks the audit of remaining
 SDK DogStatsD metric paths in Java, Python, Node.js, Go, and .NET and the creation of follow-up issues.
-[APMAPI-2862](https://datadoghq.atlassian.net/browse/APMAPI-2862) tracks native runtime metrics over OTLP.
+APMAPI-2862 tracks native runtime metrics over OTLP.
 Update this section as affected versions and supported delivery paths are verified. Until then, preserve the
 DogStatsD paths required by the workload.
 
@@ -1666,7 +1666,7 @@ FIXME check in the source code of the DDOT SDKs for .NET, Node.js, and Go the na
 and verify their delivery in Datadog, as for Java. The sampling
 behavior of the five DDOT SDKs is in [S-13](#s-13-migrate-workloads-from-the-datadog-sdks). Still to check: whether
 the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales the trace metrics with the `th` value.
-[APMAPI-2883][dotnet-sampling-investigation] tracks the remaining .NET sampling verification.
+APMAPI-2883 tracks the remaining .NET sampling verification.
 
 ### S-08: Configure the SDKs of workloads without the OpenTelemetry Operator
 
@@ -2142,7 +2142,7 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
 
   This path is verified with the DDOT Collector deployed with the OpenTelemetry Kube Stack Helm chart. The other
   combinations of SDKs, log paths, and pipelines, such as plain-text lines or OTLP ingest in the Datadog Agent, are
-  under review in [OTEL-3491](https://datadoghq.atlassian.net/browse/OTEL-3491).
+  under review in OTEL-3491.
 - **`DD_LOGS_OTEL_ENABLED=true` per language:** it always exports the logs that the application emits with the
   OpenTelemetry Logs API ([OpenTelemetry API support][dd-otel-api]). Only some DDOT SDKs also capture the
   application's usual logging library, in parallel with its existing output, such as the standard output. Their log
@@ -2376,7 +2376,7 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
   set it up: its default configuration of the bundled DDOT Collector only has the `infraattributes` processor, and the
   ClusterRole of the Datadog Agent doesn't allow `k8s_attributes` to watch the pods. Three changes are needed. All
   three are workarounds ([instructions for coding agents](#instructions-for-coding-agents), step 7), with the Datadog
-  Operator and with the `datadog` Helm chart: [OTEL-3474](https://datadoghq.atlassian.net/browse/OTEL-3474) tracks
+  Operator and with the `datadog` Helm chart: OTEL-3474 tracks
   applying the OpenTelemetry Kubernetes conventions in the bundled DDOT Collector with a single setting, while keeping
   its default configuration. Remove the three changes once the Datadog Agent offers it:
   1. **The Collector configuration:** in `spec.features.otelCollector.conf.configData`, which replaces the default
@@ -2521,7 +2521,7 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
     the `-full` suffix in this mode.
   - **Configuration:** `datadog.otelCollector.config` replaces the default configuration, as `configData` does. As
     with the Datadog Operator, this configuration and the RBAC and node name workarounds below are only needed until
-    [OTEL-3474](https://datadoghq.atlassian.net/browse/OTEL-3474) is done.
+    OTEL-3474 is done.
   - **RBAC:** the chart creates the ClusterRole of the pods, namespaces, and ReplicaSets itself
     (`datadog.otelCollector.rbac.create: true`, the default) when `datadog.otelCollector.config` has a processor whose
     name starts with `k8sattributes`, the deprecated name of `k8s_attributes`. It doesn't detect the `k8s_attributes`
@@ -2657,7 +2657,7 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
     These trace metric names assume a `datadog` connector without `span_name_as_resource_name`
     ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
 
-    [OTEL-3496](https://datadoghq.atlassian.net/browse/OTEL-3496) tracks these changes, their impacts, and the options
+    OTEL-3496 tracks these changes, their impacts, and the options
     to keep the Datadog operation names. Until then, before switching a workload in another language than Java, list
     the monitors, SLOs, and dashboards that use its trace metrics or filter on `operation_name`, and update them with
     the resource names below. The service name must also
@@ -2736,7 +2736,7 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
     - The DDOT SDK Java agent exports the sampled traces and the spans that the rules keep. `ddtrace` 4.17.2 and
       the .NET tracer 3.59.0 also discard rejected traces before OTLP export, retaining the spans kept by span
       sampling rules. This applies with client-side trace metrics disabled too.
-      [APMAPI-2883][dotnet-sampling-investigation] tracks the .NET sampling behavior and intended ingestion controls,
+      APMAPI-2883 tracks the .NET sampling behavior and intended ingestion controls,
       including validation of the resulting trace metrics.
     - `dd-trace` and `dd-trace-go` don't export the dropped traces at all, so the spans that the rules keep never
       leave the SDK. For workloads that rely on `DD_SPAN_SAMPLING_RULES`, configure and verify a Collector policy
@@ -2782,7 +2782,7 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
       trace metrics back up with this probability from Datadog Agent 7.82.0, in the bundled DDOT Collector and the
       DDOT Collector: with earlier versions, the trace metrics only count the sampled traces. Verify the exported
       sampling metadata and trace metrics with a known request count on the canary. The .NET investigation remains
-      open in [APMAPI-2883][dotnet-sampling-investigation].
+      open in APMAPI-2883.
 
     **Existing sampling settings:** inventory `DD_TRACE_SAMPLE_RATE`, `DD_TRACE_SAMPLING_RULES`,
     `DD_SPAN_SAMPLING_RULES`, `-Ddd.trace.sampl*`, application code, and Remote Configuration sampling before the
@@ -2985,14 +2985,14 @@ in the pods ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
   |----------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
   | `kubeStateMetricsCore`, and the legacy `kubernetes_state` check (`DD_IGNORE_AUTOCONF`) | `cluster` OpenTelemetry Collector scraping kube-state-metrics (`prometheus/ksm` receiver), and its `clusterMetrics` preset (`k8s_cluster` receiver)                                                                                |
   | `orchestratorExplorer`, `DD_ORCHESTRATOR_EXPLORER_KUBELET_CONFIG_CHECK_ENABLED`        | `cluster` OpenTelemetry Collector's `kubernetesObjects` preset (`k8s_objects` receiver), and `orchestrator_explorer.enabled: true` on its Datadog exporter                                                                         |
-  | `eventCollection.collectKubernetesEvents`                                              | **No equivalent: keep it in the Datadog Agent.** Datadog Event Management doesn't handle the Kubernetes events that the `k8s_events` receiver, or the `k8s_objects` receiver of the `kubernetesEvents` preset, collects ([OTEL-3509](https://datadoghq.atlassian.net/browse/OTEL-3509))      |
+  | `eventCollection.collectKubernetesEvents`                                              | **No equivalent: keep it in the Datadog Agent.** Datadog Event Management doesn't handle the Kubernetes events that the `k8s_events` receiver, or the `k8s_objects` receiver of the `kubernetesEvents` preset, collects (OTEL-3509)      |
   | `logCollection`                                                                        | `daemon` OpenTelemetry Collector's `logsCollection` preset (`file_log` receiver), tailing the container logs, enabled by the chart's `daemon` defaults                                                                             |
   | `clusterChecks`                                                                        | OpenTelemetry Collector receivers for the cluster-level services, such as the middleware of [C-12](#c-12-collect-middleware-telemetry-from-the-daemon-opentelemetry-collector-on-the-same-node)                                                  |
   | `liveProcessCollection`, `processDiscovery`, `DD_DISCOVERY_ENABLED`                    | No exact equivalent: disabled in the reference to keep the Datadog Agent to its enabler role. Keep them if the user uses them                                                                                        |
 
   Kubernetes events have no OpenTelemetry Collector equivalent for Datadog: the `k8s_events` receiver, and the
   `k8s_objects` receiver watching the `events.k8s.io` events, collect them, but Datadog doesn't turn them into events of
-  [Datadog Event Management][dd-event-management] ([OTEL-3509](https://datadoghq.atlassian.net/browse/OTEL-3509), open as of 2026-12-11). Keep
+  [Datadog Event Management][dd-event-management] (OTEL-3509, open as of 2026-12-11). Keep
   `eventCollection.collectKubernetesEvents` enabled in the Datadog Agent, as the reference does, and keep the
   `kubernetesEvents` preset disabled. A deployment of OpenTelemetry Collectors without a Datadog Agent gets no
   Kubernetes events in Datadog: report them as `blocked` by this gap when the user needs them.
@@ -3305,5 +3305,4 @@ does not appear.
 [java-setup]: https://docs.datadoghq.com/tracing/trace_collection/dd_libraries/java/?tab=wget
 [node-setup]: https://docs.datadoghq.com/tracing/trace_collection/automatic_instrumentation/dd_libraries/nodejs/
 [python-setup]: https://docs.datadoghq.com/tracing/trace_collection/dd_libraries/python/
-[dotnet-sampling-investigation]: https://datadoghq.atlassian.net/browse/APMAPI-2883
 [dd-python-config]: https://docs.datadoghq.com/tracing/trace_collection/library_config/python/#registry-trace_sampling
