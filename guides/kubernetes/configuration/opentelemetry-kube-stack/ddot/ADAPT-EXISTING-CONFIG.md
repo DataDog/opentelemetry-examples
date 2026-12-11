@@ -2968,17 +2968,32 @@ in the pods ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
   |----------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
   | `kubeStateMetricsCore`, and the legacy `kubernetes_state` check (`DD_IGNORE_AUTOCONF`) | `cluster` OpenTelemetry Collector scraping kube-state-metrics (`prometheus/ksm` receiver), and its `clusterMetrics` preset (`k8s_cluster` receiver)                                                                                |
   | `orchestratorExplorer`, `DD_ORCHESTRATOR_EXPLORER_KUBELET_CONFIG_CHECK_ENABLED`        | `cluster` OpenTelemetry Collector's `kubernetesObjects` preset (`k8s_objects` receiver), and `orchestrator_explorer.enabled: true` on its Datadog exporter                                                                         |
-  | `eventCollection.collectKubernetesEvents`                                              | **No equivalent: keep it in the Datadog Agent.** Datadog Event Management doesn't handle the Kubernetes events that the `k8s_events` receiver, or the `k8s_objects` receiver of the `kubernetesEvents` preset, collects (OTEL-3509)      |
+  | `eventCollection.collectKubernetesEvents`                                              | **No equivalent: keep it in the Datadog Agent.** Datadog Event Management doesn't handle the Kubernetes events that the `k8s_events` receiver, or the `k8s_objects` receiver of the `kubernetesEvents` preset, collects ([OTEL-3509](https://datadoghq.atlassian.net/browse/OTEL-3509))      |
   | `logCollection`                                                                        | `daemon` OpenTelemetry Collector's `logsCollection` preset (`file_log` receiver), tailing the container logs, enabled by the chart's `daemon` defaults                                                                             |
   | `clusterChecks`                                                                        | OpenTelemetry Collector receivers for the cluster-level services, such as the middleware of [C-12](#c-12-collect-middleware-telemetry-from-the-daemon-opentelemetry-collector-on-the-same-node)                                                  |
   | `liveProcessCollection`, `processDiscovery`, `DD_DISCOVERY_ENABLED`                    | No exact equivalent: disabled in the reference to keep the Datadog Agent to its enabler role. Keep them if the user uses them                                                                                        |
 
   Kubernetes events have no OpenTelemetry Collector equivalent for Datadog: the `k8s_events` receiver, and the
   `k8s_objects` receiver watching the `events.k8s.io` events, collect them, but Datadog doesn't turn them into events of
-  [Datadog Event Management][dd-event-management] (OTEL-3509). Keep `eventCollection.collectKubernetesEvents` enabled in
-  the Datadog Agent, as the reference does, and keep the `kubernetesEvents` preset disabled. A deployment of
-  OpenTelemetry Collectors without a Datadog Agent gets no Kubernetes events in Datadog: report them as `blocked` by
-  this gap when the user needs them:
+  [Datadog Event Management][dd-event-management] ([OTEL-3509](https://datadoghq.atlassian.net/browse/OTEL-3509), open as of 2026-12-11). Keep
+  `eventCollection.collectKubernetesEvents` enabled in the Datadog Agent, as the reference does, and keep the
+  `kubernetesEvents` preset disabled. A deployment of OpenTelemetry Collectors without a Datadog Agent gets no
+  Kubernetes events in Datadog: report them as `blocked` by this gap when the user needs them.
+
+  **Once OTEL-3509 is fixed**, check it end to end before you change anything: enable the `kubernetesEvents` preset
+  on one OpenTelemetry Collector, and verify that a Kubernetes event of the cluster, such as a pod restart, shows up in
+  Datadog Event Management with the cluster's tags. Then remove this workaround:
+  - In the A-01 table, make the `kubernetesEvents` preset the equivalent of `eventCollection.collectKubernetesEvents`:
+    the `k8s_objects` receiver watching the `events.k8s.io` events, on one OpenTelemetry Collector only, the `cluster`
+    one, so that each event is collected once. The `kubernetesObjects` preset doesn't collect events.
+  - Disable `eventCollection.collectKubernetesEvents` in the Datadog Agent only once the preset is enabled, the same
+    way as the other rows of the table.
+  - Stop reporting the Kubernetes events as `blocked` for a deployment of OpenTelemetry Collectors without a Datadog
+    Agent.
+  - Remove the OTEL-3509 comments of `datadog-agent.yaml` and `values.yaml.tmpl`, then run `make generate`, and update
+    the sentences about the Kubernetes events in `INSTALL.md` and `README.md` of this folder.
+
+  The Datadog Agent features of the reference configuration:
 
   <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/datadog-agent.yaml path=.spec.features snippet-path=.spec.features mode=subset sha=217b1a33b30c -->
   <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/datadog-agent.yaml path=.spec.override.nodeAgent.containers.agent.env snippet-path=.spec.override.nodeAgent.containers.agent.env mode=subset sha=9c17ce9913bc -->
