@@ -1,0 +1,60 @@
+# What the OpAMP Bridge may do, from upstream manifests/standalone/rbac.yaml.
+# In the `ddot` namespace only: read and update ConfigMaps, read workloads and
+# restart them (patch). It never creates or deletes anything.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: opamp-bridge
+  namespace: ddot
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: opamp-bridge
+  namespace: ddot
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch", "update"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "daemonsets", "statefulsets"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: opamp-bridge
+  namespace: ddot
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: opamp-bridge
+subjects:
+  - kind: ServiceAccount
+    name: opamp-bridge
+    namespace: ddot
+---
+# Read the kube-system namespace only: its UID is the cluster ID in the
+# Collector's Fleet ID (Bridge v0.161.0 and later).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ddot-opamp-bridge
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    resourceNames: ["kube-system"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ddot-opamp-bridge
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ddot-opamp-bridge
+subjects:
+  - kind: ServiceAccount
+    name: opamp-bridge
+    namespace: ddot

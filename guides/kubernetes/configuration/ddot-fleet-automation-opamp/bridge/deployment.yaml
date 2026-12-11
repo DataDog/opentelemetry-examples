@@ -1,0 +1,79 @@
+# One OpAMP Bridge pod, from upstream manifests/standalone/deployment.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opamp-bridge
+  namespace: ddot
+  labels:
+    app.kubernetes.io/name: opamp-bridge
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opamp-bridge
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: opamp-bridge
+    spec:
+      serviceAccountName: opamp-bridge
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bridge
+          # Pinned: a Bridge upgrade can change the Collector's ID in Fleet.
+          # TODO before the PR: the first release after v0.165.0, which includes
+          # open-telemetry/opentelemetry-operator#6034.
+          image: ghcr.io/open-telemetry/opentelemetry-operator/operator-opamp-bridge:v0.165.0
+          args:
+            - --config-file=/conf/config.yaml
+            - --mode=standalone
+          env:
+            - name: DD_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: datadog-secret
+                  key: api-key
+            - name: DD_SITE
+              valueFrom:
+                secretKeyRef:
+                  name: datadog-secret
+                  key: site
+          ports:
+            - name: healthz
+              containerPort: 8081
+          volumeMounts:
+            - name: config
+              mountPath: /conf
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: healthz
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: healthz
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      volumes:
+        - name: config
+          configMap:
+            name: opamp-bridge-config

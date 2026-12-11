@@ -173,6 +173,11 @@ helm install otel-cluster-collector open-telemetry/opentelemetry-collector -f co
 > [!NOTE]
 > The cluster name is automatically detected from the cloud environment (EKS, AKS, GKE) via the `resourcedetection` processor. See the [cluster-name detection docs][16] for supported providers. If your cloud provider is not supported, in both configuration files: (1) uncomment the `resource/add-cluster-name` processor block and set your cluster name, and (2) add `resource/add-cluster-name` to the `processors` list in the all pipelines.
 
+## Manage DDOT from Fleet Automation
+
+To install DDOT with the same chart and change its configuration from Fleet Automation over OpAMP, see
+[DDOT on Kubernetes with Fleet Automation over OpAMP](configuration/ddot-fleet-automation-opamp/README.md).
+
 [1]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/prometheusreceiver
 [2]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/k8sclusterreceiver
 [3]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/k8sobjectsreceiver

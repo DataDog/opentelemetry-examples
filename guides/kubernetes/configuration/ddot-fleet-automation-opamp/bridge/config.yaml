@@ -1,0 +1,37 @@
+# OpAMP Bridge config: where Fleet is, and which DDOT it manages.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opamp-bridge-config
+  namespace: ddot
+data:
+  config.yaml: |
+    mode: standalone
+    # The Bridge replaces ${DD_SITE} and ${DD_API_KEY} with the variables from
+    # deployment.yaml.
+    endpoint: https://opamp.${DD_SITE}/v1/opamp
+    headers:
+      DD-API-KEY: ${DD_API_KEY}
+    healthListenAddr: ":8081"
+    # Fleet delivers configs on these exchanges: keep it on.
+    heartbeatInterval: 30s
+    # Fleet uses these four. AcceptsRestartCommand is left out: Fleet sends no
+    # restart command, and the Bridge restarts DDOT after each config it applies.
+    capabilities:
+      AcceptsRemoteConfig: true
+      ReportsRemoteConfig: true
+      ReportsEffectiveConfig: true
+      ReportsHealth: true
+    standalone:
+      agents:
+        - namespace: ddot
+          type: ddot
+          workloadRef:
+            apiVersion: apps/v1
+            kind: DaemonSet
+            name: ddot-opentelemetry-collector-agent
+          config:
+            collector:
+              kind: configmap
+              name: ddot-config
+              key: relay

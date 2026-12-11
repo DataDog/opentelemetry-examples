@@ -1,0 +1,29 @@
+# DDOT on the upstream opentelemetry-collector chart (tested with 0.184.3).
+# The chart doesn't create the Collector config: it mounts the ConfigMap
+# `ddot-config` (key `relay`), which you create once from ddot-config.yaml.
+# The OpAMP Bridge then writes the config from Fleet into that ConfigMap.
+mode: daemonset
+
+image:
+  repository: datadog/ddot-collector
+  tag: "7.86.0"
+
+configMap:
+  create: false
+  existingName: ddot-config
+
+# From the Datadog docs page "Switch an upstream OpenTelemetry Collector to DDOT".
+extraEnvs:
+  - name: DD_API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: datadog-secret
+        key: api-key
+  - name: DD_SITE
+    valueFrom:
+      secretKeyRef:
+        name: datadog-secret
+        key: site
+  # Replace my-cluster with your cluster name.
+  - name: DD_HOSTNAME
+    value: $(OTEL_K8S_NODE_NAME)-my-cluster

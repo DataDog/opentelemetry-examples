@@ -1,0 +1,16 @@
+# Used only by make-ddot-config.sh, on top of ../values.yaml: the chart's
+# default config, with the pipelines sending to Datadog instead of `debug`.
+config:
+  exporters:
+    datadog:
+      api:
+        key: ${env:DD_API_KEY}
+        site: ${env:DD_SITE}
+  service:
+    pipelines:
+      traces:
+        exporters: [datadog]
+      metrics:
+        exporters: [datadog]
+      logs:
+        exporters: [datadog]
