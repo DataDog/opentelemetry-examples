@@ -539,10 +539,11 @@ Until the user approves the upgrade, keep the workarounds, and report the upgrad
     extract `container.id` or `container.image.tags` ([Chart version](#chart-version));
   - otherwise, the `k8s_attributes` processor with its RBAC (`get`, `list`, and `watch` on pods, namespaces, and
     replica sets, and on nodes when you extract node metadata, such as `k8s.node.uid` or node labels), and the
-    `metadata` to extract:
+    `metadata` to extract. The following configuration is a subset of the `k8s_attributes` processor that the
+    `kubernetesAttributes` preset of chart 0.29.0 renders for the `daemon` OpenTelemetry Collector, in
+    `ddot/examples/default/rendered/collector.yaml`. The rendered file wins when they disagree. It has no
+    `snippet-source` marker, because the snippet check only reads single-document YAML files:
 
-    <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.defaultCRConfig.config.processors.k8s_attributes.extract.metadata snippet-path=.processors.k8s_attributes.extract.metadata mode=subset sha=4221395d5d6f -->
-    <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.defaultCRConfig.config.processors.k8s_attributes mode=adapted sha=179ff668cf20 -->
     ```yaml
     processors:
       k8s_attributes:
