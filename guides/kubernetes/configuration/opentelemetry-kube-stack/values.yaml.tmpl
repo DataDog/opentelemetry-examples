@@ -12,6 +12,8 @@ when they differ from this template. Wrap the DDOT-only content in {{if .DDOT}} 
 {{- end}}
 clusterName: ""
 
+# The chart sets these attributes in every pipeline of the OpenTelemetry Collectors and in the Instrumentation, for the
+# workloads that the OpenTelemetry Operator instruments.
 resourceAttributes:
   # The cluster name, the same as the Datadog Agent's clusterName. Not needed on EKS, GKE, and AKS with the resource
   # detection preset of the cluster, which discovers it.
