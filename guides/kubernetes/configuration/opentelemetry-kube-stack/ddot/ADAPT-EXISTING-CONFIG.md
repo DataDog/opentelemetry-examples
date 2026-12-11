@@ -297,15 +297,18 @@ OTEL_RESOURCE_ATTRIBUTES=service.namespace=<NAMESPACE>,service.version=<VERSION>
 
 On Kubernetes, follow the [OpenTelemetry Kubernetes resource-attribute conventions][otel-semconv-k8s-attributes].
 Always set `deployment.environment.name` and `k8s.cluster.name` in the OpenTelemetry Collector's pipelines, as
-defaults, and also in `OTEL_RESOURCE_ATTRIBUTES` when the deployment tooling can provide them for each environment
+defaults, and also on the workloads when the deployment tooling can provide them for each environment
 ([C-11](#c-11-set-the-deployment-environment)).
-Prefer using the OpenTelemetry Operator to inject these attributes from pod-template annotations. For manually
+Prefer using the OpenTelemetry Operator to inject these attributes from the `resource.opentelemetry.io/*` pod-template
+annotations, without setting `OTEL_SERVICE_NAME` or `OTEL_RESOURCE_ATTRIBUTES` in the container
+([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). For manually
 configured SDKs, align the environment variables with the pod annotations so application telemetry and telemetry
 collected by the OpenTelemetry Collector use the same identity
 ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)).
 
 When moving existing Datadog instrumentation from the Datadog SDK to the DDOT SDK, migrate `DD_SERVICE`, `DD_ENV`,
-`DD_VERSION`, and compatible `DD_TAGS` values to `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`. On Kubernetes,
+`DD_VERSION`, and compatible `DD_TAGS` values to `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`, or, on
+Kubernetes with the OpenTelemetry Operator, to the `resource.opentelemetry.io/*` pod annotations. On Kubernetes,
 also align the Unified Service Tagging labels
 ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). Convert Datadog tag
 syntax to OpenTelemetry resource-attribute syntax instead of copying the `DD_TAGS` string. The `DD_*` identity
@@ -963,7 +966,8 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     principle.
   - **Migration, the workloads already get environment-specific values from their manifests,** such as `DD_ENV`, the
     `tags.datadoghq.com/env` label, or an `env:` entry of `DD_TAGS`: use the same mechanism to set the
-    environment-specific attributes in `OTEL_RESOURCE_ATTRIBUTES` and in the annotations
+    environment-specific attributes in the `resource.opentelemetry.io/*` annotations, and, without the OpenTelemetry
+    Operator, in the S-08 variables that read them
     ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)).
   - **Migration, the values are split:** some are set on the workloads, and others only in the Datadog Agent or the
     pipelines, for example `DD_ENV` on the workloads but the cluster name only in the Datadog Agent's
@@ -1233,6 +1237,8 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     collection back on, and remove this setting once the deployed chart version includes the fix.
 
     The `daemon` OpenTelemetry Collector then receives the OTLP telemetry of the SDKs and reports its own health.
+    Keep its `logs` pipeline with the `otlp` receiver, even when no SDK exports logs over OTLP yet: it receives the
+    logs of the SDKs that do ([S-10](#s-10-send-each-log-line-to-datadog-once)), such as `dd-java-agent`.
     Move the logs or the infrastructure metrics later, as a separate step: restore their receiver and pipeline
     configuration, turn on the corresponding values, and apply A-01 together. The
     OpenTelemetry Collectors then also need a default `deployment.environment.name` for this telemetry, set with
@@ -2235,7 +2241,13 @@ the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales t
 - **Requirement, strongly recommended:** when a workload already has a Datadog value, a `tags.datadoghq.com/*` label
   or a `DD_SERVICE`, `DD_VERSION`, or `DD_ENV` variable, that value is the source of the OpenTelemetry service
   identity. Set it in the `resource.opentelemetry.io/*` pod annotations, which:
-  - the SDK variables of [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) read with
+  - the OpenTelemetry Operator adds to the `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` that it injects in the
+    workloads it instruments. They take precedence over the `resourceAttributes` of the `Instrumentation`, such as the
+    chart's defaults of [C-11](#c-11-set-the-deployment-environment). Don't set `OTEL_SERVICE_NAME` or
+    `OTEL_RESOURCE_ATTRIBUTES` in these containers: the container's variables take precedence over the annotations
+    and over the `Instrumentation`, and they would hide the values of both (see the
+    [OpenTelemetry Operator's priority of resource attributes][otel-operator-resource-attributes]);
+  - without the OpenTelemetry Operator, the SDK variables of [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) read with
     the downward API to configure the SDK: `OTEL_SERVICE_NAME`, and the `service.version` and
     `deployment.environment.name` entries of `OTEL_RESOURCE_ATTRIBUTES`. The `admission.datadoghq.com/enabled: "false"`
     label of S-08 stops the Datadog Cluster Agent's Admission Controller from injecting the `DD_*` variables from the
@@ -3305,6 +3317,7 @@ does not appear.
 [dd-collector-k8s-manifest]: https://docs.datadoghq.com/opentelemetry/setup/collector_exporter/?tab=kubernetesmanifestreference#2-configure-and-deploy-the-collector
 [dd-unified-service-tagging]: https://docs.datadoghq.com/getting_started/tagging/unified_service_tagging/?tab=kubernetes#configuration
 [otel-semconv-k8s-attributes]: https://opentelemetry.io/docs/specs/semconv/non-normative/k8s-attributes/
+[otel-operator-resource-attributes]: https://github.com/open-telemetry/opentelemetry-operator/blob/v0.159.0/docs/auto-instrumentation/resource-attributes.md#priority-for-setting-resource-attributes
 [otel-semconv-v1-22-0]: https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.22.0
 [otel-k8sattributes-semconv]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/processor/k8sattributesprocessor/README.md#semantic-conventions-compatibility
 [otel-helm-charts-2538]: https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2538
