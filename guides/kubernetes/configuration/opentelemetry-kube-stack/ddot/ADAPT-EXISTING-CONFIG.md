@@ -829,10 +829,10 @@ Until the user approves the upgrade, keep the workarounds, and report the upgrad
     the container image tag: tag the images with the application version. The `app.kubernetes.io/version` pod label
     and the `resource.opentelemetry.io/service.version` pod annotation also work, but require a more sophisticated
     software delivery pipeline, which updates them on every release.
-  - **`deployment.environment.name`:** set it in the OpenTelemetry Collector's ingestion pipeline, which is strongly
-    recommended. Only set it in the SDKs when the OpenTelemetry Collector can't set it, or when one configuration
-    automation, such as the OpenTelemetry Kube Stack Helm chart, sets it in both
-    ([C-11](#c-11-set-the-deployment-environment)).
+  - **`deployment.environment.name`:** always set it in the pipelines of the `daemon` OpenTelemetry Collector, as a
+    default, and also on the workloads, with the same value, whenever the deployment tooling can provide one value
+    per environment: always for a new installation, and in a migration that already sets environment-specific values
+    on the workloads ([C-11](#c-11-set-the-deployment-environment)).
   - **`k8s.node.name`:** set it with the `k8s_attributes` processor, from the pod the telemetry comes from.
   - **`datadog.log.source`:** set it with the `resource.opentelemetry.io/datadog.log.source` annotation of the pod
     template. Datadog maps this attribute to the `source` log tag, which activates the matching Datadog
@@ -1117,7 +1117,11 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
   OpenTelemetry Collectors, for their own telemetry, and the telemetry of the workloads doesn't get it. The
   `kube_cluster_name` tag can still show on that telemetry, from the Datadog Agent's host tags or the DDOT Collector's
   `infraattributes` processor, and hide the missing attribute. Keep `clusterName` empty, as the reference values do:
-  `resourceAttributes.k8s.cluster.name` takes precedence over it.
+  `resourceAttributes.k8s.cluster.name` takes precedence over it. Source, in chart 0.29.0: `clusterName` is only read by
+  the `resourceAttributesEnv` helpers of [`_helpers.tpl`](https://github.com/open-telemetry/opentelemetry-helm-charts/blob/opentelemetry-kube-stack-0.29.0/charts/opentelemetry-kube-stack/templates/_helpers.tpl), which build the
+  `OTEL_RESOURCE_ATTRIBUTES` of the OpenTelemetry Collectors and of the OpAMP Bridge, and the comment of
+  `resourceAttributes` in the chart's [`values.yaml`](https://github.com/open-telemetry/opentelemetry-helm-charts/blob/opentelemetry-kube-stack-0.29.0/charts/opentelemetry-kube-stack/values.yaml) documents the precedence. Check these files again
+  when you upgrade the chart.
 
   Otherwise, add a `resource` processor that inserts `k8s.cluster.name` to the pipelines, and set `k8s.cluster.name`
   under `service.telemetry.resource`, as the [Datadog extension documentation][dd-otel-extension-resource] describes.
@@ -2116,11 +2120,17 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     `DD_AGENT_HOST`, and the Datadog-specific features of the DDOT SDK keep using the socket. The OTLP export only
     follows `OTEL_EXPORTER_OTLP_ENDPOINT` (not tested in this repository). When the manifest mounts the socket
     directory and sets no path, the SDK finds the socket by itself, and also keeps using it without `DD_AGENT_HOST`.
-    But an SDK that starts before the Datadog Agent has created the socket, such as after a node restart, can send to
-    `localhost:8126` instead, and lose its data until the pod restarts: observed with `dd-java-agent` 1.69.1, which
-    logged `Detected /var/run/datadog/apm.socket` and then failed to send every trace to `localhost:8126`. Prefer
-    `DD_AGENT_HOST`, which doesn't depend on the order of startup, or keep the socket and check the workload's data in
-    Datadog, not the SDK's startup lines;
+    But it doesn't fail loudly when the Datadog Agent doesn't accept connections on that socket, such as after a node
+    restart: `dd-java-agent` picks the socket at startup when the file exists
+    ([`SocketUtils.java`](https://github.com/DataDog/dd-trace-java/blob/v1.69.1/communication/src/main/java/datadog/communication/http/SocketUtils.java)), and, for an
+    auto-detected socket, each connection that can't open it falls back to `localhost:8126`, where nothing listens in
+    the pod ([`UnixDomainSocketFactory.java`](https://github.com/DataDog/dd-trace-java/blob/v1.69.1/utils/socket-utils/src/main/java/datadog/common/socket/UnixDomainSocketFactory.java)).
+    Observed with `dd-java-agent` 1.69.1 in field tests on Storedog: it logged `Detected /var/run/datadog/apm.socket`,
+    then failed to send every trace to `localhost:8126`. Prefer `DD_AGENT_HOST`, which doesn't depend on the state of
+    the socket, or keep the socket and check the workload's data in Datadog, not the SDK's startup lines. This fallback
+    is the designed behavior of `dd-java-agent`, so no issue tracks it: keep this advice while the SDKs fall back to
+    the port for an auto-detected socket, and check these two files again when you raise the minimum `dd-java-agent`
+    version;
   - the `DD_ENTITY_ID`, `DD_EXTERNAL_ENV`, and `DD_INTERNAL_POD_UID` variables, which the Datadog Agent uses for the
     origin detection of what the SDK sends to it. The telemetry that the SDK exports over OTLP gets its Kubernetes
     attributes from the variables above. When a migrated workload still sends DogStatsD metrics to the Datadog Agent,
@@ -2214,9 +2224,14 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
       service version then changes on every release without other updates;
     - the container name from the value that the template uses for `containers[].name`, so that it can't drift from
       the pod spec.
-  - When the chart has no Datadog environment value, leave `deployment.environment.name` out of the chart, so that the
-    same values serve all the environments ([C-11](#c-11-set-the-deployment-environment)). Use a values file per
-    environment only when the OpenTelemetry Collector can't set it.
+  - When the chart has no Datadog environment value, follow [C-11](#c-11-set-the-deployment-environment), which also
+    covers `k8s.cluster.name` and the other attributes with one value per environment or cluster:
+    - **New installation:** add a value per environment, for example in a values file per environment, and set it in
+      the S-08 variables and the `resource.opentelemetry.io/*` annotations, with the same value as the pipelines of
+      the `daemon` OpenTelemetry Collector.
+    - **Migration, when the deployment tooling can provide one value per environment:** do the same.
+    - **Migration, when it can't:** leave these attributes out of the chart, so that the same values serve all the
+      environments. The pipelines set them.
   - Make the `daemon` OpenTelemetry Collector endpoint and `DD_AGENT_HOST` chart values with defaults, and let
     services enable the optional Datadog features ([S-06](#s-06-enable-optional-datadog-features-per-workload)) and
     choose their log path ([S-10](#s-10-send-each-log-line-to-datadog-once)) with values.
