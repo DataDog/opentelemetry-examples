@@ -260,14 +260,24 @@ Datadog SDK, such as Ruby, PHP, and `nginx-datadog` ([S-13](#s-13-migrate-worklo
   `dd-java-agent` 1.69.1, `ddtrace` 4.17.2, and `dd-trace` 6.23.0, in Docker Compose (2026-12-14). With the
   upstream OpenTelemetry Collector Contrib, set `hostname` in the `datadog` exporter instead.
 - **Converter:** set `DD_OTELCOLLECTOR_CONVERTER_FEATURES=pprof,zpages`. At startup, the DDOT Collector's converter
-  ([converter README][ddot-converter]) adds components to the configuration. When the variable isn't set, it adds all
-  of them, including a `prometheus` receiver of the internal metrics, which the OTLP export of
-  [C-08](#c-08-export-the-opentelemetry-collectors-internal-metrics-through-its-own-pipeline) already sends, and a
-  `cumulative_to_delta` processor in each metrics pipeline that also has an exporter other than the `datadog`
-  exporter, which converts the metrics of that exporter too. `infraattributes`, which adds the Datadog container tags,
-  isn't tested outside Kubernetes in this repository, so this value leaves it out. Verified with
-  `datadog/ddot-collector:7.86.0` and Docker Compose (2026-12-14): with `pprof,zpages`, the converter only adds the
-  `pprof` and `zpages` extensions.
+  adds components to the configuration, and the variable selects them. Its default, in Datadog Agent 7.86.0, enables
+  all of them ([`all_settings.go`][ddot-converter-defaults], [converter README][ddot-converter]):
+  - a `prometheus` receiver that scrapes the internal metrics on port 8888, in its own pipeline to each `datadog`
+    exporter, which duplicates the OTLP export of
+    [C-08](#c-08-export-the-opentelemetry-collectors-internal-metrics-through-its-own-pipeline);
+  - a `cumulative_to_delta` processor in each metrics pipeline that exports to a `datadog` exporter. When that pipeline
+    also has another exporter, such as `debug`, the processor converts its metrics too, and the DDOT Collector logs a
+    warning;
+  - an `infraattributes` processor in each pipeline that exports to a `datadog` exporter. It adds the Datadog container
+    tags from the DDOT Collector's tagger. It isn't tested outside Kubernetes in this repository, so this value leaves
+    it out;
+  - the `pprof`, `zpages`, `health_check`, and `ddflare` extensions, and the `opamp` extension in standalone mode, when
+    the configuration doesn't declare them.
+
+  The converter also adds the `dogtel` extension in standalone mode, whatever the variable: the
+  `datadog/ddot-collector` image runs in standalone mode, with `DD_OTEL_STANDALONE=true`. Verified with
+  `datadog/ddot-collector:7.86.0` and Docker Compose (2026-12-14): with `pprof,zpages`, the converter adds the
+  `pprof`, `zpages`, and `dogtel` extensions, and nothing else.
 
 For example, a Docker Compose service, next to the existing `dd-agent` service, with its configuration in
 `ddot-collector/config.yaml`:
@@ -3539,6 +3549,7 @@ does not appear.
 [dd-infraattributes]: https://github.com/DataDog/datadog-agent/blob/main/comp/otelcol/otlp/components/processor/infraattributesprocessor/README.md
 [dd-operator-otel-default-config]: https://github.com/DataDog/datadog-operator/blob/main/internal/controller/datadogagent/feature/otelcollector/defaultconfig/defaultconfig.go
 [ddot-converter]: https://github.com/DataDog/datadog-agent/blob/main/comp/otelcol/converter/README.md
+[ddot-converter-defaults]: https://github.com/DataDog/datadog-agent/blob/7.86.0/pkg/config/setup/generatedsettings/all_settings.go
 [dd-trace-context-propagation]: https://docs.datadoghq.com/tracing/trace_collection/trace_context_propagation/
 [dd-runtime-metrics]: https://docs.datadoghq.com/tracing/metrics/runtime_metrics/
 [dd-otel-runtime-metrics]: https://docs.datadoghq.com/opentelemetry/integrations/runtime_metrics/
