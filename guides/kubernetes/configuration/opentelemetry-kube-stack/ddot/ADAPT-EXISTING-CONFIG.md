@@ -2592,6 +2592,40 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   - It looks up the entity of the telemetry, such as its container or pod, in the Datadog Agent tagger, from
     resource attributes such as `container.id`, `k8s.pod.uid`, or `k8s.namespace.name`. Without any of them, it can't
     enrich the telemetry: check that the SDK sets them.
+  - **Association with the pod:** it has no equivalent of the `pod_association` setting of `k8s_attributes`, and never
+    uses the IP address of the connection. It only associates the telemetry with Kubernetes objects through the
+    resource attributes that the telemetry already has ([`common.go`][dd-infraattributes-source], functions
+    `originInfoFromAttributes` and `entityIDsFromAttributes`, Datadog Agent 7.86.0):
+    - **Container:** when the telemetry has no `container.id`, it computes one, as the origin detection of the
+      Datadog Agent does, from the first of these that the telemetry has:
+
+      | Resource attributes                                | Method                                                                 |
+      |----------------------------------------------------|------------------------------------------------------------------------|
+      | `process.pid` (integer)                            | The process ID of the container, as the node sees it                   |
+      | `datadog.container.cgroup_inode` (integer)         | The cgroup inode of the container                                      |
+      | `k8s.pod.uid` and `k8s.container.name`             | The pod and the name of the container. Set `datadog.container.is_init: true` for an init container |
+
+    - **Tagger entities:** it then looks up the tags of each entity that the attributes identify: the container
+      (`container.id`), the pod (`k8s.pod.uid`), the Deployment (`k8s.deployment.name` and `k8s.namespace.name`), the
+      namespace (`k8s.namespace.name`), the node (`k8s.node.name`), the container image (`oci.manifest.digest`), the
+      Amazon ECS task (`aws.ecs.task.arn`), and the process (`process.pid`).
+
+    Compared with the `k8s_attributes` processor:
+
+    | `k8s_attributes`                                                     | `infraattributes`                                                                |
+    |----------------------------------------------------------------------|----------------------------------------------------------------------------------|
+    | `pod_association` with `connection`, the IP address of the connection | No equivalent: the telemetry needs `k8s.pod.uid` or `container.id`              |
+    | `pod_association` with `k8s.pod.uid`, `k8s.pod.ip`, or `container.id` | `container.id`, or `k8s.pod.uid` with `k8s.container.name`. No `k8s.pod.ip`      |
+    | Watches the Kubernetes API                                           | Reads the Datadog Agent tagger, which knows the containers of its node           |
+
+    So, for the telemetry of the SDKs, set `k8s.pod.uid` and `k8s.container.name` in `OTEL_RESOURCE_ATTRIBUTES`, with
+    the downward API, as the variables of
+    [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) do. `process.pid` alone only
+    works when the Datadog Agent sees the processes of the node. Send the telemetry to the Datadog Agent of the
+    workload's node, as the requirement above says: the tagger of the Datadog Agent normally only knows the
+    containers of its node (derived from the source, not tested in this repository). OTEL-3516 tracks enriching the
+    OTLP telemetry in the Datadog Agent with the same resource attributes and `pod_association` rules as the
+    `presets.kubernetesAttributes` of the OpenTelemetry Kube Stack Helm chart. Once it's done, update this item.
   - It adds the Datadog Kubernetes tags of the entity, such as `kube_namespace` and `pod_name`, at the configured
     `cardinality`. The default, `0`, only adds the low-cardinality tags: set `cardinality: 2`, as the
     [DDOT Collector in the Datadog Agent][dd-ddot-collector-agent] example does, to add the pod and container tags.
@@ -3315,6 +3349,7 @@ does not appear.
 [otel-k8sattributes-rbac]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/k8sattributesprocessor#role-based-access-control
 [otel-k8sattributes-annotations]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/processor/k8sattributesprocessor/README.md#configuring-recommended-resource-attributes
 [dd-infraattributes]: https://github.com/DataDog/datadog-agent/blob/main/comp/otelcol/otlp/components/processor/infraattributesprocessor/README.md
+[dd-infraattributes-source]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/otlp/components/processor/infraattributesprocessor/common.go
 [dd-operator-otel-default-config]: https://github.com/DataDog/datadog-operator/blob/main/internal/controller/datadogagent/feature/otelcollector/defaultconfig/defaultconfig.go
 [ddot-converter]: https://github.com/DataDog/datadog-agent/blob/main/comp/otelcol/converter/README.md
 [dd-trace-context-propagation]: https://docs.datadoghq.com/tracing/trace_collection/trace_context_propagation/
