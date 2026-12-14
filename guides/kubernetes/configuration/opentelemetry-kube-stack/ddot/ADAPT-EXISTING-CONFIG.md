@@ -269,7 +269,7 @@ Datadog SDK, such as Ruby, PHP, and `nginx-datadog` ([S-13](#s-13-migrate-worklo
     seconds. With a `pull` reader too, the internal metrics would reach Datadog twice;
   - a `cumulative_to_delta` processor in each metrics pipeline that exports to a `datadog` exporter. When that pipeline
     also has another exporter, such as `debug`, the processor converts its metrics too, and the DDOT Collector logs a
-    warning;
+    warning. OTEL-3514 tracks documenting how to also send cumulative metrics to another backend;
   - an `infraattributes` processor in each pipeline that exports to a `datadog` exporter. It adds the Datadog container
     tags from the DDOT Collector's tagger. It isn't tested outside Kubernetes in this repository, so this value leaves
     it out;
@@ -283,8 +283,8 @@ Datadog SDK, such as Ruby, PHP, and `nginx-datadog` ([S-13](#s-13-migrate-worklo
 
   Leaving out `prometheus` is a workaround ([instructions for coding agents](#instructions-for-coding-agents), step
   7): OTEL-3513 tracks adding the scrape only when the Collector serves its internal metrics in the Prometheus
-  format, and documenting the side effect of `cumulative_to_delta`. Once it's fixed, check the converter of the new
-  version, and update this item: the value may then keep the default features.
+  format. Once it's fixed, check the converter of the new version, and update this item: the value may then keep the
+  default features.
 
 For example, a Docker Compose service, next to the existing `dd-agent` service, with its configuration in
 `ddot-collector/config.yaml`:
