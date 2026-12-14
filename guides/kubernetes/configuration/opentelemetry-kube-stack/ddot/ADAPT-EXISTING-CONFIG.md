@@ -2494,7 +2494,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
 
   With the declarative configuration of the starter, the property is `otel.disabled` instead
   ([OpenTelemetry Spring Boot starter SDK configuration][otel-spring-starter-sdk-config]). Spring Boot also binds the
-  `OTEL_SDK_DISABLED` environment variable to `otel.sdk.disabled`, so that a variable left in the environment still
+  `OTEL_SDK_DISABLED` environment variable to `otel.sdk.disabled`: a variable left in the environment still
   takes precedence over this file.
 
   Source: `OtelEnvironmentConfigSource` in `dd-trace-java`
