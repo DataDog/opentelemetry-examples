@@ -41,7 +41,7 @@ collectors:
     # (datadog/ddot-collector:7.86.0) doesn't include the delta_to_cumulative processor of the metrics/prometheus
     # pipeline: it fails to start with `'processors' unknown type: "delta_to_cumulative"`. The processor isn't in
     # comp/otelcol/collector-contrib/impl/manifest.yaml of DataDog/datadog-agent, at 7.86.0 or on main (2026-12-14),
-    # and no public issue tracks it. Once a DDOT Collector version includes it, remove this image to go back to the
+    # nor is the forward connector. OTEL-3519 tracks adding both. Once it's fixed, remove this image to go back to the
     # DDOT Collector of opentelemetry-operator.manager.collectorImage in ddot/values.yaml.
     # Same version as the commented Collector Contrib image of opentelemetry-operator.manager.collectorImage in
     # ddot/values.yaml.

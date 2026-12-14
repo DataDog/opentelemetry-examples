@@ -1021,9 +1021,8 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
   - **DDOT Collector:** it includes neither the `forward` connector nor the `delta_to_cumulative` processor, and fails
     to start with `'connectors' unknown type: "forward"` or `'processors' unknown type: "delta_to_cumulative"`.
     Observed with `datadog/ddot-collector:7.86.0` (2026-12-14). Neither component is in the DDOT Collector's
-    [component manifest][ddot-manifest], at 7.86.0 or on `main` (checked 2026-12-14), and no public issue tracks them.
-    When a DDOT Collector version includes both, the Collector Contrib design below also applies to it: update this
-    item.
+    [component manifest][ddot-manifest], at 7.86.0 or on `main` (checked 2026-12-14). OTEL-3519 tracks adding both.
+    When it's fixed, the Collector Contrib design below also applies to the DDOT Collector: update this item.
 
     Instead, list the same receivers in two pipelines, one per destination. The OpenTelemetry Collector gives each
     pipeline its own copy of the data, so the processors of one pipeline don't change the data of the other. Repeat
