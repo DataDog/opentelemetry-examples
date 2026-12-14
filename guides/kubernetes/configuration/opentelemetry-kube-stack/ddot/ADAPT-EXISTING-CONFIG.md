@@ -388,10 +388,10 @@ the logs of the NestJS logger, winston, pino, or bunyan with the DDOT SDK for No
 ([S-10](#s-10-send-each-log-line-to-datadog-once)).
 
 The DDOT SDKs depend more on the collection of the standard output than the upstream OpenTelemetry SDKs do. The
-upstream OpenTelemetry instrumentation exports the logs of the common logging libraries over OTLP: the OpenTelemetry
-Java agent instruments Logback, Log4j 2, Log4j 1, JBoss Log Manager, and `java.util.logging`
-([supported libraries][otel-java-supported-libraries]), and the OpenTelemetry instrumentations of winston, pino, and
-bunyan for Node.js send their logs to the OpenTelemetry Logs SDK by default ([winston][otel-js-winston],
+upstream OpenTelemetry instrumentation exports the logs of the common logging libraries over OTLP: the upstream
+OpenTelemetry Java agent instruments Logback, Log4j 2, Log4j 1, JBoss Log Manager, and `java.util.logging`
+([supported libraries][otel-java-supported-libraries]), and the upstream OpenTelemetry instrumentations of winston,
+pino, and bunyan for Node.js send their logs to the OpenTelemetry Logs SDK by default ([winston][otel-js-winston],
 [pino][otel-js-pino], [bunyan][otel-js-bunyan]). An application on the upstream OpenTelemetry SDKs can then export all
 its logs over OTLP, and collecting its standard output is unnecessary, or sends the same logs twice. Applications
 migrated from the upstream OpenTelemetry SDKs often have no collection of the standard output for this reason. After
