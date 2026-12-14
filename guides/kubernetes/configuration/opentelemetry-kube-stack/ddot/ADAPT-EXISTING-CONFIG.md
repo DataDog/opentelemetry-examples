@@ -2135,8 +2135,9 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     the pod ([`UnixDomainSocketFactory.java`](https://github.com/DataDog/dd-trace-java/blob/v1.69.1/utils/socket-utils/src/main/java/datadog/common/socket/UnixDomainSocketFactory.java)).
     Observed with `dd-java-agent` 1.69.1 in field tests on Storedog: it logged `Detected /var/run/datadog/apm.socket`,
     then failed to send every trace to `localhost:8126`. Prefer `DD_AGENT_HOST`, which doesn't depend on the state of
-    the socket, or keep the socket and check the workload's data in Datadog, not the SDK's startup lines. This fallback
-    is the designed behavior of `dd-java-agent`, so no issue tracks it: keep this advice while the SDKs fall back to
+    the socket, or keep the socket and confirm in Datadog that the workload's traces arrive: a `Detected` startup line
+    only shows that the socket file existed. This fallback is the designed behavior of `dd-java-agent`, so no issue
+    tracks it: keep this advice while the SDKs fall back to
     the port for an auto-detected socket, and check these two files again when you raise the minimum `dd-java-agent`
     version;
   - the `DD_ENTITY_ID`, `DD_EXTERNAL_ENV`, and `DD_INTERNAL_POD_UID` variables, which the Datadog Agent uses for the
