@@ -1583,7 +1583,7 @@ variables in the workload container instead of an `Instrumentation` custom resou
   value, keep its current value as the default, and set the DDOT one, such as `inject-java`, in the values of the
   migrated environment. Changing the default switches the other deployment too. For example, `inject-java` with an
   `Instrumentation` that sets `OTEL_SDK_DISABLED=false` runs an OpenTelemetry Spring Boot starter of the image next to
-  the injected Java agent.
+  the injected DDOT SDK Java agent.
 
 ### O-06: Instrument Go applications at compile time
 
@@ -3009,7 +3009,8 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     operation names instead, and so do their trace metrics. For example, with `ddtrace` 4.17.2 and `dd-trace` 6.23.0:
     - Python: the `flask.request` spans become `http.server.request`, and `trace.flask.request.hits` becomes
       `trace.http.server.request.hits`. The PostgreSQL spans of `psycopg`, `postgres.query` with the Datadog SDK,
-      become `postgresql.query`, the operation name that the Java agent already uses, observed with `ddtrace` 4.17.2;
+      become `postgresql.query`, the operation name that the DDOT SDK Java agent already uses, observed with `ddtrace`
+      4.17.2;
     - Node.js: part of the `web.request` and `http.request` spans become `http.server.request`,
       `http.client.request`, and `client.request`. The Redis spans, `redis.command` with the `redis` span type with the
       Datadog SDK, also become `client.request`, with the `http` span type and the command as resource name, such as

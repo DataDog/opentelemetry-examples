@@ -1,0 +1,22 @@
+name: Documentation checks
+
+on:
+  pull_request:
+    branches: [ "main" ]
+  push:
+    branches: [ "main" ]
+
+jobs:
+  java-agent-names:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      # AGENTS.md, Documentation guidelines: name each Java agent
+      - name: Check the names of the Java agents
+        run: python3 .github/workflows/scripts/check-java-agent-names.py
