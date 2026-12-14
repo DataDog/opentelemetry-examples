@@ -385,7 +385,20 @@ middleware, such as PostgreSQL and Redis.
 containers, and this configuration has no receiver for it. The logs that the SDKs don't export over OTLP then don't
 reach Datadog: for example, the logs of Logback, Log4j 2, and `java.util.logging` with the DDOT SDK Java agent, and
 the logs of the NestJS logger, winston, pino, or bunyan with the DDOT SDK for Node.js
-([S-10](#s-10-send-each-log-line-to-datadog-once)). Add a Datadog Agent service that collects the container logs,
+([S-10](#s-10-send-each-log-line-to-datadog-once)).
+
+The DDOT SDKs depend more on the collection of the standard output than the upstream OpenTelemetry SDKs do. The
+upstream OpenTelemetry instrumentation exports the logs of the common logging libraries over OTLP: the OpenTelemetry
+Java agent instruments Logback, Log4j 2, Log4j 1, JBoss Log Manager, and `java.util.logging`
+([supported libraries][otel-java-supported-libraries]), and the OpenTelemetry instrumentations of winston, pino, and
+bunyan for Node.js send their logs to the OpenTelemetry Logs SDK by default ([winston][otel-js-winston],
+[pino][otel-js-pino], [bunyan][otel-js-bunyan]). An application on the upstream OpenTelemetry SDKs can then export all
+its logs over OTLP, and collecting its standard output is unnecessary, or sends the same logs twice. Applications
+migrated from the upstream OpenTelemetry SDKs often have no collection of the standard output for this reason. After
+the migration to the DDOT SDKs, their logs stop reaching Datadog until a Datadog Agent, or an OpenTelemetry Collector
+that tails the logs, collects the standard output.
+
+Add a Datadog Agent service that collects the container logs,
 with the same `DD_HOSTNAME` as the DDOT Collector, and point `DD_AGENT_HOST` of the SDKs at it
 ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)). It also collects the container metrics, and
 serves the Datadog-specific features of the SDKs, such as Remote Configuration. For example:
@@ -3728,6 +3741,10 @@ does not appear.
 [dd-otlp-export]: https://docs.datadoghq.com/opentelemetry/instrument/dd_sdks/otlp_trace_export/
 [dd-profiler]: https://docs.datadoghq.com/profiler/
 [dd-ust-docker]: https://docs.datadoghq.com/getting_started/tagging/unified_service_tagging/?tab=docker
+[otel-java-supported-libraries]: https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/main/docs/supported-libraries.md
+[otel-js-winston]: https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/instrumentation-winston#log-sending
+[otel-js-pino]: https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/instrumentation-pino#log-sending
+[otel-js-bunyan]: https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/instrumentation-bunyan#log-sending
 [dd-java-config]: https://docs.datadoghq.com/tracing/trace_collection/library_config/java/
 [dd-java-otel-env-config]: https://github.com/DataDog/dd-trace-java/blob/v1.69.1/utils/config-utils/src/main/java/datadog/trace/bootstrap/config/provider/OtelEnvironmentConfigSource.java
 [dd-otlp-ingest]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/?tab=kubernetesoperator
