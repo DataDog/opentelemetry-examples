@@ -3009,7 +3009,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     of [S-01](#s-01-enable-the-ddot-sdks), which only changes the resource names and the HTTP tags (see below):
     observed with `dd-java-agent` 1.69.1, through the DDOT Collector 7.86.0, on Kubernetes and in Docker Compose
     (2026-12-14), with `servlet.request`, `spring.handler`, `netty.request`, `okhttp.request`, `aws.http`,
-    `postgresql.query`, and `amqp.command`. In Python and Node.js, some HTTP spans take OpenTelemetry
+    `postgresql.query`, and `amqp.command` ([retail store dry run snapshot][retail-store-compose-apm]). In Python and Node.js, some HTTP spans take OpenTelemetry
     operation names instead, and so do their trace metrics. For example, with `ddtrace` 4.17.2 and `dd-trace` 6.23.0:
     - Python: the `flask.request` spans become `http.server.request`, and `trace.flask.request.hits` becomes
       `trace.http.server.request.hits`. The PostgreSQL spans of `psycopg`, `postgres.query` with the Datadog SDK,
@@ -3045,7 +3045,10 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     `trace.netty.request.hits` for the Java services, and `trace.http.server.request.hits` for the Go, Node.js, Python,
     and .NET services. A dashboard or a monitor that covers all the services needs the metrics of each operation name,
     or the service page of each service. Observed with the retail store sample application on Kubernetes and in Docker
-    Compose (2026-12-14), with `dd-java-agent` 1.69.1, `dd-trace` 6.23.0, and the upstream OpenTelemetry SDK for Go.
+    Compose (2026-12-14), with `dd-java-agent` 1.69.1, `dd-trace` 6.23.0, and the upstream OpenTelemetry SDK for Go
+    ([retail store dry run snapshot][retail-store-compose-apm], which lists the operation names and the trace metrics
+    of each service, and compares them with the Kubernetes dry runs). When you update the `dd-java-agent` version,
+    check the operation names of a Java service in Datadog APM, and update this item.
 
     These trace metric names assume a `datadog` connector without `span_name_as_resource_name`
     ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
@@ -3671,6 +3674,7 @@ does not appear.
 [dd-otel-api]: https://docs.datadoghq.com/opentelemetry/instrument/dd_sdks/api_support/
 [dd-otlp-export]: https://docs.datadoghq.com/opentelemetry/instrument/dd_sdks/otlp_trace_export/
 [dd-profiler]: https://docs.datadoghq.com/profiler/
+[retail-store-compose-apm]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/db1449d0e6f90b07e99b8590eaf0d11a989d32ae/out/compose/snapshot/datadog-apm.md
 [dd-java-config]: https://docs.datadoghq.com/tracing/trace_collection/library_config/java/
 [dd-otlp-ingest]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/?tab=kubernetesoperator
 [dd-ddot-collector-agent]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/install/kubernetes_daemonset/
