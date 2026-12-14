@@ -2482,7 +2482,20 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   the upstream OpenTelemetry SDK in their code, such as with the OpenTelemetry Spring Boot starter, often use this
   variable to disable it: disable it in the application's own configuration instead, such as `otel.sdk.disabled:
   true` in the `application.yml` of a Spring Boot application, which the DDOT SDK Java agent doesn't read. Remove
-  the variable from the container `env`, the Compose file, and the startup scripts.
+  the variable from the container `env`, the Compose file, and the startup scripts. For example, in
+  `src/main/resources/application.yml`:
+
+  ```yaml
+  # Disables the OpenTelemetry Spring Boot starter. The DDOT SDK Java agent doesn't read this file.
+  otel:
+    sdk:
+      disabled: true
+  ```
+
+  With the declarative configuration of the starter, the property is `otel.disabled` instead
+  ([OpenTelemetry Spring Boot starter SDK configuration][otel-spring-starter-sdk-config]). Spring Boot also binds the
+  `OTEL_SDK_DISABLED` environment variable to `otel.sdk.disabled`, so that a variable left in the environment still
+  takes precedence over this file.
 
   Source: `OtelEnvironmentConfigSource` in `dd-trace-java`
   ([`OtelEnvironmentConfigSource.java`][dd-java-otel-env-config], version 1.69.1), which reads the system property,
@@ -3764,6 +3777,7 @@ does not appear.
 [otel-js-winston]: https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/instrumentation-winston#log-sending
 [otel-js-pino]: https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/instrumentation-pino#log-sending
 [otel-js-bunyan]: https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/instrumentation-bunyan#log-sending
+[otel-spring-starter-sdk-config]: https://opentelemetry.io/docs/zero-code/java/spring-boot-starter/sdk-configuration/
 [dd-java-config]: https://docs.datadoghq.com/tracing/trace_collection/library_config/java/
 [dd-java-otel-env-config]: https://github.com/DataDog/dd-trace-java/blob/v1.69.1/utils/config-utils/src/main/java/datadog/trace/bootstrap/config/provider/OtelEnvironmentConfigSource.java
 [dd-otlp-ingest]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/?tab=kubernetesoperator
