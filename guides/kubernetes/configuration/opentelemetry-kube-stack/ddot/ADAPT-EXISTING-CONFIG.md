@@ -429,7 +429,21 @@ The volumes and variables come from [Docker Agent][dd-docker-agent] and
 [Docker log collection][dd-docker-logs]. To tag the container logs with the service identity, set the Docker labels of
 Unified Service Tagging on each service, `com.datadoghq.tags.service`, `com.datadoghq.tags.env`, and
 `com.datadoghq.tags.version`, from the same variables as `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`
-([Unified Service Tagging][dd-ust-docker]). Keep the logs in JSON with the trace and span IDs, so that they link to
+([Unified Service Tagging][dd-ust-docker]). For example, for the `ads` service of the service identity example above:
+
+```yaml
+services:
+  ads:
+    labels:
+      com.datadoghq.tags.service: store-ads
+      com.datadoghq.tags.env: ${DD_ENV:-production}
+      com.datadoghq.tags.version: ${DD_VERSION_ADS:-1.0.0}
+    environment:
+      OTEL_SERVICE_NAME: store-ads
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=${DD_ENV:-production},service.version=${DD_VERSION_ADS:-1.0.0}
+```
+
+Keep the logs in JSON with the trace and span IDs, so that they link to
 their traces ([S-10](#s-10-send-each-log-line-to-datadog-once)). Tested with the AWS retail store sample application
 in Docker Compose (2026-12-14), with `datadog/ddot-collector:7.86.0` and `gcr.io/datadoghq/agent:7.86.0`.
 
@@ -2493,12 +2507,17 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   kubectl logs <pod> --namespace <namespace> | grep 'Picked up JAVA_TOOL_OPTIONS'
   ```
 
-  Then check that `dd-java-agent` logs its `DATADOG TRACER CONFIGURATION` line, a few seconds after the start. When
-  the line is missing, the tracing is off, for example because of `OTEL_SDK_DISABLED=true`:
+  Then check that `dd-java-agent` logs its `DATADOG TRACER CONFIGURATION` line, a few seconds after the start:
 
   ```sh
   kubectl logs <pod> --namespace <namespace> | grep 'DATADOG TRACER CONFIGURATION'
   ```
+
+  The line is in the container output only when the tracer logs there and logs its startup configuration. Look for
+  it in the file of `-Ddatadog.slf4j.simpleLogger.logFile` when that option sends the tracer's logs to a file, as
+  above. `DD_TRACE_STARTUP_LOGS=false` removes the line. In these cases, or when the line is missing anyway, confirm
+  in Datadog APM that the workload's traces arrive. A missing line with the default logging means that the tracing is
+  off, for example because of `OTEL_SDK_DISABLED=true`.
 - **Conflicts:** if the Datadog Cluster Agent's Admission Controller or another mechanism also adds a `-javaagent`, keep
   only one ([O-05](#o-05-annotate-workloads-and-prevent-double-instrumentation)).
 
