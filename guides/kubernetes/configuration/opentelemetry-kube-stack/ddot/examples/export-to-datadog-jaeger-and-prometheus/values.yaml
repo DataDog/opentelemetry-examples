@@ -1,0 +1,88 @@
+# Overlay on ddot/values.yaml. The daemon OpenTelemetry Collector exports:
+#   - traces to Datadog and to a Jaeger instance reachable at jaeger.jaeger.svc.cluster.local:4317, over OTLP gRPC;
+#   - metrics to Datadog and to a Prometheus server reachable at prometheus-server.prometheus.svc.cluster.local:80,
+#     over OTLP HTTP. Prometheus must run with the web.enable-otlp-receiver flag.
+# apps/astronomy-store/demo-multi-o11y-backends/ has install scripts for both backends.
+#
+# Usage, from guides/kubernetes/configuration/opentelemetry-kube-stack:
+#   DD_INSTALL_FLOW=ddot ./install ddot/examples/export-to-datadog-jaeger-and-prometheus/values.yaml
+
+collectors:
+  daemon:
+    # The daemon OpenTelemetry Collector runs the upstream OpenTelemetry Collector Contrib, because the DDOT Collector
+    # (datadog/ddot-collector:7.86.0) doesn't include the delta_to_cumulative processor of the metrics/prometheus
+    # pipeline: it fails to start with `'processors' unknown type: "delta_to_cumulative"`. The processor isn't in
+    # comp/otelcol/collector-contrib/impl/manifest.yaml of DataDog/datadog-agent, at 7.86.0 or on main (2026-12-14),
+    # and no public issue tracks it. Once a DDOT Collector version includes it, remove this image to go back to the
+    # DDOT Collector of opentelemetry-operator.manager.collectorImage in ddot/values.yaml.
+    # Same version as the commented Collector Contrib image of opentelemetry-operator.manager.collectorImage in
+    # ddot/values.yaml.
+    # With Collector Contrib, the Datadog components (datadog exporter, datadog connector, datadog extension) are the
+    # upstream builds, and:
+    #   - DD_OTELCOLLECTOR_CONVERTER_FEATURES has no effect: there's no converter, so no infraattributes processor
+    #     (Datadog container tags from the local tagger), and no pprof or zpages extensions. k8s_attributes still adds
+    #     the k8s.* resource attributes.
+    #   - The datadog exporter applies its `hostname` setting, which the DDOT Collector ignores. Without it, the
+    #     exporter derives the hostname from the resource attributes (k8s.*, host.id, cloud.*), then from the cloud
+    #     metadata. See "Hostname" and C-03 in ddot/ADAPT-EXISTING-CONFIG.md.
+    image:
+      repository: otel/opentelemetry-collector-contrib
+      tag: "0.166.0"
+
+    config:
+      connectors:
+        # Splits the metrics into a cumulative branch (Prometheus) and a delta branch (Datadog).
+        # See C-06 in ddot/ADAPT-EXISTING-CONFIG.md.
+        forward/metrics: {}
+
+      processors:
+        # Converts the delta metrics to cumulative for Prometheus, which rejects delta metrics. Only in Collector
+        # Contrib, see the image above. The SDKs keep the delta temporality preference of instrumentation.env in
+        # ddot/values.yaml (S-04 in ddot/ADAPT-EXISTING-CONFIG.md), so the counters and histograms arrive as delta.
+        # The instruments that stay cumulative, such as UpDownCounters, pass through unchanged.
+        # The processor keeps a state per stream: each point of a stream must reach the same Collector, which the
+        # node-local Service of the daemon Collector ensures (C-13 in ddot/ADAPT-EXISTING-CONFIG.md).
+        # See https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/deltatocumulativeprocessor
+        delta_to_cumulative:
+          max_stale: 5m
+
+      exporters:
+        otlp_grpc/jaeger:
+          endpoint: jaeger.jaeger.svc.cluster.local:4317
+          tls:
+            insecure: true
+        otlp_http/prometheus:
+          # The exporter appends /v1/metrics: Prometheus serves OTLP on /api/v1/otlp/v1/metrics.
+          # See https://prometheus.io/docs/guides/opentelemetry/
+          endpoint: http://prometheus-server.prometheus.svc.cluster.local:80/api/v1/otlp
+
+      service:
+        pipelines:
+          # Jaeger gets every span that the SDKs send: the sampling of traces/sampling only applies to Datadog.
+          traces:
+            receivers: [otlp]
+            processors: [resource_detection/env]
+            exporters: [datadog/connector, otlp_grpc/jaeger]
+
+          # Shared part: receive and enrich once. The chart presets add the host_metrics and kubelet_stats
+          # receivers and the k8s_attributes processor to the pipeline named `metrics`.
+          metrics:
+            receivers: [otlp]
+            processors: [resource_detection/env]
+            exporters: [forward/metrics]
+
+          # Datadog requires delta temporality. cumulative_to_delta converts the cumulative metrics, such as the
+          # host_metrics and kubelet_stats ones, and leaves the delta metrics of the SDKs unchanged.
+          metrics/datadog:
+            receivers: [forward/metrics]
+            processors: [cumulative_to_delta, delta_to_rate]
+            exporters: [datadog/exporter]
+
+          # Prometheus requires cumulative temporality.
+          metrics/prometheus:
+            receivers: [forward/metrics]
+            processors: [delta_to_cumulative]
+            exporters: [otlp_http/prometheus]
+
+          # Unchanged, and Datadog only: logs, traces/sampling, metrics/span_metrics (the APM trace metrics of the
+          # datadog/connector, which only the datadog exporter handles), and metrics/cadvisor.

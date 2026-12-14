@@ -9,7 +9,7 @@ helm repo add jaegertracing https://jaegertracing.github.io/helm-charts
 helm repo update jaegertracing
 
 helm upgrade --install jaeger jaegertracing/jaeger \
-  --version 4.12.0 \
+  --version 4.21.0 \
   --namespace jaeger \
   --values "$SCRIPT_DIR/values.yaml" \
   --wait --timeout 120s
