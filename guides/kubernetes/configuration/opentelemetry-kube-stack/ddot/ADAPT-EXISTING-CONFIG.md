@@ -3005,7 +3005,11 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   - **Operation names:** in Java, the APM operation names, for example `servlet.request`, and the service-level RED
     metrics based on them, such as `trace.servlet.request.hits`, stay the same, so the monitors and dashboards based on
     them keep working. The DDOT SDK Java agent exports the Datadog operation name in the `operation.name` attribute of
-    the OTLP spans, which Datadog uses as the operation name. In Python and Node.js, some HTTP spans take OpenTelemetry
+    the OTLP spans, which Datadog uses as the operation name. This also holds with `DD_TRACE_OTEL_SEMANTICS_ENABLED=true`
+    of [S-01](#s-01-enable-the-ddot-sdks), which only changes the resource names and the HTTP tags (see below):
+    observed with `dd-java-agent` 1.69.1, through the DDOT Collector 7.86.0, on Kubernetes and in Docker Compose
+    (2026-12-14), with `servlet.request`, `spring.handler`, `netty.request`, `okhttp.request`, `aws.http`,
+    `postgresql.query`, and `amqp.command`. In Python and Node.js, some HTTP spans take OpenTelemetry
     operation names instead, and so do their trace metrics. For example, with `ddtrace` 4.17.2 and `dd-trace` 6.23.0:
     - Python: the `flask.request` spans become `http.server.request`, and `trace.flask.request.hits` becomes
       `trace.http.server.request.hits`. The PostgreSQL spans of `psycopg`, `postgres.query` with the Datadog SDK,
@@ -3035,6 +3039,13 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     - Go: the HTTP server spans of `net/http`, `http.request` with the Datadog SDK, become `http.server.request`, and
       `trace.http.request.hits` becomes `trace.http.server.request.hits`, observed with `dd-trace-go` v2.12.0, through
       the same DDOT Collector.
+
+    In an application with services in several languages, the HTTP server spans of the same application then have
+    different operation names, and their trace metrics too: for example, `trace.servlet.request.hits` and
+    `trace.netty.request.hits` for the Java services, and `trace.http.server.request.hits` for the Go, Node.js, Python,
+    and .NET services. A dashboard or a monitor that covers all the services needs the metrics of each operation name,
+    or the service page of each service. Observed with the retail store sample application on Kubernetes and in Docker
+    Compose (2026-12-14), with `dd-java-agent` 1.69.1, `dd-trace` 6.23.0, and the upstream OpenTelemetry SDK for Go.
 
     These trace metric names assume a `datadog` connector without `span_name_as_resource_name`
     ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
