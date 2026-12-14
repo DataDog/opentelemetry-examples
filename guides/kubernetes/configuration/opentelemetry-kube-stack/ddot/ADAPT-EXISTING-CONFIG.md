@@ -2467,8 +2467,8 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   metrics. `DD_TRACE_ENABLED=true` turns the tracing back on, but not the other signals. Applications that start
   the upstream OpenTelemetry SDK in their code, such as with the OpenTelemetry Spring Boot starter, often use this
   variable to disable it: disable it in the application's own configuration instead, such as `otel.sdk.disabled:
-  true` in the `application.yml` of a Spring Boot application, which the Java agent doesn't read. Remove the
-  variable from the container `env`, the Compose file, and the startup scripts.
+  true` in the `application.yml` of a Spring Boot application, which the DDOT SDK Java agent doesn't read. Remove
+  the variable from the container `env`, the Compose file, and the startup scripts.
 
   Source: `OtelEnvironmentConfigSource` in `dd-trace-java`
   ([`OtelEnvironmentConfigSource.java`][dd-java-otel-env-config], version 1.69.1), which reads the system property,
