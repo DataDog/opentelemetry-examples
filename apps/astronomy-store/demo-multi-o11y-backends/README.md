@@ -60,6 +60,12 @@ its Monitor tab.
 - **What Prometheus also gets**: the host and kubelet metrics, and the OpenTelemetry Collector's internal metrics. The
   chart presets add the `host_metrics` and `kubelet_stats` receivers to the `metrics` pipeline, and the Collector
   exports its internal metrics to its own `otlp` receiver.
+- **Cluster metrics**: the `cluster` OpenTelemetry Collector exports the kube-state-metrics metrics, the `k8s_cluster`
+  metrics, the OpenTelemetry Operator metrics, and its internal metrics to Datadog and Prometheus. Its
+  `metrics/prometheus` pipeline reuses the receivers of its Datadog pipelines, and leaves out their Datadog-specific
+  processors, so the kube-state-metrics metrics keep their names and labels in Prometheus, such as `kube_pod_info` with
+  `namespace` and `pod`. These metrics are cumulative, so the `cluster` OpenTelemetry Collector keeps the DDOT Collector
+  image.
 
 ## Maintenance
 

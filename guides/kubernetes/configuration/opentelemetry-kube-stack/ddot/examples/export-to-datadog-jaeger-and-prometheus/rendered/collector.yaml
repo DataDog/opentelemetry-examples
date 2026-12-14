@@ -74,6 +74,8 @@ spec:
           site: ${env:DD_SITE:-datadoghq.com}
         orchestrator_explorer:
           enabled: true
+      otlp_http/prometheus:
+        endpoint: http://prometheus-server.prometheus.svc.cluster.local:80/api/v1/otlp
     extensions:
       datadog:
         api:
@@ -411,6 +413,17 @@ spec:
           - cumulative_to_delta
           - resource/global
           receivers:
+          - prometheus/otel_operator
+        metrics/prometheus:
+          exporters:
+          - otlp_http/prometheus
+          processors:
+          - resource_detection/env
+          - resource/global
+          receivers:
+          - otlp
+          - prometheus/ksm
+          - k8s_cluster
           - prometheus/otel_operator
       telemetry:
         metrics:

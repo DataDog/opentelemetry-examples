@@ -1,13 +1,41 @@
-# Overlay on ddot/values.yaml. The daemon OpenTelemetry Collector exports:
+# Overlay on ddot/values.yaml.
+# The daemon OpenTelemetry Collector exports:
 #   - traces to Datadog and to a Jaeger instance reachable at jaeger.jaeger.svc.cluster.local:4317, over OTLP gRPC;
 #   - metrics to Datadog and to a Prometheus server reachable at prometheus-server.prometheus.svc.cluster.local:80,
 #     over OTLP HTTP. Prometheus must run with the web.enable-otlp-receiver flag.
+# The cluster OpenTelemetry Collector exports its metrics (kube-state-metrics, k8s_cluster, OpenTelemetry Operator) to
+# Datadog and to the same Prometheus server.
 # apps/astronomy-store/demo-multi-o11y-backends/ has install scripts for both backends.
 #
 # Usage, from guides/kubernetes/configuration/opentelemetry-kube-stack:
 #   DD_INSTALL_FLOW=ddot ./install ddot/examples/export-to-datadog-jaeger-and-prometheus/values.yaml
 
 collectors:
+  cluster:
+    # The cluster OpenTelemetry Collector keeps the DDOT Collector. Its metrics are cumulative (Prometheus scrapes,
+    # k8s_cluster, and its own metrics, looped through its otlp receiver), so its Prometheus pipeline needs neither the
+    # delta_to_cumulative processor nor the forward connector, which the DDOT Collector doesn't include: it reuses the
+    # receivers of the Datadog pipelines, and the OpenTelemetry Collector gives each pipeline its own copy of the data.
+    config:
+      exporters:
+        otlp_http/prometheus:
+          # The exporter appends /v1/metrics: Prometheus serves OTLP on /api/v1/otlp/v1/metrics.
+          # See https://prometheus.io/docs/guides/opentelemetry/
+          endpoint: http://prometheus-server.prometheus.svc.cluster.local:80/api/v1/otlp
+
+      service:
+        pipelines:
+          # The kube-state-metrics metrics keep their names and labels, as Prometheus users expect: this pipeline
+          # leaves out the Datadog-specific processors of the `metrics` pipeline (transform/ksm_to_dd,
+          # cumulative_to_delta, transform/sum_to_gauge), and the count/k8s_entities connector. The k8s_cluster
+          # receiver comes from the clusterMetrics preset, which only adds it to the pipeline named `metrics`.
+          metrics/prometheus:
+            receivers: [otlp, prometheus/ksm, k8s_cluster, prometheus/otel_operator]
+            processors: [resource_detection/env]
+            exporters: [otlp_http/prometheus]
+
+          # Unchanged, and Datadog only: logs (Kubernetes objects), metrics, metrics/count, and metrics/otel_operator.
+
   daemon:
     # The daemon OpenTelemetry Collector runs the upstream OpenTelemetry Collector Contrib, because the DDOT Collector
     # (datadog/ddot-collector:7.86.0) doesn't include the delta_to_cumulative processor of the metrics/prometheus

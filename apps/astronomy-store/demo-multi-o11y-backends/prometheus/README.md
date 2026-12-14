@@ -24,6 +24,9 @@ Collector. There's no persistent volume, so the metrics are lost whenever the po
 - The daemon OpenTelemetry Collector of the
   [`export-to-datadog-jaeger-and-prometheus`](../../../../guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/examples/export-to-datadog-jaeger-and-prometheus/values.yaml)
   example: the application, host, and kubelet metrics.
+- The cluster OpenTelemetry Collector of the same example: the kube-state-metrics metrics (`kube_*`, `job` set to
+  `kube-state-metrics`), the `k8s_cluster` metrics (`k8s_pod_phase`, `k8s_deployment_available`...), and the
+  OpenTelemetry Operator metrics (`job` set to `opentelemetry-operator`).
 - [Jaeger](../jaeger): the request, error, and duration metrics that its `span_metrics` connector computes from the
   spans (`traces_span_metrics_*`). Jaeger also queries them back for its Monitor tab.
 
