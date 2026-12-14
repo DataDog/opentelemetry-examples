@@ -259,6 +259,11 @@ Datadog SDK, such as Ruby, PHP, and `nginx-datadog` ([S-13](#s-13-migrate-worklo
   attributes, so the DDOT Collector's hostname applies. Observed with `datadog/ddot-collector:7.86.0`,
   `dd-java-agent` 1.69.1, `ddtrace` 4.17.2, and `dd-trace` 6.23.0, in Docker Compose (2026-12-14). With the
   upstream OpenTelemetry Collector Contrib, set `hostname` in the `datadog` exporter instead.
+
+  Source: the DDOT Collector's `datadog` exporter logs this warning by design, and gets the hostname from the
+  Datadog Agent's configuration ([`addEmbeddedCollectorConfigWarnings` in `factory.go`][ddot-exporter-hostname],
+  Datadog Agent 7.86.0). No issue tracks a change. When you update the DDOT Collector version, check that function:
+  if the warning is gone, the exporter's `hostname` setting may apply, and this item can then recommend it.
 - **Converter:** set `DD_OTELCOLLECTOR_CONVERTER_FEATURES=pprof,zpages`. At startup, the DDOT Collector's converter
   adds components to the configuration, and the variable selects them. Its default, in Datadog Agent 7.86.0, enables
   all of them ([`all_settings.go`][ddot-converter-defaults], [converter README][ddot-converter]):
@@ -3557,6 +3562,7 @@ does not appear.
 [dd-operator-otel-default-config]: https://github.com/DataDog/datadog-operator/blob/main/internal/controller/datadogagent/feature/otelcollector/defaultconfig/defaultconfig.go
 [ddot-converter]: https://github.com/DataDog/datadog-agent/blob/main/comp/otelcol/converter/README.md
 [ddot-converter-defaults]: https://github.com/DataDog/datadog-agent/blob/7.86.0/pkg/config/setup/generatedsettings/all_settings.go
+[ddot-exporter-hostname]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/otlp/components/exporter/datadogexporter/factory.go
 [dd-trace-context-propagation]: https://docs.datadoghq.com/tracing/trace_collection/trace_context_propagation/
 [dd-runtime-metrics]: https://docs.datadoghq.com/tracing/metrics/runtime_metrics/
 [dd-otel-runtime-metrics]: https://docs.datadoghq.com/opentelemetry/integrations/runtime_metrics/
