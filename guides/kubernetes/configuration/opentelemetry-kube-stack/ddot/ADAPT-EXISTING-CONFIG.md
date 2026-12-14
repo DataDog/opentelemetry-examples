@@ -262,9 +262,11 @@ Datadog SDK, such as Ruby, PHP, and `nginx-datadog` ([S-13](#s-13-migrate-worklo
 - **Converter:** set `DD_OTELCOLLECTOR_CONVERTER_FEATURES=pprof,zpages`. At startup, the DDOT Collector's converter
   adds components to the configuration, and the variable selects them. Its default, in Datadog Agent 7.86.0, enables
   all of them ([`all_settings.go`][ddot-converter-defaults], [converter README][ddot-converter]):
-  - a `prometheus` receiver that scrapes the internal metrics on port 8888, in its own pipeline to each `datadog`
-    exporter, which duplicates the OTLP export of
-    [C-08](#c-08-export-the-opentelemetry-collectors-internal-metrics-through-its-own-pipeline);
+  - a `prometheus` receiver that scrapes the internal metrics on `0.0.0.0:8888`, in its own pipeline to each
+    `datadog` exporter. With the OTLP export of the internal metrics of
+    [C-08](#c-08-export-the-opentelemetry-collectors-internal-metrics-through-its-own-pipeline), and no `pull`
+    reader, nothing listens on port 8888, and the receiver logs `Failed to scrape Prometheus endpoint` every 60
+    seconds. With a `pull` reader too, the internal metrics would reach Datadog twice;
   - a `cumulative_to_delta` processor in each metrics pipeline that exports to a `datadog` exporter. When that pipeline
     also has another exporter, such as `debug`, the processor converts its metrics too, and the DDOT Collector logs a
     warning;
@@ -278,6 +280,11 @@ Datadog SDK, such as Ruby, PHP, and `nginx-datadog` ([S-13](#s-13-migrate-worklo
   `datadog/ddot-collector` image runs in standalone mode, with `DD_OTEL_STANDALONE=true`. Verified with
   `datadog/ddot-collector:7.86.0` and Docker Compose (2026-12-14): with `pprof,zpages`, the converter adds the
   `pprof`, `zpages`, and `dogtel` extensions, and nothing else.
+
+  Leaving out `prometheus` is a workaround ([instructions for coding agents](#instructions-for-coding-agents), step
+  7): OTEL-3513 tracks adding the scrape only when the Collector serves its internal metrics in the Prometheus
+  format, and documenting the side effect of `cumulative_to_delta`. Once it's fixed, check the converter of the new
+  version, and update this item: the value may then keep the default features.
 
 For example, a Docker Compose service, next to the existing `dd-agent` service, with its configuration in
 `ddot-collector/config.yaml`:
