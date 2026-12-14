@@ -1113,11 +1113,19 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
     k8s.cluster.name: <CLUSTER_NAME>
   ```
 
-  Not the chart's top-level `clusterName`: it only sets `k8s.cluster.name` in the `OTEL_RESOURCE_ATTRIBUTES` of the
-  OpenTelemetry Collectors, for their own telemetry, and the telemetry of the workloads doesn't get it. The
-  `kube_cluster_name` tag can still show on that telemetry, from the Datadog Agent's host tags or the DDOT Collector's
-  `infraattributes` processor, and hide the missing attribute. Keep `clusterName` empty, as the reference values do:
-  `resourceAttributes.k8s.cluster.name` takes precedence over it. Source, in chart 0.29.0: `clusterName` is only read by
+  Don't use the chart's top-level `clusterName`. It sets `k8s.cluster.name` in the `OTEL_RESOURCE_ATTRIBUTES` of the
+  OpenTelemetry Collectors, for their own telemetry, and doesn't add it to the pipelines or to the `Instrumentation`.
+  The workloads' telemetry only gets it when the `resource_detection/env` processor of the OpenTelemetry Collector
+  has the `env` detector, which reads that variable. The chart's default `daemon` configuration has it, and the
+  reference values don't: they use the `system` and `k8s_api` detectors. Where the `env` detector runs, it comes before
+  the `eks`, `aks`, or `gcp` detector of the resource detection presets, and the first detector that sets an attribute
+  wins ([`resourcedetection` processor][otel-resourcedetection-precedence]). So the chart's default `clusterName`,
+  `unknown_k8s_cluster`, would replace the cluster name that these presets discover. Without the `env` detector, the
+  workloads' telemetry has no `k8s.cluster.name`. The `kube_cluster_name` tag can still show on that telemetry, from
+  the Datadog Agent's host tags or the DDOT Collector's `infraattributes` processor, and hide the missing attribute.
+  Keep `clusterName` empty, as the reference values do: `resourceAttributes.k8s.cluster.name` takes precedence over it.
+  [opentelemetry-helm-charts#2605](https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2605) proposes
+  to deprecate `clusterName` and to make its default empty. Once a chart version does both, drop this paragraph. Source, in chart 0.29.0: `clusterName` is only read by
   the `resourceAttributesEnv` helpers of [`_helpers.tpl`](https://github.com/open-telemetry/opentelemetry-helm-charts/blob/opentelemetry-kube-stack-0.29.0/charts/opentelemetry-kube-stack/templates/_helpers.tpl), which build the
   `OTEL_RESOURCE_ATTRIBUTES` of the OpenTelemetry Collectors and of the OpAMP Bridge, and the comment of
   `resourceAttributes` in the chart's [`values.yaml`](https://github.com/open-telemetry/opentelemetry-helm-charts/blob/opentelemetry-kube-stack-0.29.0/charts/opentelemetry-kube-stack/values.yaml) documents the precedence. Check these files again
@@ -3592,6 +3600,7 @@ does not appear.
 [install-script]: ../install
 [host-profiler]: ./README.md#host-profiler-optional
 [values]: ./values.yaml
+[otel-resourcedetection-precedence]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/processor/resourcedetectionprocessor/README.md#ordering
 [dd-event-management]: https://docs.datadoghq.com/events/
 [dd-agent-yaml]: ./datadog-agent.yaml
 [cert-manager]: https://cert-manager.io/

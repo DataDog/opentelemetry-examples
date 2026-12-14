@@ -2,8 +2,10 @@
 # Edit values.yaml.tmpl, then run "make generate" to regenerate upstream/values.yaml, ddot/values.yaml, and the
 # rendered examples.
 # Keep clusterName empty, and set the cluster name with resourceAttributes.k8s.cluster.name below. The chart's
-# clusterName only reaches the OpenTelemetry Collectors' own telemetry, not the telemetry of the workloads. Empty, it
-# also replaces the chart's default, unknown_k8s_cluster.
+# clusterName only goes in the OpenTelemetry Collectors' OTEL_RESOURCE_ATTRIBUTES: it reaches the workloads' telemetry
+# only through the env detector of resource detection, where its default, unknown_k8s_cluster, would win over the
+# cluster name of the eks, aks, and gcp detectors. Empty, it replaces that default
+# (https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2605).
 # See ADAPT-EXISTING-CONFIG.md, C-10.
 clusterName: ""
 
