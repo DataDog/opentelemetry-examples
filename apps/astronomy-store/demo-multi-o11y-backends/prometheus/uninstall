@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cat <<'EOF2'
+WARNING: This uninstall script is for development purposes only.
+
+It deletes the "prometheus" Helm release from the "prometheus" namespace.
+All metrics are lost. The "prometheus" namespace itself is left in place
+in case other resources depend on it.
+EOF2
+
+read -r -p "Type 'yes' to continue with the uninstall: " confirmation
+if [[ "$confirmation" != "yes" ]]; then
+  echo "Uninstall cancelled."
+  exit 0
+fi
+
+helm uninstall prometheus --namespace prometheus \
+  || echo "WARNING: Could not uninstall the prometheus Helm release. Continuing..."

@@ -274,7 +274,8 @@ Datadog SDK, such as Ruby, PHP, and `nginx-datadog` ([S-13](#s-13-migrate-worklo
     seconds. With a `pull` reader too, the internal metrics would reach Datadog twice;
   - a `cumulative_to_delta` processor in each metrics pipeline that exports to a `datadog` exporter. When that pipeline
     also has another exporter, such as `debug`, the processor converts its metrics too, and the DDOT Collector logs a
-    warning. OTEL-3514 tracks documenting how to also send cumulative metrics to another backend;
+    warning. To also send cumulative metrics to another backend, use separate pipelines, as
+    [C-06](#c-06-convert-cumulative-metrics-to-delta) describes (OTEL-3514);
   - an `infraattributes` processor in each pipeline that exports to a `datadog` exporter. It adds the Datadog container
     tags from the DDOT Collector's tagger. It isn't tested outside Kubernetes in this repository, so this value leaves
     it out;
@@ -1013,33 +1014,82 @@ environment variable, typically through `OTEL_RESOURCE_ATTRIBUTES=datadog.host.n
   Prometheus receivers), and `delta_to_rate` for the counters that Datadog displays as rates.
 - **Reference:** `defaultCRConfig.config.processors` and `collectors.daemon.config.processors` in [`values.yaml`][values].
 - **Conflicts:** applications should also export delta metrics, see [S-04](#s-04-export-delta-metrics).
-- **Conflicts:** when a metrics pipeline also exports to destinations that require cumulative temporality, such as
-  Prometheus remote write or another observability backend, don't convert to delta in that shared pipeline: split it
-  with a `forward` connector into a fan-out with two ends. The cumulative end exports without conversion, and the
-  Datadog end adds `cumulative_to_delta` and `delta_to_rate` before the Datadog exporter. Keep the shared processors
-  (`k8s_attributes`, `resource_detection`) in the upstream pipeline, and the `datadog/connector`
-  as a receiver of the Datadog end only:
+- **Conflicts:** when the metrics also go to a destination that requires cumulative temporality, such as Prometheus
+  (its OTLP receiver or remote write) or another observability backend, convert to delta only in the pipelines that
+  export to the `datadog` exporter. Keep the output of the `datadog/connector` in the Datadog pipelines only. The design
+  depends on the OpenTelemetry Collector distribution:
+  - **DDOT Collector:** it includes neither the `forward` connector nor the `delta_to_cumulative` processor, and fails
+    to start with `'connectors' unknown type: "forward"` or `'processors' unknown type: "delta_to_cumulative"`.
+    Observed with `datadog/ddot-collector:7.86.0` (2026-12-14). Neither component is in the DDOT Collector's
+    [component manifest][ddot-manifest], at 7.86.0 or on `main` (checked 2026-12-14). OTEL-3519 tracks adding both.
+    When it's fixed, the Collector Contrib design below also applies to the DDOT Collector: update this item.
 
-  ```yaml
-  connectors:
-    forward/metrics: {}
-  service:
-    pipelines:
-      metrics:                         # shared: receive and enrich once
-        receivers: [otlp]
-        processors: [k8s_attributes, resource_detection/env]
-        exporters: [forward/metrics]
-      metrics/cumulative:              # destinations requiring cumulative temporality
-        receivers: [forward/metrics]
-        exporters: [prometheusremotewrite/other-backend]
-      metrics/datadog:                 # Datadog requires delta temporality
-        receivers: [forward/metrics, datadog/connector]
-        processors: [cumulative_to_delta, delta_to_rate]
-        exporters: [datadog/exporter]
-  ```
+    Instead, list the same receivers in two pipelines, one per destination. The OpenTelemetry Collector gives each
+    pipeline its own copy of the data, so the processors of one pipeline don't change the data of the other. Repeat
+    the shared processors (`k8s_attributes`, `resource_detection`) in both. With the OpenTelemetry Kube Stack Helm chart,
+    the presets add their receivers (`host_metrics`, `kubelet_stats`, `k8s_cluster`) and the `k8s_attributes` processor
+    to the pipeline named `metrics` only: list them explicitly in the other pipeline.
 
-  In this case, the applications must export cumulative metrics, not delta ones as
-  [S-04](#s-04-export-delta-metrics) requires, so that the cumulative end receives cumulative metrics.
+    ```yaml
+    exporters:
+      otlp_http/prometheus:
+        # The exporter appends /v1/metrics: Prometheus serves OTLP on /api/v1/otlp/v1/metrics.
+        endpoint: http://prometheus-server.prometheus.svc.cluster.local:80/api/v1/otlp
+    service:
+      pipelines:
+        metrics:                       # Datadog requires delta temporality
+          receivers: [otlp, host_metrics, kubelet_stats]
+          processors: [k8s_attributes, resource_detection/env, cumulative_to_delta, delta_to_rate]
+          exporters: [datadog/exporter]
+        metrics/prometheus:            # same receivers, own copy of the data, no conversion
+          receivers: [otlp, host_metrics, kubelet_stats]
+          processors: [k8s_attributes, resource_detection/env]
+          exporters: [otlp_http/prometheus]
+    ```
+
+    This design can't convert delta metrics to cumulative, so the cumulative pipeline only works with cumulative
+    metrics: the receivers that scrape Prometheus endpoints, `host_metrics`, `kubelet_stats`, `k8s_cluster`, and SDKs
+    that export cumulative metrics. For the SDKs, set `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative`
+    ([S-04](#s-04-export-delta-metrics)). The `cluster` OpenTelemetry Collector of
+    [`examples/export-to-datadog-jaeger-and-prometheus/values.yaml`](examples/export-to-datadog-jaeger-and-prometheus/values.yaml)
+    uses this design with the DDOT Collector, in `collectors.cluster.config.service.pipelines.metrics/prometheus`.
+  - **OpenTelemetry Collector Contrib:** split the metrics with a `forward` connector into a fan-out with two ends. The
+    Datadog end converts to delta with `cumulative_to_delta` and `delta_to_rate`. The cumulative end converts the delta
+    metrics to cumulative with the [`delta_to_cumulative` processor][otel-deltatocumulative], so the SDKs keep the delta
+    temporality preference of [S-04](#s-04-export-delta-metrics). Keep the shared processors in the upstream pipeline.
+    The `daemon` OpenTelemetry Collector of
+    [`examples/export-to-datadog-jaeger-and-prometheus/values.yaml`](examples/export-to-datadog-jaeger-and-prometheus/values.yaml)
+    uses this design, with `collectors.daemon.image` set to `otel/opentelemetry-collector-contrib`:
+
+    ```yaml
+    connectors:
+      forward/metrics: {}
+    processors:
+      delta_to_cumulative:
+        max_stale: 5m
+    service:
+      pipelines:
+        metrics:                       # shared: receive and enrich once
+          receivers: [otlp, host_metrics, kubelet_stats]
+          processors: [k8s_attributes, resource_detection/env]
+          exporters: [forward/metrics]
+        metrics/datadog:               # Datadog requires delta temporality
+          receivers: [forward/metrics]
+          processors: [cumulative_to_delta, delta_to_rate]
+          exporters: [datadog/exporter]
+        metrics/prometheus:            # Prometheus requires cumulative temporality
+          receivers: [forward/metrics]
+          processors: [delta_to_cumulative]
+          exporters: [otlp_http/prometheus]
+    ```
+
+    With Collector Contrib, the Datadog components are the upstream builds: there's no converter, so no
+    `infraattributes` processor, and the `datadog` exporter applies its `hostname` setting, which the DDOT Collector
+    ignores. See the **Hostname** and **Converter** items of
+    [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes).
+  - In both designs, `cumulative_to_delta` and `delta_to_cumulative` keep a state per time series: every point of a time
+    series must reach the same OpenTelemetry Collector instance, through the node-local Service
+    ([C-13](#c-13-keep-the-daemon-opentelemetry-collectors-service-node-local)).
 
 <a id="c-07-report-the-opentelemetry-collectors-to-fleet-automation-with-the-datadog-extension"></a>
 
@@ -1760,9 +1810,11 @@ environment when the SDK is installed and configured manually.
 
 - **Why:** `delta` selects delta aggregation temporality for supported instruments, while others remain cumulative as
   required by the OpenTelemetry specification.
-- **Conflicts:** when another destination requires cumulative temporality, export cumulative metrics and convert only
-  the Datadog branch with the OpenTelemetry Collector's `cumulative_to_delta` processor
-  ([C-06](#c-06-convert-cumulative-metrics-to-delta)). Size the OpenTelemetry Collector for the processor's state, set an appropriate
+- **Conflicts:** when another destination requires cumulative temporality, the design of
+  [C-06](#c-06-convert-cumulative-metrics-to-delta) depends on the OpenTelemetry Collector distribution. With the DDOT
+  Collector, export cumulative metrics, and convert only the Datadog pipelines with the `cumulative_to_delta`
+  processor. With OpenTelemetry Collector Contrib, keep delta, and convert only the cumulative pipeline with the
+  `delta_to_cumulative` processor. Size the OpenTelemetry Collector for the processor's state, set an appropriate
   `max_staleness`, and ensure every point in a time series reaches the same OpenTelemetry Collector instance through the node-local
   Service ([C-13](#c-13-keep-the-daemon-opentelemetry-collectors-service-node-local)).
 
@@ -3675,6 +3727,8 @@ does not appear.
 [dd-operator-otel-default-config]: https://github.com/DataDog/datadog-operator/blob/main/internal/controller/datadogagent/feature/otelcollector/defaultconfig/defaultconfig.go
 [ddot-converter]: https://github.com/DataDog/datadog-agent/blob/main/comp/otelcol/converter/README.md
 [ddot-converter-defaults]: https://github.com/DataDog/datadog-agent/blob/7.86.0/pkg/config/setup/generatedsettings/all_settings.go
+[ddot-manifest]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/collector-contrib/impl/manifest.yaml
+[otel-deltatocumulative]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/deltatocumulativeprocessor
 [ddot-exporter-hostname]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/otlp/components/exporter/datadogexporter/factory.go
 [dd-trace-context-propagation]: https://docs.datadoghq.com/tracing/trace_collection/trace_context_propagation/
 [dd-runtime-metrics]: https://docs.datadoghq.com/tracing/metrics/runtime_metrics/

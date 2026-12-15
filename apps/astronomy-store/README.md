@@ -26,25 +26,9 @@ OpenTelemetry also works: the services are instrumented with vendor-neutral Open
 `Instrumentation` named `opentelemetry-kube-stack` in the `opentelemetry-operator-system` namespace, and any collector
 receiving OTLP, works.
 
-We recommend exporting the traces not only to Datadog but also to another OpenTelemetry backend, such as Jaeger, to show
-that the same telemetry works with any backend:
-
-1. Install Jaeger with [`demo-multi-o11y-backends/jaeger`](demo-multi-o11y-backends/jaeger):
-
-   ```sh
-   ./demo-multi-o11y-backends/jaeger/install
-   ```
-
-2. Install the Datadog OTel Kube Stack with the
-   [`export-to-datadog-and-jaeger`](../../guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/examples/export-to-datadog-and-jaeger/values.yaml)
-   overlay, which adds Jaeger (`jaeger.jaeger.svc.cluster.local:4317`) to the `daemon` collector's trace exporters:
-
-   ```sh
-   cd ../../guides/kubernetes/configuration/opentelemetry-kube-stack
-   DD_INSTALL_FLOW=ddot ./install ddot/examples/export-to-datadog-and-jaeger/values.yaml
-   ```
-
-See [`demo-multi-o11y-backends`](demo-multi-o11y-backends) for more about this setup.
+We recommend also exporting the telemetry to open source backends, Jaeger for the traces and Prometheus for the
+metrics, to show that the same telemetry works with any backend. To do so, install the OpenTelemetry monitoring as
+[`demo-multi-o11y-backends`](demo-multi-o11y-backends) describes, then come back to the next step.
 
 ### 3. Build the container images
 
