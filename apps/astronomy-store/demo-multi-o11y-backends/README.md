@@ -27,11 +27,12 @@ its Monitor tab.
    DD_INSTALL_FLOW=ddot ./install ddot/examples/export-to-datadog-jaeger-and-prometheus/values.yaml
    ```
 
-   To send the traces to Jaeger only, without Prometheus, use the
+   To send the traces to Jaeger only, without Prometheus, skip the Prometheus install and use the
    [`export-to-datadog-and-jaeger`](../../../guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/examples/export-to-datadog-and-jaeger/values.yaml)
-   overlay instead.
+   overlay instead: `DD_INSTALL_FLOW=ddot ./install ddot/examples/export-to-datadog-and-jaeger/values.yaml`. The Jaeger
+   Monitor tab then shows errors, because it reads its metrics from Prometheus.
 
-3. Deploy the astronomy store, as [its README](../README.md) describes.
+3. Deploy the astronomy store, from step 3 of [its README](../README.md).
 
 ## How the overlay works
 
