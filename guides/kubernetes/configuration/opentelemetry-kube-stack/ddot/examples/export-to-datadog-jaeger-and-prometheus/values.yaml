@@ -53,6 +53,7 @@ collectors:
     #   - The datadog exporter applies its `hostname` setting, which the DDOT Collector ignores. Without it, the
     #     exporter derives the hostname from the resource attributes (k8s.*, host.id, cloud.*), then from the cloud
     #     metadata. See "Hostname" and C-03 in ddot/ADAPT-EXISTING-CONFIG.md.
+    #   - The datadog exporter sends its own host metadata: see datadog/exporter.host_metadata below.
     image:
       repository: otel/opentelemetry-collector-contrib
       tag: "0.166.0"
@@ -75,6 +76,15 @@ collectors:
           max_stale: 5m
 
       exporters:
+        datadog/exporter:
+          # The Collector Contrib datadog exporter sends host metadata by default, for the host it detects: from the
+          # daemon pod, <node name>-<cluster name>. Datadog then lists that host a second time, without an Agent, next
+          # to the host of the Datadog Agent, which already has this name as an alias, and files the host metrics
+          # under one host or the other. The Datadog Agent of the node already sends the host metadata: turn it off.
+          # The DDOT Collector doesn't send host metadata of its own. Remove this setting with the image above.
+          # See https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/exporter/datadogexporter/examples/collector.yaml
+          host_metadata:
+            enabled: false
         otlp_grpc/jaeger:
           endpoint: jaeger.jaeger.svc.cluster.local:4317
           tls:
