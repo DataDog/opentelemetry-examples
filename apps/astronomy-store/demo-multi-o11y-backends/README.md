@@ -52,15 +52,15 @@ its Monitor tab.
 - **Daemon OpenTelemetry Collector image**: the DDOT Collector doesn't include the `delta_to_cumulative` processor, so
   the overlay runs the daemon OpenTelemetry Collector with the upstream OpenTelemetry Collector Contrib image,
   `otel/opentelemetry-collector-contrib`. The `cluster` OpenTelemetry Collector keeps the DDOT Collector. The comments
-  of the overlay list what changes with Collector Contrib.
+  of the overlay list what changes with the upstream OpenTelemetry Collector Contrib.
 - **What stays in Datadog only**: the logs, the cAdvisor metrics, and the APM trace metrics (`trace.*`). The
   `datadog/connector` computes those trace metrics, and only the `datadog` exporter handles them.
 - **Request, error, and duration metrics in Prometheus**: Jaeger computes them from the spans that it receives, with
   its own `span_metrics` connector, and pushes them to Prometheus as `traces_span_metrics_*`. The daemon OpenTelemetry
   Collector doesn't compute them, so the requests aren't counted twice in Datadog. See [`jaeger`](jaeger).
 - **What Prometheus also gets**: the host and kubelet metrics, and the OpenTelemetry Collector's internal metrics. The
-  chart presets add the `host_metrics` and `kubelet_stats` receivers to the `metrics` pipeline, and the Collector
-  exports its internal metrics to its own `otlp` receiver.
+  chart presets add the `host_metrics` and `kubelet_stats` receivers to the `metrics` pipeline, and the OpenTelemetry
+  Collector exports its internal metrics to its own `otlp` receiver.
 - **Cluster metrics**: the `cluster` OpenTelemetry Collector exports the kube-state-metrics metrics, the `k8s_cluster`
   metrics, the OpenTelemetry Operator metrics, and its internal metrics to Datadog and Prometheus. Its
   `metrics/prometheus` pipeline reuses the receivers of its Datadog pipelines, and leaves out their Datadog-specific

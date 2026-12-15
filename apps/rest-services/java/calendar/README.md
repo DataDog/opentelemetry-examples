@@ -32,16 +32,16 @@ export DD_API_KEY=xx
 export DD_SITE=xx
 ```
 
-**Setup 1: OTel SDK + OTel Collector:**
+**Setup 1: OpenTelemetry SDK + OpenTelemetry Collector:**
 
-Bring up otel-collector & Java calendar service:
+Bring up the OpenTelemetry Collector (`otel-collector`) & Java calendar service:
 
 ```
 docker compose -f deploys/docker/docker-compose-otelcol.yml up
 ```
 
-In this setup, the Collector has been configured to use the probabilistic sampler processor. This
-means that only a percentage of all traces will pass through the Collector and be exported to
+In this setup, the OpenTelemetry Collector has been configured to use the probabilistic sampler processor. This
+means that only a percentage of all traces will pass through the OpenTelemetry Collector and be exported to
 Datadog. The current setting for the sampler is 30% and can be adjusted in
 `src/main/resources/otelcol-config.yaml`.
 
@@ -56,7 +56,7 @@ After this command, we should expect to see 3 requests on average exported to Da
 
 **Setup 2: OTel SDK + Datadog Agent (OTLP ingest):**
 
-Bring up agent & Java calendar service:
+Bring up the Datadog Agent & Java calendar service:
 
 ```
 docker compose -f deploys/docker/docker-compose-otlp-ingest.yml up
@@ -64,7 +64,7 @@ docker compose -f deploys/docker/docker-compose-otlp-ingest.yml up
 
 **Setup 3: Datadog SDK (OTel API) + Datadog Agent:**
 
-Bring up agent & Java calendar service:
+Bring up the Datadog Agent & Java calendar service:
 
 ```
 docker compose -f deploys/docker/docker-compose-dd-sdk.yml up
@@ -73,7 +73,7 @@ docker compose -f deploys/docker/docker-compose-dd-sdk.yml up
 The Datadog Java SDK can be used via the OTel API. However, currently, only traces can be directly
 exported using this method. This example collects logs indirectly using the Datadog Agent's [Docker Log collection](https://docs.datadoghq.com/containers/docker/log/?tab=containerinstallation) feature. Metrics are simply dropped.
 
-**Note:** If you choose to use the OTel SDK with the Agent's log collection (a combination not demonstrated here), log/trace correlation may not work OOTB. This is due to the fact that the OTel Java tracer automatically injects the keys `trace_id` and `span_id` (which conforms with [OTel conventions](https://opentelemetry.io/docs/specs/otel/compatibility/logging_trace_context/)), but the Datadog backend expects keys that conform to DD conventions (e.g. `dd.trace_id`, `dd.span_id`). In that situation, in order for trace/log correlation to work, the `trace_id` key needs to be manually added to "Preprocessing for JSON logs" at <https://app.datadoghq.com/logs/pipelines>.
+**Note:** If you choose to use the OTel SDK with the Datadog Agent's log collection (a combination not demonstrated here), log/trace correlation may not work OOTB. This is due to the fact that the OTel Java tracer automatically injects the keys `trace_id` and `span_id` (which conforms with [OTel conventions](https://opentelemetry.io/docs/specs/otel/compatibility/logging_trace_context/)), but the Datadog backend expects keys that conform to DD conventions (e.g. `dd.trace_id`, `dd.span_id`). In that situation, in order for trace/log correlation to work, the `trace_id` key needs to be manually added to "Preprocessing for JSON logs" at <https://app.datadoghq.com/logs/pipelines>.
 
 ## Build multi-platform images
 

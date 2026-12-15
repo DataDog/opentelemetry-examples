@@ -7,13 +7,13 @@ This guide documents how to configure OpenTelemetry collectors to support Datado
 The Datadog OpenTelemetry Kubernetes Integration relies on [kube-state-metrics](https://github.com/kubernetes/kube-state-metrics). Kube-state-metrics generates a broad set of [metrics](https://github.com/kubernetes/kube-state-metrics/tree/main/docs/metrics) 
 that are necessary for full functionality.
 
-### Why are there two collectors?
-Many of the metrics collected for the Kubernetes integration report on the _overall Kubernetes cluster_ and are therefore not specific to any _single_ node within cluster. For example, it wouldn't make sense to collect the number of deployments on a cluster on each node - it would result in duplicated metrics. To accomodate this constraint, we deploy two separate collectors:
-* A singleton collector deployed as a Kubernetes Deployment focused on collecting cluster level metrics
-* A collector deployed as a Kubernetes Daemonset to collect metrics specific to each host
+### Why are there two OpenTelemetry Collectors?
+Many of the metrics collected for the Kubernetes integration report on the _overall Kubernetes cluster_ and are therefore not specific to any _single_ node within cluster. For example, it wouldn't make sense to collect the number of deployments on a cluster on each node - it would result in duplicated metrics. To accomodate this constraint, we deploy two separate OpenTelemetry Collectors:
+* A singleton OpenTelemetry Collector deployed as a Kubernetes Deployment focused on collecting cluster level metrics
+* An OpenTelemetry Collector deployed as a Kubernetes Daemonset to collect metrics specific to each host
 
-## Collector Components
-### Cluster Collector
+## OpenTelemetry Collector Components
+### Cluster OpenTelemetry Collector
 | Type        | Name                    | Function |
 | :---------- | :---------------------- | :------ |
 | receiver    | [prometheus][1]         | Scrapes your cluster's kube-state-metrics endpoint |
@@ -27,7 +27,7 @@ Many of the metrics collected for the Kubernetes integration report on the _over
 | connector   | [count][9]              | Counts Kubernetes metrics to generate object counts such as `k8s.pod.count` and `k8s.node.count` |
 | exporter    | [datadog][10]           | Ships telemetry to Datadog |
 
-### Node Collector
+### Node OpenTelemetry Collector
 | Type        | Name                    | Function |
 | :---------- | :---------------------- | :------ |
 | receiver    | [hostmetrics][11]       | Collects host-level metrics |
@@ -152,7 +152,7 @@ export DD_SITE=datadoghq.com
 kubectl create secret generic datadog-secret --from-literal="api-key=$DD_API_KEY" --from-literal="dd-site=${DD_SITE:-datadoghq.com}"
 ```
 
-#### Install the Collectors
+#### Install the OpenTelemetry Collectors
 ```bash
 # Add the OpenTelemetry helm chart
 helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts

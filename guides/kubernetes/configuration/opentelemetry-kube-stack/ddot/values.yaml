@@ -37,8 +37,8 @@ kubeStateMetrics:
 kube-state-metrics:
   fullnameOverride: kube-state-metrics
 
-# Shared defaults merged into every collector. env detector stays off (it
-# would stamp the collector pod's identity on incoming telemetry); for clouds
+# Shared defaults merged into every OpenTelemetry Collector. env detector stays off (it
+# would stamp the OpenTelemetry Collector pod's identity on incoming telemetry); for clouds
 # not supported by the resource detection processor, set k8s.cluster.name via
 # a resource/cluster processor (see README).
 defaultCRConfig:
@@ -101,7 +101,7 @@ defaultCRConfig:
         deployment_type: gateway
     service:
       extensions: [health_check, datadog]
-      # Loop collector metrics through the OTLP receiver for unified tagging.
+      # Loop the OpenTelemetry Collector's internal metrics through the OTLP receiver for unified tagging.
       # Logs are picked up by the daemon's filelog receiver — no loopback (avoids dup).
       telemetry:
         metrics:
@@ -221,7 +221,7 @@ collectors:
                 - delete_key(attributes, "service")
                 - set(attributes["kube_cronjob"], attributes["cronjob"])
                 - delete_key(attributes, "cronjob")
-            # Report the running restart total as a gauge, matching the Agent's
+            # Report the running restart total as a gauge, matching the Datadog Agent's
             # kubernetes_state.container.restarts. Must run before cumulative_to_delta.
             - context: metric
               statements:
@@ -354,7 +354,7 @@ collectors:
       # Left out: prometheus (self-metrics are looped through OTLP, so its
       # scrape of :8888 would fail), cumulativetodelta (already declared as
       # cumulative_to_delta), health_check and datadog (already declared),
-      # ddflare (only used by the Agent's flare in connected mode).
+      # ddflare (only used by the Datadog Agent's flare in connected mode).
       - name: DD_OTELCOLLECTOR_CONVERTER_FEATURES
         value: "infraattributes,pprof,zpages"
 
@@ -381,7 +381,7 @@ collectors:
       hostMetrics:
         enabled: true
       # Chart's daemon defaults enable env disable it.
-      # env would stamp the collector pod's own identity (k8s.pod.name/namespace/ip,
+      # env would stamp the OpenTelemetry Collector pod's own identity (k8s.pod.name/namespace/ip,
       # node.name, host.name) on incoming telemetry.
       resourceDetection:
         env:
@@ -396,7 +396,7 @@ collectors:
           start_at: beginning
           # Parse the JSON logs of the Datadog Agent and Operator, in the datadog namespace (see datadog-agent.yaml).
           # The operators only apply to that namespace: they do nothing without the Datadog Agent.
-          # FIXME the Agent's JMXFetch lines are wrapped as {"msg": "<yyyy-MM-dd HH:mm:ss> UTC | JMX |
+          # FIXME the Datadog Agent's JMXFetch lines are wrapped as {"msg": "<yyyy-MM-dd HH:mm:ss> UTC | JMX |
           # <LEVEL> | ..."} without a level field: their level would need a `regex_parser` on the
           # message, see https://github.com/DataDog/datadog-agent/issues/57387.
           operators:
@@ -435,7 +435,7 @@ collectors:
               if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["func"] != nil'
               from: attributes.datadog_log.func
               to: attributes["code.function.name"]
-            # Drop `level`, already the severity, and the Agent's `time` and the Operator's `ts`:
+            # Drop `level`, already the severity, and the Datadog Agent's `time` and the Operator's `ts`:
             # the container parser's CRI timestamp is more precise (ns vs. s and ms).
             - type: remove
               id: datadog-json-level
@@ -449,7 +449,7 @@ collectors:
               id: datadog-json-ts
               if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["ts"] != nil'
               field: attributes.datadog_log.ts
-            # Keep the other fields (agent, logger, the Operator's extra fields) as attributes.
+            # Keep the other fields (`agent`, `logger`, the Operator's extra fields) as attributes.
             - type: flatten
               id: datadog-json-flatten
               if: 'attributes["datadog_log"] != nil'
@@ -646,7 +646,7 @@ collectors:
 
     # The ddot-ebpf image is a dedicated distribution: its binary may not
     # include the shared defaultCRConfig components. Isolation keeps the shared
-    # config, presets, and targetAllocator from being merged into this collector.
+    # config, presets, and targetAllocator from being merged into this OpenTelemetry Collector.
     inheritDefaultCRConfig: false
 
     image:
@@ -759,7 +759,7 @@ collectors:
           endpoint: "[${env:OTEL_K8S_POD_IP}]:13133"
 
       receivers:
-        # OTLP receiver for collector self-telemetry metrics forwarded to Datadog.
+        # OTLP receiver for the OpenTelemetry Collector's self-telemetry metrics forwarded to Datadog.
         otlp:
           protocols:
             grpc: {}
@@ -829,7 +829,7 @@ instrumentation:
     - name: "DD_AGENT_HOST"
       value: "datadog-agent.datadog.svc.cluster.local"
 
-    # Let the collector compute span stats so every service gets trace.* metrics.
+    # Let the OpenTelemetry Collector compute span stats so every service gets trace.* metrics.
     - name: "OTEL_TRACES_SPAN_METRICS_ENABLED"
       value: "false"
 
@@ -869,7 +869,7 @@ instrumentation:
     # - name: DD_APPSEC_SCA_ENABLED
     #   value: "true"
   exporter:
-    # Daemon collector Service DNS. Update the collector name and namespace
+    # Daemon OpenTelemetry Collector Service DNS. Update the OpenTelemetry Collector name and namespace
     # to match your install: http://<helm-release-name>-daemon-collector.<namespace>.svc.cluster.local:4318
     endpoint: http://opentelemetry-kube-stack-daemon-collector.opentelemetry-operator-system.svc.cluster.local:4318
   sampler:
