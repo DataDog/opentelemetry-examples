@@ -38,7 +38,7 @@ Choose the path from what already runs in the environment:
 | A Kubernetes cluster with neither an OpenTelemetry Collector nor a Datadog Agent | Install the DDOT components, following [Install on a Kubernetes cluster without DDOT components](#install-on-a-kubernetes-cluster-without-ddot-components). Then apply [Adapt applications](#adapt-applications) to each application. |
 | A Kubernetes cluster with a Datadog Agent, an OpenTelemetry Collector, or the OpenTelemetry Operator | Follow this guide. It adapts the installed components. When the Kubernetes cluster has no OpenTelemetry Collector to receive OTLP, [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) chooses where to add one. |
 | Applications with no instrumentation, on either kind of Kubernetes cluster | Apply [Adapt applications](#adapt-applications): it installs and activates one DDOT SDK in each application. |
-| Docker, Docker Compose, Amazon ECS, or another container environment outside Kubernetes | Apply [Adapt applications](#adapt-applications), and choose and configure the OpenTelemetry Collector with [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes), which lists the rules that apply. |
+| Docker, Docker Compose, Amazon ECS, another container environment outside Kubernetes, or a Linux, Windows, or macOS host | Apply [Adapt applications](#adapt-applications), and choose and configure the OpenTelemetry Collector with [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes), which lists the rules that apply. |
 
 ## Instructions for coding agents
 
@@ -112,8 +112,9 @@ Run the coding agent from the repository that owns the applications and deployme
    installation to adapt: install the DDOT components first
    ([Install on a Kubernetes cluster without DDOT components](#install-on-a-kubernetes-cluster-without-ddot-components)),
    then apply the application workflow and the rules of the workloads.
-   For Docker, Docker Compose, Amazon ECS, or another container environment outside Kubernetes, find the application
-   commands and environment, the OpenTelemetry Collector service and configuration, and any Datadog Agent service.
+   For Docker, Docker Compose, Amazon ECS, another container environment outside Kubernetes, or a Linux, Windows, or
+   macOS host, find the application commands and environment, the OpenTelemetry Collector service and configuration,
+   and any Datadog Agent service.
    Then apply the application workflow, and
    [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes).
    When part of the configuration lives in other repositories, for example a base image that a platform team
@@ -220,14 +221,22 @@ before adapting the applications. The installation changes the whole Kubernetes 
 
 ### Run the OpenTelemetry Collector outside Kubernetes
 
-In Docker, Docker Compose, Amazon ECS, and the other container environments outside Kubernetes, choose the
-OpenTelemetry Collector with the same order of preference as on Kubernetes
+In Docker, Docker Compose, Amazon ECS, the other container environments outside Kubernetes, and on Linux, Windows,
+and macOS hosts, choose the OpenTelemetry Collector with the same order of preference as on Kubernetes
 ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)):
 
 1. **The DDOT Collector, deployed as a service of the environment,** for example a Docker Compose service, or an
-   Amazon ECS task or sidecar container. When the DDOT Collector can't be used, the upstream OpenTelemetry Collector
-   Contrib, with the same configuration, is the solution. Take the image repository and tag of the DDOT Collector from
-   `collector.image` in [`values.yaml`][values], for example `datadog/ddot-collector:7.86.0`.
+   Amazon ECS task or sidecar container. Take the image repository and tag of the DDOT Collector from
+   `collector.image` in [`values.yaml`][values], for example `datadog/ddot-collector:7.86.0`. When the DDOT Collector
+   can't be used, migrate to the upstream OpenTelemetry Collector Contrib, with the same configuration, instead:
+   - **No DDOT Collector package for the platform:** the DDOT Collector ships as a container image. On a Linux,
+     Windows, or macOS host that doesn't run containers, run the upstream OpenTelemetry Collector Contrib, from its
+     [packages and binaries][otel-collector-install]. The [DDOT Collector][dd-ddot-collector] page also points to the
+     upstream OpenTelemetry Collector outside Kubernetes.
+   - **Components that the DDOT Collector doesn't include:** when the existing configuration uses a receiver,
+     processor, exporter, connector, or extension that isn't in the DDOT Collector's included components, keep or
+     move to the upstream OpenTelemetry Collector Contrib. Check the components as the **Fix** of
+     [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) describes.
 2. **The DDOT Collector bundled in the Datadog Agent,** when a separate OpenTelemetry Collector service isn't an
    option. See [DDOT Collector][dd-ddot-collector] for the environments that Datadog documents.
 3. **OTLP ingest in the Datadog Agent,** when the bundled DDOT Collector isn't an option
@@ -1443,14 +1452,15 @@ outside Kubernetes: see
   decreasing order of preference:
   1. **The DDOT Collector, deployed as a DaemonSet with the OpenTelemetry community tools,** as this guide's reference
      configuration does. Deploy it preferably with the OpenTelemetry Kube Stack Helm chart, otherwise with an
-     `OpenTelemetryCollector` resource of the OpenTelemetry Operator, otherwise with the
-     [OpenTelemetry Collector Helm chart][otel-collector-chart], otherwise with your own deployment mechanism. When
-     the DDOT Collector can't be used, the upstream OpenTelemetry Collector Contrib, with the same configuration, is
-     the solution. With the OpenTelemetry Kube Stack Helm chart, this level deploys the OpenTelemetry Operator, with
-     its custom resource definitions and its admission webhook, which needs [cert-manager][cert-manager] when it isn't
-     installed already, and the DDOT Collectors from the chart's values. It also needs a `datadog-secret` Secret with
-     the Datadog API key in their namespace ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter)). Tell the user
-     about this footprint when they choose between the levels.
+     `OpenTelemetryCollector` resource of the OpenTelemetry Operator, otherwise with the [OpenTelemetry Collector Helm
+     chart][otel-collector-chart], otherwise with your own deployment mechanism. When the DDOT Collector can't be used,
+     for example because the configuration uses a component that it doesn't include (see the component check of the
+     **Fix**), the upstream OpenTelemetry Collector Contrib, with the same configuration, is the solution. With the
+     OpenTelemetry Kube Stack Helm chart, this level deploys the OpenTelemetry Operator, with its custom resource
+     definitions and its admission webhook, which needs [cert-manager][cert-manager] when it isn't installed already,
+     and the DDOT Collectors from the chart's values. It also needs a `datadog-secret` Secret with the Datadog API key
+     in their namespace ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter)). Tell the user about this footprint
+     when they choose between the levels.
   2. **The DDOT Collector bundled in the Datadog Agent DaemonSet,** when an OpenTelemetry Collector DaemonSet deployed
      with the community tools isn't an option. It has the same support of the OpenTelemetry Collector components as
      the standalone DDOT Collector. Add the `k8s_attributes` processor to its ingestion pipelines, and if you can't,
@@ -3831,6 +3841,7 @@ does not appear.
 [dd-otlp-ingest]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/?tab=kubernetesoperator
 [dd-ddot-collector-agent]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/install/kubernetes_daemonset/
 [dd-ddot-collector]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/
+[otel-collector-install]: https://opentelemetry.io/docs/collector/install/
 [dd-ddot-collector-components]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/#included-components
 [dd-ddot-collector-custom-components]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/custom_components/
 [dd-otlp-ingest-setup]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/
