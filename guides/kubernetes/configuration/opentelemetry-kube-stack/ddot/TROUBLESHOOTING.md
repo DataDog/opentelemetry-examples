@@ -2,8 +2,8 @@
 
 ## OpenTelemetry Operator Internal Metrics
 
-The `cluster` collector scrapes the operator manager's own Prometheus metrics via the `prometheus/otel_operator`
-receiver (`values.yaml`, `collectors.cluster.config.receivers`).
+The `cluster` OpenTelemetry Collector scrapes the operator manager's own Prometheus metrics via the
+`prometheus/otel_operator` receiver (`values.yaml`, `collectors.cluster.config.receivers`).
 
 As of v0.154.0 of the OpenTelemetry Operator, like any [controller-runtime][controller-runtime]-based operator, the
 manager exposes the standard controller-runtime metrics registry (documented in the
@@ -42,9 +42,9 @@ kube-rbac-proxy sits in front of the metrics endpoint and, for any HTTP client t
 TokenReview/SubjectAccessReview endpoints to authenticate the caller and authorize the request (see
 [kube-rbac-proxy's authentication/authorization docs][kube-rbac-proxy-auth]). The `prometheus/otel_operator` scrape
 config (`values.yaml`, `collectors.cluster.config.receivers`) satisfies this by setting `scheme: https`,
-`bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token` (the Collector pod's own ServiceAccount
-token, mounted automatically), and `tls_config.insecure_skip_verify: true` since kube-rbac-proxy's default
-self-signed serving certificate isn't in the scraper's trust store.
+`bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token` (the OpenTelemetry Collector pod's own
+ServiceAccount token, mounted automatically), and `tls_config.insecure_skip_verify: true` since kube-rbac-proxy's
+default self-signed serving certificate isn't in the scraper's trust store.
 
 [controller-runtime]: https://github.com/kubernetes-sigs/controller-runtime
 [kubebuilder-metrics]: https://book.kubebuilder.io/reference/metrics-reference

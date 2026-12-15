@@ -9,7 +9,7 @@ The `opentelemetry-kube-stack` chart installs the OpenTelemetry Operator and ren
 - **`cluster`** — a single-replica Deployment responsible for cluster-scope telemetry: scraping kube-state-metrics and watching Kubernetes objects.
 - **`daemon`** — a DaemonSet running on every node, responsible for node-scope telemetry (host and kubelet metrics) and for terminating the OTLP endpoint that application workloads send traces, logs, and metrics to.
 
-You can also install the **host profiler** collector — a DaemonSet that runs the OpenTelemetry eBPF profiler on every node and exports profiles to Datadog. See [Host profiler (optional)](#host-profiler-optional).
+You can also install the **host profiler** OpenTelemetry Collector — a DaemonSet that runs the OpenTelemetry eBPF profiler on every node and exports profiles to Datadog. See [Host profiler (optional)](#host-profiler-optional).
 
 ## Prerequisites
 
@@ -35,7 +35,7 @@ Configure the installer with environment variables, then run it:
 | `DD_APP_KEY` | Datadog application key. Enables Fleet Automation for the Datadog Agent. | Unset |
 | `DD_AUTOINSTRUMENTATION_ENABLED` | Enable autoinstrumentation: `true` or `false`. | `true` |
 | `DD_COLLECTOR_ENABLED` | Install the OpenTelemetry Collectors: `true` or `false`. | `true` |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP/HTTP endpoint of the Collector that autoinstrumented workloads send telemetry to, for example `http://my-collector.my-namespace.svc.cluster.local:4318`. Required when `DD_COLLECTOR_ENABLED` is `false`. | Unset |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP/HTTP endpoint of the OpenTelemetry Collector that autoinstrumented workloads send telemetry to, for example `http://my-collector.my-namespace.svc.cluster.local:4318`. Required when `DD_COLLECTOR_ENABLED` is `false`. | Unset |
 | `DD_HOST_PROFILER_ENABLED` | Enable the eBPF host profiler: `true` or `false`. See [Host profiler (optional)](#host-profiler-optional). | `false` |
 | `DD_HOST_PROFILER_NETWORK_POLICY` | Host profiler egress NetworkPolicy: `none`, `standard`, or `cilium`. | `none` |
 | `DD_INSTRUMENTATION_TELEMETRY_ENABLED` | Send install telemetry to Datadog when the installation exits: `true` or `false`. See [Install telemetry](#install-telemetry). | `true` |
@@ -62,7 +62,7 @@ For EKS, GKE, and AKS, the installer enables the matching resource-detection pre
 
 It then:
 
-- creates the `opentelemetry-operator-system` namespace and, when it installs the Collectors, the `datadog-secret` secret;
+- creates the `opentelemetry-operator-system` namespace and, when it installs the OpenTelemetry Collectors, the `datadog-secret` secret;
 - installs cert-manager when needed;
 - installs or upgrades the OpenTelemetry Kube Stack Helm chart with `upstream/values.yaml` (`upstream`) or `ddot/values.yaml` (`ddot`), and optionally enables the host profiler; and
 - for `ddot`, unless `DD_AGENT_ENABLED=false`, installs or upgrades the Datadog Agent.
@@ -79,7 +79,7 @@ export DD_API_KEY="<your-datadog-api-key>"
 export DD_SITE="datadoghq.com" # Use your Datadog site when different.
 ```
 
-Create the namespace and secret consumed by the collectors:
+Create the namespace and secret consumed by the OpenTelemetry Collectors:
 
 ```sh
 kubectl create namespace opentelemetry-operator-system \
@@ -141,14 +141,15 @@ helm upgrade --install opentelemetry-kube-stack \
 
 ## Host profiler (optional)
 
-This collector runs the [Datadog host profiler][dd-host-profiler], Datadog's distribution of the [OpenTelemetry eBPF profiler][ebpf-profiler], as a DaemonSet on every node and exports profiles to Datadog's OTLP intake.
+This OpenTelemetry Collector runs the [Datadog host profiler][dd-host-profiler], Datadog's distribution of the [OpenTelemetry eBPF profiler][ebpf-profiler], as a DaemonSet on every node and exports profiles to Datadog's OTLP intake.
 
-The host profiler is opt-in because its pods need more privileges than the other collectors. To enable it, set `DD_HOST_PROFILER_ENABLED=true` before you run the installer. The installer then also applies `ddot/host-profiler-rbac-values.yaml` and, on clusters that enforce NetworkPolicy, the policy that `DD_HOST_PROFILER_NETWORK_POLICY` selects: `ddot/host-profiler-network-policy.yaml` (`standard`, any enforcing CNI) or `ddot/host-profiler-cilium-network-policy.yaml` (`cilium`, FQDN-scoped egress).
+The host profiler is opt-in because its pods need more privileges than the other OpenTelemetry Collectors. To enable it, set `DD_HOST_PROFILER_ENABLED=true` before you run the installer. The installer then also applies `ddot/host-profiler-rbac-values.yaml` and, on clusters that enforce NetworkPolicy, the policy that `DD_HOST_PROFILER_NETWORK_POLICY` selects: `ddot/host-profiler-network-policy.yaml` (`standard`, any enforcing CNI) or `ddot/host-profiler-cilium-network-policy.yaml` (`cilium`, FQDN-scoped egress).
 
 ## Cluster name detection
 
-For EKS, AKS, and GKE, the installer enables the corresponding resource-detection preset in both collectors. The
-OpenTelemetry Collector then automatically populates `k8s.cluster.name`, unless `K8S_CLUSTER_NAME` is set.
+For EKS, AKS, and GKE, the installer enables the corresponding resource-detection preset in both OpenTelemetry
+Collectors. The OpenTelemetry Collector then automatically populates `k8s.cluster.name`, unless `K8S_CLUSTER_NAME` is
+set.
 
  For other Kubernetes platforms, the
 installer sets `resourceAttributes.k8s.cluster.name` to `K8S_CLUSTER_NAME` if that variable is set.
@@ -171,14 +172,14 @@ Nothing is sent on `ddog-gov.com` sites.
 
 ## Resource allocation
 
-Both collectors default to `500m` CPU / `1Gi` memory limits and `200m` CPU / `500Mi` memory requests. Scale up for large clusters.
+Both OpenTelemetry Collectors default to `500m` CPU / `1Gi` memory limits and `200m` CPU / `500Mi` memory requests. Scale up for large clusters.
 
 ## Chart version
 
 Verified against:
 
 - `opentelemetry-kube-stack` chart `>= 0.29.0`
-- Collector image `otel/opentelemetry-collector-contrib >= 0.165.0` (set in the values files under `opentelemetry-operator.manager.collectorImage`)
+- Upstream OpenTelemetry Collector Contrib image `otel/opentelemetry-collector-contrib >= 0.165.0` (set in the values files under `opentelemetry-operator.manager.collectorImage`)
 
 [chart]: https://github.com/open-telemetry/opentelemetry-helm-charts/tree/main/charts/opentelemetry-kube-stack
 [cm]: https://cert-manager.io/docs/installation/
@@ -189,8 +190,8 @@ Verified against:
 
 ### OpenTelemetry Operator Internal Metrics
 
-The `cluster` collector scrapes the operator manager's own Prometheus metrics via the `prometheus/otel_operator`
-receiver (`values.yaml`, `collectors.cluster.config.receivers`).
+The `cluster` OpenTelemetry Collector scrapes the operator manager's own Prometheus metrics via the
+`prometheus/otel_operator` receiver (`values.yaml`, `collectors.cluster.config.receivers`).
 
 As of v0.154.0 of the OpenTelemetry Operator, like any [controller-runtime][controller-runtime]-based operator, the
 manager exposes the standard controller-runtime metrics registry (documented in the
@@ -229,9 +230,9 @@ kube-rbac-proxy sits in front of the metrics endpoint and, for any HTTP client t
 TokenReview/SubjectAccessReview endpoints to authenticate the caller and authorize the request (see
 [kube-rbac-proxy's authentication/authorization docs][kube-rbac-proxy-auth]). The `prometheus/otel_operator` scrape
 config (`values.yaml`, `collectors.cluster.config.receivers`) satisfies this by setting `scheme: https`,
-`bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token` (the Collector pod's own ServiceAccount
-token, mounted automatically), and `tls_config.insecure_skip_verify: true` since kube-rbac-proxy's default
-self-signed serving certificate isn't in the scraper's trust store.
+`bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token` (the OpenTelemetry Collector pod's own
+ServiceAccount token, mounted automatically), and `tls_config.insecure_skip_verify: true` since kube-rbac-proxy's
+default self-signed serving certificate isn't in the scraper's trust store.
 
 [controller-runtime]: https://github.com/kubernetes-sigs/controller-runtime
 [kubebuilder-metrics]: https://book.kubebuilder.io/reference/metrics-reference

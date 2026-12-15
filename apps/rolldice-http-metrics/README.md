@@ -152,17 +152,17 @@ The application generates:
 
 ## Troubleshooting
 
-### Collector not sending data
+### OpenTelemetry Collector not sending data
 1. Verify `DD_API_KEY` is set correctly
 2. Check `DD_SITE` matches your Datadog region
-3. Review collector logs: `docker-compose logs otelcol`
+3. Review OpenTelemetry Collector logs: `docker-compose logs otelcol`
 
 ### Services not connecting
 - Ensure all services are healthy: `docker-compose ps`
 - Check service logs for connection errors
 
 ### No metrics in Datadog
-- Verify the collector is running and healthy
+- Verify the OpenTelemetry Collector is running and healthy
 - Check that metrics are being generated: `docker-compose logs game_controller`
 - Ensure your API key has the correct permissions
 

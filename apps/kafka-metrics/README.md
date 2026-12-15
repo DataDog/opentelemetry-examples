@@ -30,9 +30,9 @@ This examples collects kafka metrics using the kafka metrics receiver and the JM
 - `docker-compose.jmxmetricsgatherer.yaml` showcases how to collect the JMX Based kafka metrics using the JMX Metrics Gatherer.
 <img src="/apps/kafka-metrics/assets/jmxmetricsgatherer.png" alt="OpenTelemetry Kafka metrics via jmx metrics gatherer" style="width:70%;">
 
-Both have a collector using the kafka metrics receiver.
+Both have an OpenTelemetry Collector using the kafka metrics receiver.
 
-In addition, the producer and consumer send logs via the OTLP exporter to the Collector. These logs are tagged by `source:kafka` by an attributes processor, and will show up in the "Kafka, Zookeeper and Kafka Consumer Overview" OOTB Dashboard.
+In addition, the producer and consumer send logs via the OTLP exporter to the OpenTelemetry Collector. These logs are tagged by `source:kafka` by an attributes processor, and will show up in the "Kafka, Zookeeper and Kafka Consumer Overview" OOTB Dashboard.
 
 
 *Note:* Metrics `kafka.request.fetch_follower.time.avg`, `kafka.request.fetch_consumer.time.avg`, and `kafka.request.produce.time.avg` will be missing until v1.33.0 of [opentelemetry-jmx-metrics](https://github.com/open-telemetry/opentelemetry-java-contrib/releases) is released.
@@ -45,26 +45,26 @@ export DD_API_KEY=xx
 
 *JMX RECEIVER:*
 
-Bring up the client, server & collector:
+Bring up the client, server & OpenTelemetry Collector:
 ```
 docker-compose -f docker-compose.jmxreceiver.yaml build
 docker-compose -f docker-compose.jmxreceiver.yaml up
 ```
 
-Spin down the client, server & collector:
+Spin down the client, server & OpenTelemetry Collector:
 ```
 docker -f docker-compose.jmxreceiver.yaml compose down || Ctrl+C
 ```
 
 *JMX METRICS GATHERER:*
 
-Bring up the client, server, collector and JMX Metrics Gatherer:
+Bring up the client, server, OpenTelemetry Collector and JMX Metrics Gatherer:
 ```
 docker-compose -f docker-compose.jmxmetricsgatherer.yaml build
 docker-compose -f docker-compose.jmxmetricsgatherer.yaml up
 ```
 
-Spin down the client, server, collector and JMX Metrics Gatherer:
+Spin down the client, server, OpenTelemetry Collector and JMX Metrics Gatherer:
 ```
 docker -f docker-compose.jmxmetricsgatherer.yaml compose down || Ctrl+C
 ```

@@ -46,7 +46,8 @@ kubectl create secret generic datadog-secret \
   --from-literal=api-key=your-datadog-api-key
 ```
 
-This secret is referenced by both the OTel collector and the Datadog agent. It must exist before installing the chart.
+This secret is referenced by both the OpenTelemetry Collector and the Datadog Agent. It must exist before installing the
+chart.
 
 ### 2. Install the Chart
 
@@ -98,7 +99,7 @@ curl -X POST http://localhost:5002/play_game \
 | File | Purpose |
 |------|---------|
 | `values.yaml` | Defaults |
-| `values-deploy.yaml` | EKS deployment with ECR images and Datadog agent enabled |
+| `values-deploy.yaml` | EKS deployment with ECR images and the Datadog Agent enabled |
 | `values-exponential.yaml` | Exponential histogram variant |
 | `values-old-conventions.yaml` | Old OTel HTTP semantic conventions |
 | `values-spanmetricsconnector.yaml` | Span metrics connector variant |
@@ -126,14 +127,14 @@ kubectl get pods -l app.kubernetes.io/instance=rolldice
 # Game controller
 kubectl logs -l app.kubernetes.io/name=game-controller
 
-# OTel collector
+# OpenTelemetry Collector
 kubectl logs -l app.kubernetes.io/name=otelcol
 
 # Load generator
 kubectl logs -l app.kubernetes.io/name=load-generator
 ```
 
-### Check OTel collector config
+### Check the OpenTelemetry Collector config
 ```bash
 kubectl get configmap rolldice-otel-config -o yaml
 ```
