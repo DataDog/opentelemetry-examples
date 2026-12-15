@@ -128,6 +128,29 @@ Run the coding agent from the repository that owns the applications and deployme
    indexed `--set` flags, such as `--set agents.containers.otelAgent.env[0].name=...`, add the new items with the next
    indexes in the same place, instead of in a values file: Helm merges an indexed `--set` into the item of the same
    index of the values files, and mixes the fields of both items.
+   After every change to an OpenTelemetry Collector configuration, render it, and check that every component a
+   pipeline or `service.extensions` uses is declared, and that every declared component is used. An OpenTelemetry
+   Collector doesn't start when a pipeline uses a component that the configuration doesn't declare, for example after
+   removing a processor's definition and keeping its entry in a pipeline. Render the configuration with `helm template`
+   for the Helm charts, or `kubectl kustomize` for Kustomize, and convert each `OpenTelemetryCollector` document to
+   JSON. After the rollout, `kubectl get opentelemetrycollector <name> -o json` gives the same JSON. This command
+   prints the components used but not declared, then the components declared but not used, and nothing when there are
+   none:
+
+   ```sh
+   jq -r '.spec.config as $c
+     | ([$c.service.pipelines // {} | .[] | (.receivers, .processors, .exporters)[]?] + ($c.service.extensions // [])) as $used
+     | (["receivers", "processors", "connectors", "exporters", "extensions"] | map(. as $k | $c[$k] // {} | keys) | add) as $declared
+     | (($used - $declared | unique)[] | "\(.): used, not declared"),
+       (("receivers", "processors", "connectors", "exporters", "extensions") as $k | ($c[$k] // {} | keys[]) as $n
+         | select($used | index($n) | not) | "\($k): \($n) declared, not used")' collector.json
+   ```
+
+   Fix every component used but not declared before deploying. A component declared but not used doesn't stop the
+   OpenTelemetry Collector, which doesn't start it: remove it, add it to the pipeline it belongs to, or keep it on
+   purpose, such as a `debug` exporter kept for troubleshooting, and say so in the report. With the OpenTelemetry
+   Collector Helm chart or raw OpenTelemetry Collector YAML, convert the OpenTelemetry Collector configuration to JSON,
+   and replace `.spec.config` with `.` in the command.
 5. **Use placeholders for unknown values.** List every placeholder in the report. Reference Kubernetes Secrets for API
    and application keys.
 6. **Use current reference versions.** Read image versions from [`values.yaml`][values] and
@@ -143,6 +166,13 @@ Run the coding agent from the repository that owns the applications and deployme
    missing value. Report a change that another repository or team owns as `blocked`, with the owner and the change
    needed, for example "base image: remove `${JAVA_TOOL_OPTIONS}` from the `java` command of the startup script
    (S-09)", instead of skipping it.
+   When every rule is `already satisfied`, change nothing: report that the setup already follows this guide, and list
+   the optional changes as proposals for the user to accept. For example, these changes are optional:
+   - setting `k8s.cluster.name` explicitly when the resource detection preset of EKS, GKE, or AKS discovers it
+     ([C-10](#c-10-use-the-same-kubernetes-cluster-name-everywhere));
+   - changing the default site of `${env:DD_SITE:-datadoghq.com}` when a Secret already sets `DD_SITE`
+     ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter));
+   - adding resource attributes, annotations, or documentation that no rule requires.
 
 ### Install on a Kubernetes cluster without DDOT components
 
@@ -1472,6 +1502,13 @@ outside Kubernetes: see
 - **Conflicts:**
   - When the user already runs one of these setups, keep it, and report the level it corresponds to and its limits,
     instead of migrating it without the user's approval.
+  - A request to move to DDOT, or to adapt the setup to DDOT as the prompt of the
+    [instructions for coding agents](#instructions-for-coding-agents) asks, is that approval for the OpenTelemetry
+    Collectors that run the upstream OpenTelemetry Collector Contrib image: move them to the DDOT Collector with the
+    **Fix** above, and keep their deployment and their configuration. Keep the upstream OpenTelemetry Collector Contrib
+    image only for a reason that the user gives, such as a policy that allows only upstream OpenTelemetry components,
+    and report that reason. Updating the version of the upstream OpenTelemetry Collector Contrib image doesn't move it
+    to the DDOT Collector.
   - When the user only runs a Datadog Agent, without an OpenTelemetry Collector, ask the user before adopting level 1.
     With level 1 and [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors), the OpenTelemetry
     Collectors collect the Kubernetes metrics and the pod logs instead of the Datadog Agent, with different tags, which
@@ -1512,14 +1549,20 @@ outside Kubernetes: see
     when you move this collection to the OpenTelemetry Collectors.
 
     Render the chart before deploying, and check that every component the `daemon` OpenTelemetry Collector declares is
-    used by a pipeline. On the rendered `OpenTelemetryCollector` resource as JSON, such as the `daemon` document of
-    `helm template` converted to JSON, or `kubectl get opentelemetrycollector <helm-release-name>-daemon -o json` after
-    the rollout, this prints the unused components, and nothing when there are none:
+    used by a pipeline, and that every component its pipelines use is declared: when you remove an entry of the table
+    above, remove both its definition and its entries in the pipelines. On the rendered `OpenTelemetryCollector`
+    resource as JSON, such as the `daemon` document of `helm template` converted to JSON, or
+    `kubectl get opentelemetrycollector <helm-release-name>-daemon -o json` after the rollout, this prints the
+    components used but not declared, then the unused components, and nothing when there are none
+    ([instructions for coding agents](#instructions-for-coding-agents), step 4):
 
     ```sh
-    jq -r '.spec.config as $c | ($c.service.pipelines | [.[] | (.receivers, .processors, .exporters)[]?]) as $used
-      | ("receivers", "processors", "connectors", "exporters") as $k | ($c[$k] // {} | keys[]) as $n
-      | select($used | index($n) | not) | "\($k): \($n) declared, not used"' daemon-collector.json
+    jq -r '.spec.config as $c
+      | ([$c.service.pipelines // {} | .[] | (.receivers, .processors, .exporters)[]?] + ($c.service.extensions // [])) as $used
+      | (["receivers", "processors", "connectors", "exporters", "extensions"] | map(. as $k | $c[$k] // {} | keys) | add) as $declared
+      | (($used - $declared | unique)[] | "\(.): used, not declared"),
+        (("receivers", "processors", "connectors", "exporters", "extensions") as $k | ($c[$k] // {} | keys[]) as $n
+          | select($used | index($n) | not) | "\($k): \($n) declared, not used")' daemon-collector.json
     ```
 
     Also set `collectors.daemon.presets.logsCollection.storeCheckpoints: false`, which this repository's
