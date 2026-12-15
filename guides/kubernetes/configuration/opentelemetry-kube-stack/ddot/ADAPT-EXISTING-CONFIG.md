@@ -128,22 +128,37 @@ Run the coding agent from the repository that owns the applications and deployme
    indexed `--set` flags, such as `--set agents.containers.otelAgent.env[0].name=...`, add the new items with the next
    indexes in the same place, instead of in a values file: Helm merges an indexed `--set` into the item of the same
    index of the values files, and mixes the fields of both items.
-   After every change to an OpenTelemetry Collector configuration, render it, and check that every component a
-   pipeline or `service.extensions` uses is declared, and that every declared component is used. An OpenTelemetry
+   After every change to an OpenTelemetry Collector configuration, render it, and check that every component a pipeline
+   or `service.extensions` uses is declared with its kind, and that every declared component is used. An OpenTelemetry
    Collector doesn't start when a pipeline uses a component that the configuration doesn't declare, for example after
-   removing a processor's definition and keeping its entry in a pipeline. Render the configuration with `helm template`
-   for the Helm charts, or `kubectl kustomize` for Kustomize, and convert each `OpenTelemetryCollector` document to
-   JSON. After the rollout, `kubectl get opentelemetrycollector <name> -o json` gives the same JSON. This command
-   prints the components used but not declared, then the components declared but not used, and nothing when there are
-   none:
+   removing a processor's definition and keeping its entry in a pipeline. Check each kind separately: a receiver and an
+   exporter can have the same name, such as `otlp`, and a pipeline's receivers and exporters can also be connectors,
+   which must be used both as an exporter and as a receiver. Render the configuration with `helm template` for the Helm
+   charts, or `kubectl kustomize` for Kustomize, and convert each `OpenTelemetryCollector` document to JSON. After the
+   rollout, `kubectl get opentelemetrycollector <name> -o json` gives the same JSON. This command prints the components
+   used but not declared, with their pipeline and kind, then the components declared but not used, and the connectors
+   not used both as an exporter and as a receiver, and nothing when there are none:
 
    ```sh
    jq -r '.spec.config as $c
-     | ([$c.service.pipelines // {} | .[] | (.receivers, .processors, .exporters)[]?] + ($c.service.extensions // [])) as $used
-     | (["receivers", "processors", "connectors", "exporters", "extensions"] | map(. as $k | $c[$k] // {} | keys) | add) as $declared
-     | (($used - $declared | unique)[] | "\(.): used, not declared"),
-       (("receivers", "processors", "connectors", "exporters", "extensions") as $k | ($c[$k] // {} | keys[]) as $n
-         | select($used | index($n) | not) | "\($k): \($n) declared, not used")' collector.json
+     | ($c.service.pipelines // {}) as $p
+     | def decl($k): $c[$k] // {} | keys;
+       def uses($f): [$p[] | .[$f][]?] | unique;
+       ($p | to_entries[] | .key as $n | .value
+         | (.receivers[]? | select(. as $x | decl("receivers") + decl("connectors") | index($x) | not)
+             | "\($n): receiver \(.) used, not declared"),
+           (.processors[]? | select(. as $x | decl("processors") | index($x) | not)
+             | "\($n): processor \(.) used, not declared"),
+           (.exporters[]? | select(. as $x | decl("exporters") + decl("connectors") | index($x) | not)
+             | "\($n): exporter \(.) used, not declared")),
+       (($c.service.extensions // [])[] | select(. as $x | decl("extensions") | index($x) | not)
+         | "service.extensions: \(.) used, not declared"),
+       (("receivers", "processors", "exporters") as $k | decl($k)[] | select(. as $x | uses($k) | index($x) | not)
+         | "\($k): \(.) declared, not used"),
+       (decl("connectors")[] | select(. as $x | (uses("exporters") | index($x)) and (uses("receivers") | index($x)) | not)
+         | "connectors: \(.) not used as both an exporter and a receiver"),
+       (decl("extensions")[] | select(. as $x | $c.service.extensions // [] | index($x) | not)
+         | "extensions: \(.) declared, not used")' collector.json
    ```
 
    Fix every component used but not declared before deploying. A component declared but not used doesn't stop the
@@ -1526,11 +1541,12 @@ outside Kubernetes: see
   - A request to move to DDOT, or to adapt the setup to DDOT as the prompt of the
     [instructions for coding agents](#instructions-for-coding-agents) asks, is that approval for the OpenTelemetry
     Collectors that run the upstream OpenTelemetry Collector Contrib image: move them to the DDOT Collector with the
-    **Fix** above, and keep their deployment and their configuration. Keep the upstream OpenTelemetry Collector Contrib
-    image only for a reason that the user gives, such as a policy that allows only upstream OpenTelemetry components,
-    or for a component of its configuration that the DDOT Collector doesn't include (see the **Fix**), and report
-    that reason. Updating the version of the upstream OpenTelemetry Collector Contrib image doesn't move it
-    to the DDOT Collector.
+    **Fix** above, and keep their deployment and their configuration. First, run the component check of the **Fix**:
+    an OpenTelemetry Collector whose configuration uses a component that the DDOT Collector doesn't include keeps the
+    upstream OpenTelemetry Collector Contrib image, whatever the request, because the DDOT Collector wouldn't start.
+    Report its missing components. Otherwise, keep the upstream OpenTelemetry Collector Contrib image only for a reason
+    that the user gives, such as a policy that allows only upstream OpenTelemetry components, and report that reason.
+    Updating the version of the upstream OpenTelemetry Collector Contrib image doesn't move it to the DDOT Collector.
   - When the user only runs a Datadog Agent, without an OpenTelemetry Collector, ask the user before adopting level 1.
     With level 1 and [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors), the OpenTelemetry
     Collectors collect the Kubernetes metrics and the pod logs instead of the Datadog Agent, with different tags, which
@@ -1575,16 +1591,29 @@ outside Kubernetes: see
     above, remove both its definition and its entries in the pipelines. On the rendered `OpenTelemetryCollector`
     resource as JSON, such as the `daemon` document of `helm template` converted to JSON, or
     `kubectl get opentelemetrycollector <helm-release-name>-daemon -o json` after the rollout, this prints the
-    components used but not declared, then the unused components, and nothing when there are none
-    ([instructions for coding agents](#instructions-for-coding-agents), step 4):
+    components used but not declared, with their pipeline and kind, then the unused components, and nothing when
+    there are none ([instructions for coding agents](#instructions-for-coding-agents), step 4):
 
     ```sh
     jq -r '.spec.config as $c
-      | ([$c.service.pipelines // {} | .[] | (.receivers, .processors, .exporters)[]?] + ($c.service.extensions // [])) as $used
-      | (["receivers", "processors", "connectors", "exporters", "extensions"] | map(. as $k | $c[$k] // {} | keys) | add) as $declared
-      | (($used - $declared | unique)[] | "\(.): used, not declared"),
-        (("receivers", "processors", "connectors", "exporters", "extensions") as $k | ($c[$k] // {} | keys[]) as $n
-          | select($used | index($n) | not) | "\($k): \($n) declared, not used")' daemon-collector.json
+      | ($c.service.pipelines // {}) as $p
+      | def decl($k): $c[$k] // {} | keys;
+        def uses($f): [$p[] | .[$f][]?] | unique;
+        ($p | to_entries[] | .key as $n | .value
+          | (.receivers[]? | select(. as $x | decl("receivers") + decl("connectors") | index($x) | not)
+              | "\($n): receiver \(.) used, not declared"),
+            (.processors[]? | select(. as $x | decl("processors") | index($x) | not)
+              | "\($n): processor \(.) used, not declared"),
+            (.exporters[]? | select(. as $x | decl("exporters") + decl("connectors") | index($x) | not)
+              | "\($n): exporter \(.) used, not declared")),
+        (($c.service.extensions // [])[] | select(. as $x | decl("extensions") | index($x) | not)
+          | "service.extensions: \(.) used, not declared"),
+        (("receivers", "processors", "exporters") as $k | decl($k)[] | select(. as $x | uses($k) | index($x) | not)
+          | "\($k): \(.) declared, not used"),
+        (decl("connectors")[] | select(. as $x | (uses("exporters") | index($x)) and (uses("receivers") | index($x)) | not)
+          | "connectors: \(.) not used as both an exporter and a receiver"),
+        (decl("extensions")[] | select(. as $x | $c.service.extensions // [] | index($x) | not)
+          | "extensions: \(.) declared, not used")' daemon-collector.json
     ```
 
     Also set `collectors.daemon.presets.logsCollection.storeCheckpoints: false`, which this repository's
