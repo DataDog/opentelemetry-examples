@@ -7,7 +7,7 @@ import sys
 import structlog
 from confluent_kafka import Consumer
 from opentelemetry import context as otel_context
-from opentelemetry import propagate, trace
+from opentelemetry import metrics, propagate, trace
 from opentelemetry.trace import SpanKind
 
 
@@ -49,6 +49,17 @@ KAFKA_TOPIC = os.environ.get("KAFKA_TOPIC", "orders")
 KAFKA_CONSUMER_GROUP = "fraud-detection"
 
 tracer = trace.get_tracer(__name__)
+meter = metrics.get_meter(__name__)
+
+# Business metric ported from the OpenTelemetry Demo's fraud-detection service (demo.business.orders in
+# src/fraud-detection/src/main/java/frauddetection/OrderMetrics.java), with this repository's store. prefix.
+# The OpenTelemetry Demo also records demo.business.sales, the value of the ordered products: it isn't ported because
+# the orders that checkout publishes here have no items.
+orders_counter = meter.create_counter(
+    "store.business.orders",
+    unit="{order}",
+    description="Number of processed orders",
+)
 
 
 def _extract_context(message) -> otel_context.Context:
@@ -60,6 +71,7 @@ def _extract_context(message) -> otel_context.Context:
 def check_order(order: dict) -> int:
     fraud_score = random.randrange(100)
     trace.get_current_span().set_attribute("store.fraud_detection.fraud_score", fraud_score)
+    orders_counter.add(1)
     logger.info(
         "check_order",
         order_id=order.get("order_id"),

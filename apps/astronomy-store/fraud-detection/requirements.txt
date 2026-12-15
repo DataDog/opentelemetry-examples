@@ -1,3 +1,9 @@
 confluent-kafka==2.15.1
 opentelemetry-api==1.45.2
+# OTLP metrics exporter for the OpenTelemetry Metrics API (store.business.orders): the DDOT SDK for Python (ddtrace,
+# injected by the OpenTelemetry Operator) doesn't bundle it, and logs "Install opentelemetry-exporter-otlp ... before
+# enabling OTLP metrics export" without it. The HTTP exporter is enough with OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf,
+# which the Operator's Python injection sets. Keep the version of opentelemetry-api above.
+# OTEL-3518 tracks bundling the exporter in the DDOT SDK for Python: once fixed, remove this line and its comment.
+opentelemetry-exporter-otlp-proto-http==1.45.2
 structlog==25.4.0

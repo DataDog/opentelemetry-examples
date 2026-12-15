@@ -16,7 +16,10 @@ import org.springframework.web.server.ResponseStatusException;
 import dev.openfeature.sdk.Client;
 import dev.openfeature.sdk.MutableContext;
 
+import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.api.metrics.LongCounter;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.semconv.incubating.UserIncubatingAttributes;
 
@@ -38,6 +41,19 @@ public class AdController {
     // their ad requests fail. Roll it out to some users to demo how an observability backend correlates an error rate
     // increase with a flag rollout.
     private static final String AD_FAILURE_FLAG = "ad-failure";
+
+    // Metric ported from the OpenTelemetry Demo's ad service (demo.ad.requests in
+    // src/ad/src/main/java/oteldemo/AdService.java), with this repository's store. prefix.
+    // store.ad.request_type: TARGETED when the request has context keys, NOT_TARGETED otherwise.
+    // store.ad.response_type: TARGETED when products match the context keys, DEFAULT when the default ads are served
+    // (the OpenTelemetry Demo serves random ads instead, with the RANDOM value).
+    private static final AttributeKey<String> AD_REQUEST_TYPE = AttributeKey.stringKey("store.ad.request_type");
+    private static final AttributeKey<String> AD_RESPONSE_TYPE = AttributeKey.stringKey("store.ad.response_type");
+    private static final LongCounter AD_REQUESTS = GlobalOpenTelemetry.getMeter("com.astronomystore.ad")
+            .counterBuilder("store.ad.requests")
+            .setDescription("Counts ad requests by request and response type")
+            .setUnit("{request}")
+            .build();
 
     private final JdbcTemplate jdbcTemplate;
     private final Client featureFlags;
@@ -77,13 +93,18 @@ public class AdController {
                     key);
             ads.addAll(matched);
         }
+        String requestType = keys.length > 0 ? "TARGETED" : "NOT_TARGETED";
+        String responseType = ads.isEmpty() ? "DEFAULT" : "TARGETED";
         if (ads.isEmpty()) {
             ads.addAll(DEFAULT_ADS);
         }
+        AD_REQUESTS.add(1, Attributes.of(AD_REQUEST_TYPE, requestType, AD_RESPONSE_TYPE, responseType));
 
         Span span = Span.current();
         span.setAttribute(AttributeKey.stringArrayKey("store.ad.context_keys"), List.of(keys));
         span.setAttribute(AttributeKey.longKey("store.ad.count"), (long) ads.size());
+        span.setAttribute(AD_REQUEST_TYPE, requestType);
+        span.setAttribute(AD_RESPONSE_TYPE, responseType);
         if (userId != null) {
             span.setAttribute(UserIncubatingAttributes.USER_ID, userId);
         }
