@@ -1453,8 +1453,29 @@ outside Kubernetes: see
     ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)). Levels 1 and 2 can use it, but
     level 3 can't.
 - **Fix, to move existing OpenTelemetry Collectors to the DDOT Collector at level 1:** when the OpenTelemetry
-  Collectors run the upstream OpenTelemetry Collector Contrib image, keep their deployment and their configuration,
-  and change the following:
+  Collectors run the upstream OpenTelemetry Collector Contrib image, keep their deployment and their configuration.
+  First, check that the DDOT Collector includes every component of their configuration: receivers, processors,
+  exporters, connectors, and extensions. The [DDOT Collector's included components][dd-ddot-collector-components]
+  list them per DDOT Collector version, from the [manifest][ddot-manifest] of the version, which doesn't list the
+  Datadog exporter and connector, and some have an "available since version" note. Compare them with the version of
+  the DDOT Collector image in [`values.yaml`][values]. The configuration uses type names and the list uses module
+  names: remove the underscores of the type name and add the component kind, for example `k8s_attributes` is the
+  `k8sattributesprocessor` and `otlp_http` is the `otlphttpexporter`. Exceptions: `otlp_grpc` is the `otlpexporter`,
+  and `file_storage` is the `storage/filestorage` extension. With the rendered configuration of each OpenTelemetry
+  Collector converted to JSON, as in step 4 of the [instructions for coding agents](#instructions-for-coding-agents),
+  this command lists the component types:
+
+  ```sh
+  jq -r '.spec.config as $c | ("receivers", "processors", "connectors", "exporters", "extensions") as $k
+    | ($c[$k] // {} | keys[] | split("/")[0]) as $t | "\($k): \($t)"' collector.json | sort -u
+  ```
+
+  The DDOT Collector doesn't start when its configuration uses a component that it doesn't include, with
+  `'<kind>' unknown type: "<name>"`: for example, the DDOT Collector 7.86.0 has neither the `forward` connector nor
+  the `delta_to_cumulative` processor (OTEL-3519, and [C-06](#c-06-convert-cumulative-metrics-to-delta)). For an
+  OpenTelemetry Collector whose configuration uses a missing component, keep the upstream OpenTelemetry Collector
+  Contrib image, and report the missing components to the user, with the options: a configuration without them, or
+  [custom components][dd-ddot-collector-custom-components]. Then change the following:
   1. **The image.** Take the DDOT Collector's repository and tag from [`values.yaml`][values]. With the OpenTelemetry
      Kube Stack Helm chart, set `opentelemetry-operator.manager.collectorImage`, which the OpenTelemetry Operator
      uses for every `OpenTelemetryCollector` that doesn't set its own image. With `OpenTelemetryCollector`
@@ -1507,7 +1528,8 @@ outside Kubernetes: see
     Collectors that run the upstream OpenTelemetry Collector Contrib image: move them to the DDOT Collector with the
     **Fix** above, and keep their deployment and their configuration. Keep the upstream OpenTelemetry Collector Contrib
     image only for a reason that the user gives, such as a policy that allows only upstream OpenTelemetry components,
-    and report that reason. Updating the version of the upstream OpenTelemetry Collector Contrib image doesn't move it
+    or for a component of its configuration that the DDOT Collector doesn't include (see the **Fix**), and report
+    that reason. Updating the version of the upstream OpenTelemetry Collector Contrib image doesn't move it
     to the DDOT Collector.
   - When the user only runs a Datadog Agent, without an OpenTelemetry Collector, ask the user before adopting level 1.
     With level 1 and [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors), the OpenTelemetry
@@ -3780,6 +3802,8 @@ does not appear.
 [dd-otlp-ingest]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/?tab=kubernetesoperator
 [dd-ddot-collector-agent]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/install/kubernetes_daemonset/
 [dd-ddot-collector]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/
+[dd-ddot-collector-components]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/#included-components
+[dd-ddot-collector-custom-components]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/custom_components/
 [dd-otlp-ingest-setup]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/
 [dd-container-discovery]: https://docs.datadoghq.com/containers/guide/container-discovery-management/
 [dd-k8s-tags]: https://docs.datadoghq.com/containers/kubernetes/tag/
