@@ -1557,6 +1557,11 @@ variables in the workload container instead of an `Instrumentation` custom resou
   | Node.js  | `otel/autoinstrumentation-nodejs`       | `datadog/dd-otel-autoinstrumentation-js`          |
   | Python   | `otel/autoinstrumentation-python`       | `datadog/dd-otel-autoinstrumentation-python`      |
 
+  The same upstream images are also published as
+  `ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-<language>`, which `instrumentation.<language>.image`
+  in [`../upstream/values.yaml`](../upstream/values.yaml) uses; `otel/autoinstrumentation-<language>` is their copy on
+  Docker Hub. Recognize both as upstream images.
+
 - **Conflicts:** to migrate workloads one at a time, create a second `Instrumentation` custom resource with the DDOT
   SDK images instead of modifying the existing one, and point each migrated workload's annotation at it
   (`<namespace>/<name>`).
@@ -1860,7 +1865,8 @@ the shared `Instrumentation` resource changes only when the user wants the featu
 - **Requirement:** these features need a DDOT SDK: a Datadog SDK that the settings of
   [S-01](#s-01-enable-the-ddot-sdks) activate, including OTLP export and OpenTelemetry semantics
   (`DD_TRACE_OTEL_SEMANTICS_ENABLED=true`). A workload that keeps an upstream OpenTelemetry SDK doesn't have them,
-  and setting their variables has no effect: for example an `otel/autoinstrumentation-*` image
+  and setting their variables has no effect: for example an upstream OpenTelemetry Operator image,
+  `ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-*` or `otel/autoinstrumentation-*`
   ([O-01](#o-01-use-the-ddot-sdk-images-in-the-instrumentation-custom-resource)), the OpenTelemetry SDK for Go of the
   alternative of [O-06](#o-06-instrument-go-applications-at-compile-time), or an upstream OpenTelemetry SDK that the
   application starts in its code. App & API Protection, for example, runs in the Datadog SDK
