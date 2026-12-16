@@ -1696,8 +1696,8 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
     `k8s_attributes` processor set the attributes on the telemetry that the OpenTelemetry Collector collects about
     the pod.
 
-    The `install` script sets `resourceAttributes.k8s.cluster.name` and `deployment.environment.name` with Helm's
-    `--set-string`. When the values go through `envsubst` instead, name the variables, such as
+    The `install` script sets the `k8s.cluster.name` and `deployment.environment.name` entries of `resourceAttributes`
+    with Helm's `--set-string`. When the values go through `envsubst` instead, name the variables, such as
     `envsubst '$CLUSTER_NAME $ENV'`: a bare `envsubst` also replaces the OpenTelemetry Collector's
     `${env:DD_API_KEY}` with an empty string.
 
