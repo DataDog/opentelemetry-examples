@@ -823,10 +823,9 @@ receivers:
     watch_observers: [docker_observer]
     receivers:
       # The services with the Docker labels of Unified Service Tagging. port == 0: the port-less endpoint of
-      # include_all_containers, one per container. The containers that cri-dockerd runs for a Kubernetes cluster on
-      # the same Docker engine (k8s_*) are left out: the cluster's own collection covers them.
+      # include_all_containers, one per container.
       file_log/ust:
-        rule: type == "container" && port == 0 && !(name matches "^k8s_") && labels["com.datadoghq.tags.service"] != ""
+        rule: type == "container" && port == 0 && labels["com.datadoghq.tags.service"] != ""
         config: &file_log
           include:
             - /var/lib/docker/containers/`container_id`/`container_id`-json.log
@@ -850,7 +849,7 @@ receivers:
           datadog.log.source: '`labels["resource.opentelemetry.io/datadog.log.source"]`'
       # The other containers, such as the databases, named after their image
       file_log/other:
-        rule: type == "container" && port == 0 && !(name matches "^k8s_") && labels["com.datadoghq.tags.service"] == ""
+        rule: type == "container" && port == 0 && labels["com.datadoghq.tags.service"] == ""
         config: *file_log
         resource_attributes:
           service.name: '`image`'
@@ -873,13 +872,6 @@ receivers:
       memory: {}
       paging: {}
       processes: {}
-processors:
-  # The metrics of the containers that cri-dockerd runs for a Kubernetes cluster on the same Docker engine
-  filter/k8s_containers:
-    error_mode: ignore
-    metrics:
-      metric:
-        - IsMatch(resource.attributes["container.name"], "^k8s_")
 extensions:
   docker_observer:
     endpoint: unix:///var/run/docker.sock
@@ -893,7 +885,7 @@ service:
     metrics:
       receivers: [otlp, docker_stats, host_metrics]
       # docker_stats and host_metrics send cumulative metrics: cumulative_to_delta after them (C-06)
-      processors: [filter/k8s_containers, resource/global, cumulative_to_delta]
+      processors: [resource/global, cumulative_to_delta]
       exporters: [datadog/exporter]
     logs:
       receivers: [otlp, receiver_creator/logs]
@@ -902,8 +894,9 @@ service:
 ```
 
 This is the configuration of the AWS retail store sample application
-([`src/app/otel-collector-config.yml`][retail-store-compose-dry-run]), without its Jaeger exporter and its parsing of
-the Elastic Common Schema (ECS) log format of Spring Boot. Check these points:
+([`src/app/otel-collector-config.yml`][retail-store-compose-dry-run]), without its Jaeger exporter, its parsing of
+the Elastic Common Schema (ECS) log format of Spring Boot, and its filter of the `k8s_*` containers of Rancher Desktop.
+Check these points:
 
 - **`include_all_containers`:** without it, `docker_observer` creates one endpoint per exposed port, and a container
   with several ports, such as OpenSearch with 9200 and 9600, gets one `file_log` receiver per port, each reading the
@@ -954,11 +947,12 @@ the Elastic Common Schema (ECS) log format of Spring Boot. Check these points:
   Datadog Agent's network check, or `network_mode: host` on the `ddot-collector` service, gives the host's network
   metrics; with `network_mode: host`, the services reach the DDOT Collector through the host's address instead of
   its service name.
-- **Containers of a Kubernetes cluster on the same Docker engine:** Docker Desktop and Rancher Desktop can run a
-  Kubernetes cluster with cri-dockerd on the same Docker engine. Its containers are named `k8s_*`, and the
-  collection of that cluster covers them. Leave them out in the `receiver_creator` rules and with the
-  `filter/k8s_containers` processor, as the example does: otherwise, their logs and metrics get the environment of
-  the application.
+- **A Kubernetes cluster on the same Docker engine:** on a workstation where Kubernetes runs its containers on the
+  Docker engine of the Compose application, such as Rancher Desktop with the `dockerd (moby)` runtime, the containers
+  of the pods appear as `k8s_*`. The cluster's own collection already covers them. Leave them out with
+  `!(name matches "^k8s_")` in the `receiver_creator` rules, and with a `filter` processor on `container.name` in the
+  metrics pipeline. Otherwise, their logs and metrics get the environment of the application. Observed with Rancher
+  Desktop in the dry run (2026-12-16).
 - **Service names of the container logs:** without the Docker labels of Unified Service Tagging, or `DD_SERVICE`,
   the Datadog Agent names the container logs after the image, and the `file_log/other` rule of the example does the
   same.
