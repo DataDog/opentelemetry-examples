@@ -840,63 +840,21 @@ receivers:
               id: container-parser
               format: docker
               add_metadata_from_filepath: false
-            # JSON log lines, here the ECS format of Spring Boot structured logging: the message becomes the body,
-            # the level the severity, and the trace and span IDs stay as attributes. Datadog reads a `log` attribute
-            # as the message, so the ECS `log` object is removed.
-            - type: json_parser
-              id: app-json-parser
-              if: body matches "^\\s*\\{"
-              parse_from: body
-              parse_to: attributes.app_log
-              timestamp:
-                parse_from: attributes.app_log.@timestamp
-                layout_type: gotime
-                layout: "2006-01-02T15:04:05.999999999Z07:00"
-              severity:
-                parse_from: attributes.app_log.log.level
-              on_error: send_quiet
-            - type: move
-              id: app-json-message
-              if: attributes["app_log"]?.message != nil
-              from: attributes.app_log.message
-              to: body
-            - type: move
-              id: app-json-logger
-              if: attributes["app_log"]?.log?.logger != nil
-              from: attributes.app_log.log.logger
-              to: attributes["logger.name"]
-            # The ECS fields that are parsed already, or that hold the version of the Spring Boot application
-            - type: remove
-              id: app-json-log
-              if: attributes["app_log"]?.log != nil
-              field: attributes.app_log.log
-            - type: remove
-              id: app-json-service
-              if: attributes["app_log"]?.service != nil
-              field: attributes.app_log.service
-            - type: remove
-              id: app-json-timestamp
-              if: attributes["app_log"] != nil and attributes["app_log"]["@timestamp"] != nil
-              field: attributes.app_log.@timestamp
-            - type: remove
-              id: app-json-ecs
-              if: attributes["app_log"]?.ecs != nil
-              field: attributes.app_log.ecs
-            - type: flatten
-              id: app-json-flatten
-              if: attributes["app_log"] != nil
-              field: attributes.app_log
         resource_attributes:
           # A missing label is an empty string
           service.name: '`labels["com.datadoghq.tags.service"]`'
           service.version: '`labels["com.datadoghq.tags.version"]`'
           deployment.environment.name: '`labels["com.datadoghq.tags.env"]`'
+          # Selects the Datadog log integration pipeline, from the same label as the Kubernetes pod annotation (C-03).
+          # Without the label, the logs get source:otlp_log_ingestion
+          datadog.log.source: '`labels["resource.opentelemetry.io/datadog.log.source"]`'
       # The other containers, such as the databases, named after their image
       file_log/other:
         rule: type == "container" && port == 0 && !(name matches "^k8s_") && labels["com.datadoghq.tags.service"] == ""
         config: *file_log
         resource_attributes:
           service.name: '`image`'
+          datadog.log.source: '`labels["resource.opentelemetry.io/datadog.log.source"]`'
   docker_stats:
     endpoint: unix:///var/run/docker.sock
   host_metrics:
@@ -944,8 +902,8 @@ service:
 ```
 
 This is the configuration of the AWS retail store sample application
-([`src/app/otel-collector-config.yml`][retail-store-compose-dry-run]), without its Jaeger exporter. Check these
-points:
+([`src/app/otel-collector-config.yml`][retail-store-compose-dry-run]), without its Jaeger exporter and its parsing of
+the Elastic Common Schema (ECS) log format of Spring Boot. Check these points:
 
 - **`include_all_containers`:** without it, `docker_observer` creates one endpoint per exposed port, and a container
   with several ports, such as OpenSearch with 9200 and 9600, gets one `file_log` receiver per port, each reading the
@@ -959,19 +917,37 @@ points:
   the DDOT Collector neither reads the files again nor skips lines, as the `logsCollection` preset of the
   OpenTelemetry Collector Helm chart does with `storeCheckpoints`. The read position of a file is stored with the
   endpoint of its container: a container that restarts with another IP address is read again from the beginning.
-- **`source`:** the container logs that the DDOT Collector reads have no `source` tag, so the log pipelines of the
-  Datadog integrations don't apply to them. The Datadog Agent sets `source` from the image name.
-- **JSON logs:** the `container` operator only parses the Docker format. To keep the message, the level, and the
-  trace and span IDs of a JSON log line, add a `json_parser` operator, as the example does. With the ECS format of
-  Spring Boot structured logging, `logging.structured.format.console=ecs`, the level and the logger are in a `log`
-  object, for example `{"log":{"level":"INFO","logger":"..."}}`. Datadog reads a `log` attribute as the message, and
-  stores an empty message: take the severity from `log.level`, move `log.logger` to `logger.name`, and remove the
-  `log` object. Also remove the `service` object, which holds the version of the Spring Boot application, such as
-  `0.0.1-SNAPSHOT`, and the `ecs` object. Adapt the operators to the JSON format of each application.
-- **Operator expressions:** in the `if` expressions of the `file_log` operators, the optional index `?[...]` doesn't
-  parse: write `attributes["a"] != nil and attributes["a"]["b"] != nil`, or the optional field `?.b`, as the example
-  does. A wrong expression stops the `file_log` receivers: the first `startReceiver` error of `receiver_creator/logs`
-  says `failed to compile expression`, and no container log reaches Datadog.
+- **`datadog.log.source`:** the Datadog Agent sets the `source` log tag from the image name, but the container logs
+  that the DDOT Collector reads get `source:otlp_log_ingestion`, so no integration pipeline parses them. Set the
+  `resource.opentelemetry.io/datadog.log.source` label on each Compose service whose logs an integration pipeline
+  parses, with the same value as the pod annotation of
+  [C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs): the language of an application, or
+  the middleware, such as `postgresql`. Docker doesn't interpret this label: the `receiver_creator` rules of the
+  example copy it to the `datadog.log.source` resource attribute, which Datadog maps to the `source` log tag. When a
+  service has a Datadog `com.datadoghq.ad.logs` label with a `source`, such as `'[{"source": "java"}]'`, add this label
+  with the same value: it's the OpenTelemetry equivalent.
+
+  ```yaml
+  services:
+    ads:
+      labels:
+        resource.opentelemetry.io/datadog.log.source: java
+  ```
+
+- **JSON logs:** the `container` operator only parses the Docker format, so a JSON log line reaches Datadog as the log
+  body, and Datadog parses it, as it does for the Datadog Agent. The integration pipeline then maps the field names of
+  the formats it knows: the Java pipeline maps those of the Logstash JSON encoder (`level`, `logger_name`,
+  `thread_name`, `stack_trace`), which Spring Boot structured logging writes with
+  `logging.structured.format.console=logstash`. It doesn't map the ECS format of
+  `logging.structured.format.console=ecs` yet (OTEL-3528): the status stays `info` whatever `log.level` says, and
+  `log.logger` and `error.stack_trace` aren't remapped. For ECS logs, switch the application to the Logstash format,
+  add a custom pipeline in Datadog for `log.level`, `log.logger`, and `error.stack_trace`, or parse them in the DDOT
+  Collector with `json_parser` and `move` operators. Observed on 2026-12-16 with `datadog/ddot-collector:7.86.0` and
+  `datadog.log.source=java`, with one line of each format.
+- **Operator expressions:** when you add operators, in their `if` expressions, the optional index `?[...]` doesn't
+  parse: write `attributes["a"] != nil and attributes["a"]["b"] != nil`, or the optional field `?.b`. A wrong
+  expression stops the `file_log` receivers: the first `startReceiver` error of `receiver_creator/logs` says
+  `failed to compile expression`, and no container log reaches Datadog.
 - **Host network metrics:** the `network` scraper of `host_metrics` reads the network interfaces of the network
   namespace of the DDOT Collector's process, and mounting the host's `/proc` doesn't change it. In a bridge-networked
   Compose service, it would report the interfaces of the DDOT Collector container, so the example leaves it out. The
