@@ -786,6 +786,15 @@ metrics. Tested with the AWS retail store sample application in Docker
 Compose (2026-12-16), with `datadog/ddot-collector:7.86.0` and `gcr.io/datadoghq/agent:7.86.0`: traces, container
 logs with their trace IDs, and container and host metrics reached Datadog.
 
+**Prerequisite:** the `file_log` receivers read the files of Docker's `json-file` logging driver, the default, under
+`/var/lib/docker/containers`. Check the logging driver of each service,
+`docker inspect -f '{{.HostConfig.LogConfig.Type}}' <container>`, and the Docker root directory,
+`docker info -f '{{.DockerRootDir}}'`. When a service uses another logging driver, such as `local` or `journald`,
+the receivers can't read its logs: collect the container logs with a Datadog Agent instead of this option, which
+turns its collection off (**Keep the Datadog Agent's collection** and **When the application has no Datadog Agent**
+above). When the Docker root directory isn't `/var/lib/docker`, mount its `containers` folder and adapt the
+`include` path.
+
 Add these settings to the `ddot-collector` service, and reduce the log and container collection of the `dd-agent`
 service:
 
@@ -3008,10 +3017,12 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   update the `dd-java-agent` version, check that class.
 - **Pin the version:** an image that downloads `dd-java-agent` from a `latest` URL doesn't pin its version: download
   a fixed version.
-- **Memory:** a DDOT SDK Java agent added to a workload that had no Java agent adds non-heap memory. The estimate,
-  about 100 to 150 MiB, isn't measured in this repository. In Docker Compose, the Spring Boot services of the AWS
-  retail store sample application used 200 to 340 MiB more after load with `dd-java-agent` 1.69.1 (2026-12-16), a
-  noisy measurement: the services had no fixed `-Xmx`. A workload that already runs `dd-java-agent` keeps about the
+- **Memory:** a DDOT SDK Java agent added to a workload that had no Java agent adds non-heap memory. In Docker
+  Compose, the Spring Boot services of the AWS retail store sample application used 200 to 340 MiB more after load
+  with `dd-java-agent` 1.69.1 (2026-12-16), from the `docker stats` [before][retail-store-stats-before] and
+  [after][retail-store-stats-after] the switch: `ui` +338 MiB, `cart` +265 MiB, `orders` +206 MiB. It's a noisy
+  measurement: the services had no fixed `-Xmx`, so part of the increase can be heap. Measure again when you update
+  `dd-java-agent`. A workload that already runs `dd-java-agent` keeps about the
   same footprint with the DDOT SDK settings. Check the memory limit of each Java workload against its heap setting,
   such as `-XX:MaxRAMPercentage=75`, and compare the memory usage of the canary workload before and after the
   switch, with `kubectl top pod` or `docker stats`: otherwise, the container can be `OOMKilled` under load.
@@ -4364,6 +4375,8 @@ does not appear.
 [docker-compose-merge]: https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/
 [retail-store-compose-dry-run]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/42edb388e3af3125f004ffa014d6c092f9c0591a/src/app/otel-collector-config.yml
 [retail-store-compose-apm]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/db1449d0e6f90b07e99b8590eaf0d11a989d32ae/out/compose/snapshot/datadog-apm.md
+[retail-store-stats-before]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/zz-migration-debug-output/before/docker-stats.txt
+[retail-store-stats-after]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/zz-migration-debug-output/after/docker-stats.txt
 [dd-java-config]: https://docs.datadoghq.com/tracing/trace_collection/library_config/java/
 [dd-java-otel-env-config]: https://github.com/DataDog/dd-trace-java/blob/v1.69.1/utils/config-utils/src/main/java/datadog/trace/bootstrap/config/provider/OtelEnvironmentConfigSource.java
 [dd-otlp-ingest]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/?tab=kubernetesoperator

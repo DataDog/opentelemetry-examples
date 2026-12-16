@@ -452,7 +452,29 @@ Releases of the `install` script before v0.1.1 disabled the collection of the Ku
 (`eventCollection.collectKubernetesEvents: false`). Since v0.1.1, [`datadog-agent.yaml`](datadog-agent.yaml) enables
 it: Datadog Event Management doesn't handle the events of the OpenTelemetry Collectors
 ([A-01](ADAPT-EXISTING-CONFIG.md#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)). On an
-installation made with an earlier release, enable it.
+installation made with an earlier release, enable it: run the `install` script of v0.1.1 or later, which applies
+`datadog-agent.yaml` again, or set `spec.features.eventCollection.collectKubernetesEvents` to `true` in the `datadog`
+`DatadogAgent` of the `datadog` namespace:
+
+```yaml
+# ddot/datadog-agent.yaml
+kind: "DatadogAgent"
+apiVersion: "datadoghq.com/v2alpha1"
+metadata:
+  name: "datadog"
+  namespace: "datadog"
+spec:
+  features:
+    eventCollection:
+      collectKubernetesEvents: true
+```
+
+With a `DatadogAgent` that you don't manage from a file, the same change as a patch:
+
+```shell
+kubectl patch datadogagent datadog -n datadog --type merge \
+  -p '{"spec":{"features":{"eventCollection":{"collectKubernetesEvents":true}}}}'
+```
 
 On `K8S_CLUSTER_TYPE=other`, `ddot/install` set the Kubernetes cluster name to `unknown-k8s-cluster` when
 `K8S_CLUSTER_NAME` was unset. The `install` script leaves it unset: set `K8S_CLUSTER_NAME` to keep the same name.
