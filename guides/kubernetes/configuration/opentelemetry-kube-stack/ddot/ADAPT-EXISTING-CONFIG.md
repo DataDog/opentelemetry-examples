@@ -42,17 +42,46 @@ Choose the path from what already runs in the environment:
 
 ## Instructions for coding agents
 
-Run the coding agent from the repository that owns the applications and deployment configuration. Give it this prompt:
+Run the coding agent from the repository that owns the applications and deployment configuration.
+
+A coding agent that supports Agent Skills, such as Claude Code, Codex, or Cursor, can use the `dd-apm` skill of
+[datadog-labs/agent-skills](https://github.com/datadog-labs/agent-skills) instead. Its OpenTelemetry on Kubernetes
+sub-skills apply this guide at a pinned revision, and stop for approval at the same points as the prompt below:
+
+```sh
+npx skills add https://github.com/datadog-labs/agent-skills --skill dd-apm --full-depth -y
+```
+
+Otherwise, give the coding agent this prompt:
 
 > [!TIP]
 > ```text
 > Install DDOT, or adapt this repository's applications and telemetry configuration to DDOT, following
 > https://raw.githubusercontent.com/DataDog/opentelemetry-examples/main/guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/ADAPT-EXISTING-CONFIG.md
-> Inspect existing instrumentation first. Prefer OpenTelemetry APIs and standard configuration.
-> Preserve intentional disables and exporters, and report conflicts before changing them.
-> Verify each enabled signal through the OpenTelemetry Collector and in Datadog.
-> Report blocked or untested checks explicitly.
+> The guide is long: read "Instructions for coding agents" first, then only the sections and rules that apply.
+> Work in phases, and stop for my approval after each one:
+> 1. Inventory, read-only: the existing instrumentation, OpenTelemetry Collectors, Datadog Agent, and
+>    OpenTelemetry Operator, who owns each, and the service, env, and version that each workload reports today.
+> 2. Audit against the rules, read-only: propose the changes, and give the status of each DDOT component
+>    that you recommend.
+> 3. Prepare the approved changes in Git, for the repository's own review and delivery. Don't run
+>    kubectl apply, kubectl delete, helm upgrade, or restart pods without my confirmation. Approving a plan
+>    or a dry run doesn't approve a change to the cluster.
+> 4. Roll out one workload at a time, after checking that the OTLP endpoint answers, and verify each enabled
+>    signal through the OpenTelemetry Collector and in Datadog.
+> Prefer OpenTelemetry APIs and standard configuration. Activate each DDOT SDK with all the settings of S-01.
+> Preserve the OpenTelemetry instrumentation, explicit disables, and secondary exporters, and report conflicts
+> before changing them. Never delete an existing operator or its custom resource definitions.
+> Never ask me to paste the Datadog API key, and never write it to files, command lines, or logs: reference a
+> Kubernetes Secret.
+> Report each rule as applied, already satisfied, skipped, or blocked, with the owner of each blocked change,
+> and list the checks that you couldn't run.
 > ```
+
+Statuses to give when recommending DDOT components: the [DDOT SDKs][dd-ddot-sdks] are in Preview, the DDOT Collector
+deployed by the OpenTelemetry Operator is in Public Preview, the DDOT Collector bundled in the Datadog Agent is
+generally available ([DDOT Collector][dd-ddot-collector]), and the DDOT Full Host Profiler, which
+[`INSTALL.md`](INSTALL.md) can install, is in Limited Availability. Update this paragraph when a status changes.
 
 1. **Adapt each application.** Record its starting point, SDK activation, whether application code or an injected SDK
    registers the `TracerProvider`, `MeterProvider`, and `LoggerProvider` and configures their exporters, effective
@@ -3736,6 +3765,7 @@ does not appear.
 [dd-java-config]: https://docs.datadoghq.com/tracing/trace_collection/library_config/java/
 [dd-otlp-ingest]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/?tab=kubernetesoperator
 [dd-ddot-collector-agent]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/install/kubernetes_daemonset/
+[dd-ddot-sdks]: https://docs.datadoghq.com/opentelemetry/instrument/ddot_sdks/
 [dd-ddot-collector]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/
 [dd-otlp-ingest-setup]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/
 [dd-container-discovery]: https://docs.datadoghq.com/containers/guide/container-discovery-management/
