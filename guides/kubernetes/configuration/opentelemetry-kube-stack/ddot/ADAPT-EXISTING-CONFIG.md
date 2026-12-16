@@ -1112,7 +1112,8 @@ Expect these behaviors of Helm and of the `install` script. Observed in the Kube
   `GET https://api.<DD_SITE>/api/v1/validate`, with the key in the `DD-API-KEY` header, returns `200` for a valid key
   of that site, and `403` otherwise ([Validate API key][dd-api-validate]).
 - **Conflicts:** keep the user's other exporters next to it, for example to export to another observability backend
-  too.
+  too. Write the exporter type of an OTLP/HTTP exporter, such as one to Jaeger, as `otlp_http`: `otlphttp` is
+  its deprecated alias ([OTLP/HTTP exporter][otel-otlphttp-exporter]).
 
 ### C-02: Compute APM trace metrics with the Datadog connector, before any sampling
 
@@ -4375,6 +4376,7 @@ does not appear.
 [otel-js-bunyan]: https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/instrumentation-bunyan#log-sending
 [otel-spring-starter-sdk-config]: https://opentelemetry.io/docs/zero-code/java/spring-boot-starter/sdk-configuration/
 [dd-ssi-docker]: https://docs.datadoghq.com/tracing/trace_collection/automatic_instrumentation/single-step-apm/docker/
+[otel-otlphttp-exporter]: https://github.com/open-telemetry/opentelemetry-collector/tree/main/exporter/otlphttpexporter
 [dd-api-validate]: https://docs.datadoghq.com/api/latest/authentication/#validate-api-key
 [docker-compose-merge]: https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/
 [retail-store-compose-dry-run]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/42edb388e3af3125f004ffa014d6c092f9c0591a/src/app/otel-collector-config.yml
