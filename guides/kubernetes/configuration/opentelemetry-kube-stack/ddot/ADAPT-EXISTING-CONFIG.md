@@ -681,9 +681,9 @@ the checks of the middleware, such as PostgreSQL and Redis. Set the DDOT Collect
 ([Configure the DDOT Collector service](#configure-the-ddot-collector-service)).
 
 **When the application has no Datadog Agent.** Without a Datadog Agent, nothing collects the standard output of the
-containers, and the configuration of the DDOT Collector service has no receiver for it. The logs that the SDKs
-don't export over OTLP then don't reach Datadog: for example, the logs of Logback, Log4j 2, and `java.util.logging` with the DDOT SDK Java agent, and
-the logs of the NestJS logger, winston, pino, or bunyan with the DDOT SDK for Node.js
+containers, and the configuration of the DDOT Collector service has no receiver for it. The logs that the SDKs don't
+export over OTLP then don't reach Datadog: for example, the logs of Logback, Log4j 2, and `java.util.logging` with the
+DDOT SDK Java agent, and the logs of the NestJS logger, winston, pino, or bunyan with the DDOT SDK for Node.js
 ([S-10](#s-10-send-each-log-line-to-datadog-once)).
 
 The DDOT SDKs depend more on the collection of the standard output than the upstream OpenTelemetry SDKs do. The
