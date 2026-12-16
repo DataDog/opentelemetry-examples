@@ -28,7 +28,7 @@ collectors:
     config:
       processors:
         resource_detection/env:
-          override: true
+          override: false
           eks:
             resource_attributes:
               host.name:
