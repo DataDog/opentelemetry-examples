@@ -362,7 +362,7 @@ the workload on its current instrumentation. After the switch, check that the SD
 When the application switches from the upstream OpenTelemetry SDKs, the span names and attributes change, also with
 `DD_TRACE_OTEL_SEMANTICS_ENABLED=true`, which covers the HTTP spans
 ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)). For example, observed with `dd-trace-go` v2.12.0 and
-`dd-trace` 6.23.0 in Docker Compose (2026-12-16):
+`dd-trace` 6.27.0 in Docker Compose (2026-12-16):
 
 - the Gin server span of the DDOT SDK for Go is named `GET /catalog/products`, where the upstream OpenTelemetry
   instrumentation of Gin names it `/catalog/products`;
