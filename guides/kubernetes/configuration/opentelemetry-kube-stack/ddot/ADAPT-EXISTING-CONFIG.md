@@ -913,7 +913,6 @@ receivers:
           match_type: strict
       load: {}
       memory: {}
-      network: {}
       paging: {}
       processes: {}
 processors:
@@ -973,6 +972,12 @@ points:
   parse: write `attributes["a"] != nil and attributes["a"]["b"] != nil`, or the optional field `?.b`, as the example
   does. A wrong expression stops the `filelog` receivers: the first `startReceiver` error of `receiver_creator/logs`
   says `failed to compile expression`, and no container log reaches Datadog.
+- **Host network metrics:** the `network` scraper of `host_metrics` reads the network interfaces of the network
+  namespace of the DDOT Collector's process, and mounting the host's `/proc` doesn't change it. In a bridge-networked
+  Compose service, it would report the interfaces of the DDOT Collector container, so the example leaves it out. The
+  Datadog Agent's network check, or `network_mode: host` on the `ddot-collector` service, gives the host's network
+  metrics; with `network_mode: host`, the services reach the DDOT Collector through the host's address instead of
+  its service name.
 - **Containers of a Kubernetes cluster on the same Docker engine:** Docker Desktop and Rancher Desktop can run a
   Kubernetes cluster with cri-dockerd on the same Docker engine. Its containers are named `k8s_*`, and the
   collection of that cluster covers them. Leave them out in the `receiver_creator` rules and with the
@@ -3911,10 +3916,18 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     which [O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector) sets through the `Instrumentation`'s
     `spec.propagators`, a migrated workload stops sending and reading the Datadog headers, but still sends and reads
     `tracecontext`.
-  - `dd-trace-go` v2.12.0 doesn't support `baggage` in `OTEL_PROPAGATORS`: with `tracecontext,baggage`, it logs
-    `Invalid configuration: "baggage" is not supported` at startup, and still propagates `tracecontext`. Observed in
-    Docker Compose with the AWS retail store sample application (2026-12-16). Ignore the message, or leave `baggage`
-    out of `OTEL_PROPAGATORS` for the Go workloads.
+  - `dd-trace-go` v2.12.0 doesn't map `baggage` from `OTEL_PROPAGATORS`: its mapping table only has `tracecontext`,
+    `b3`, `b3multi`, `datadog`, and `none` (`propagationMapping` in
+    [`otelenvconfigsource.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/internal/config/provider/otelenvconfigsource.go)).
+    With `OTEL_PROPAGATORS=tracecontext,baggage`, it logs
+    `Invalid configuration: "baggage" is not supported. This propagation style will be ignored.` at startup,
+    propagates `tracecontext` only, and drops the baggage, observed in Docker Compose with the AWS retail store sample
+    application (2026-12-16). `DD_TRACE_PROPAGATION_STYLE` supports `baggage`
+    ([`textmap.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/ddtrace/tracer/textmap.go)), and takes
+    precedence over `OTEL_PROPAGATORS`: for the Go workloads, set `DD_TRACE_PROPAGATION_STYLE=tracecontext,baggage`,
+    or leave both variables unset so that the default list applies. Workaround: when you update the `dd-trace-go`
+    version, check `propagationMapping`; once it maps `baggage`, remove this item and the
+    `DD_TRACE_PROPAGATION_STYLE` override.
   - **Check the workloads that still run Datadog SDKs:** the traces stay connected when they use the default
     propagation styles, or any list that includes `tracecontext`. Look for `DD_TRACE_PROPAGATION_STYLE`,
     `DD_TRACE_PROPAGATION_STYLE_EXTRACT`, and `DD_TRACE_PROPAGATION_STYLE_INJECT`, and their `-Ddd.trace.propagation.*`
