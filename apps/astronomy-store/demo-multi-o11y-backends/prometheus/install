@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+kubectl create namespace prometheus --dry-run=client -o yaml | kubectl apply -f -
+
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update prometheus-community
+
+helm upgrade --install prometheus prometheus-community/prometheus \
+  --version 31.1.0 \
+  --namespace prometheus \
+  --values "$SCRIPT_DIR/values.yaml" \
+  --wait --timeout 180s
+
+cat <<'EOF2'
+
+Done.
+
+Send OTLP metrics (HTTP, cumulative temporality) to:
+  http://prometheus-server.prometheus.svc.cluster.local:80/api/v1/otlp/v1/metrics
+
+View them in the Prometheus UI:
+  kubectl port-forward -n prometheus svc/prometheus-server 9090:80
+  open http://localhost:9090
+EOF2

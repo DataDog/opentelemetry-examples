@@ -1,4 +1,4 @@
-# Collector Configurations
+# OpenTelemetry Collector Configurations
 
 This folder contains examples of OpenTelemetry Collector configuration files that we support for exporting to Datadog.
 `minimal-config.yaml` and `multiple-pipelines.yaml` are both pipeline configurations with the following flow of data:
@@ -6,7 +6,7 @@ This folder contains examples of OpenTelemetry Collector configuration files tha
 [OTLP Receiver](https://github.com/open-telemetry/opentelemetry-collector/blob/main/receiver/otlpreceiver/README.md) → [Batch Processor](https://github.com/open-telemetry/opentelemetry-collector/blob/main/processor/batchprocessor/README.md) → [Datadog Exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/exporter/datadogexporter)
 
 ## Configuration Files
-These files define [Collector configurations](https://opentelemetry.io/docs/collector/configuration/) that can be used when building or running the Collector.
+These files define [OpenTelemetry Collector configurations](https://opentelemetry.io/docs/collector/configuration/) that can be used when building or running the OpenTelemetry Collector.
 
 ### `minimal-config.yaml`
 This is the minimal pipeline configuration we support for exporting to Datadog. This file defines two pipelines, one for metrics and one for traces.
@@ -15,10 +15,10 @@ This is the minimal pipeline configuration we support for exporting to Datadog. 
 This is a more complicated configuration: it does dual-shipping to EU and US and has two metrics pipelines.
 
 ### `sidecar-config.yaml`
-This example defines a sidecar Collector, that exports data to another Collector.
+This example defines a sidecar OpenTelemetry Collector that exports data to another OpenTelemetry Collector.
 
 ## Deployment Files
-These files define specifications and Collector configurations that can be used in the process of deploying to Kubernetes.
+These files define specifications and OpenTelemetry Collector configurations that can be used in the process of deploying to Kubernetes.
 
 ### `minimal-helm-values.yaml`
 This is an example of a minimal [helm values file](https://helm.sh/docs/chart_template_guide/values_files/) that we support for exporting to Datadog. This file defines a similar pipeline to `minimal-config.yaml` with the addition of the [Resource Detection Processor](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/processor/resourcedetectionprocessor/README.md) and environment variables.

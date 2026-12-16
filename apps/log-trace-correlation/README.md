@@ -1,5 +1,6 @@
 # Trace/Log Correlation Application
-This project consists of a Go client and server instrumented with Opentelemetry with the datadog-agent.
+This project consists of a Go client and server instrumented with OpenTelemetry with the Datadog Agent
+(`datadog-agent`).
 
 No actions are required other than spinning up the containers (see Docker Compose Section), as the client will automatically make `GET /inject` requests every 30 seconds.
 
@@ -13,13 +14,13 @@ Retrieve your API_KEY from datadoghq, and expose your key on the shell:
 export DD_API_KEY=xx
 ```
 
-Bring up the client, server & datadog-agent:
+Bring up the client, server & Datadog Agent (`datadog-agent`):
 ```
 docker-compose build
 docker compose up
 ```
 
-Spin down the client, server & datadog-agent:
+Spin down the client, server & Datadog Agent (`datadog-agent`):
 ```
 docker compose down || Ctrl+C
 ```

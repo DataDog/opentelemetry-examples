@@ -8,7 +8,7 @@ The Datadog exporter is not present in all OpenTelemetry distros, for example, t
 vendor-specific exporters. It is common for people to confuse in which distro our exporter is present.
 
 For example, people may try to use the `otel/opentelemetry-collector` Docker image instead of the `otel/opentelemetry-collector-contrib` image.
-This will make the Collector fail to start.
+This will make the OpenTelemetry Collector fail to start.
 
 ## 2. Forgetting to include defined components in the pipeline
 
