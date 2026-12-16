@@ -756,9 +756,14 @@ Until the user approves the upgrade, keep the workarounds, and report the upgrad
   - **On the DDOT Collector:** the `datadog` connector, which then sends the traces to a second traces pipeline that
     exports them. The connector also feeds the `metrics` pipeline.
 - **Why:** the connector must see 100% of the traces for the APM metrics (requests, errors, latency) to be accurate.
-- **Fix, on the upstream OpenTelemetry Collector Contrib:** keep the dimensions of Datadog's [span metrics connector
-  configuration](https://docs.datadoghq.com/opentelemetry/setup/collector_exporter/#span-metrics-connector), as
-  [`upstream/values.yaml`][upstream-values] does.
+- **Fix, on the upstream OpenTelemetry Collector Contrib:** declare the `span_metrics` connector with all the dimensions
+  below, from `collectors.daemon.config.connectors.span_metrics` in [`upstream/values.yaml`][upstream-values], which
+  follows Datadog's [span metrics connector
+  configuration](https://docs.datadoghq.com/opentelemetry/setup/collector_exporter/#span-metrics-connector). Datadog
+  derives the host tags, peer services, operation names, and resource names of the APM trace metrics from them.
+  `add_resource_attributes` only copies resource attributes, so span attributes such as `operation.name`,
+  `resource.name`, `http.route`, and `http.response.status_code` reach the metrics only as dimensions. Keep the
+  dimensions that an existing `span_metrics` connector already declares, and add the missing ones.
 
   ```yaml
   connectors:
@@ -766,6 +771,53 @@ Until the user approves the upgrade, keep the workarounds, and report the upgrad
     span_metrics:
       aggregation_temporality: AGGREGATION_TEMPORALITY_DELTA
       add_resource_attributes: true
+      histogram:
+        exponential: {}
+        unit: s
+      dimensions:
+        # Unified Service Tagging
+        - name: deployment.environment.name
+        - name: service.version
+        - name: http.response.status_code
+        # Container tags
+        - name: container.id
+        # Host name inference
+        - name: aws.ecs.launchtype
+        - name: aws.ecs.task.arn
+        - name: cloud.provider
+        - name: cloud.account.id
+        - name: host.id
+        - name: host.name
+        - name: k8s.node.name
+        - name: k8s.cluster.name
+        - name: azure.resourcegroup.name
+        # Peer service inference
+        - name: aws.s3.bucket
+        - name: db.namespace
+        - name: messaging.destination.name
+        - name: messaging.system
+        - name: server.address
+        # Operation name inference
+        - name: operation.name
+        - name: http.request.method
+        - name: http.method
+        - name: db.system
+        - name: messaging.operation
+        - name: rpc.system
+        - name: rpc.service
+        - name: faas.invoked_provider
+        - name: faas.invoked_name
+        - name: faas.trigger
+        - name: graphql.operation.type
+        - name: network.protocol.name
+        # Resource name inference
+        - name: resource.name
+        - name: http.route
+        - name: messaging.destination
+        - name: rpc.method
+        - name: graphql.operation.name
+        - name: db.statement
+        - name: db.query.text
   service:
     pipelines:
       traces:
