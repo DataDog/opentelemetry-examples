@@ -55,7 +55,7 @@ npx skills add https://github.com/datadog-labs/agent-skills --skill dd-apm --ful
 Statuses to give when recommending DDOT components: the [DDOT SDKs][dd-ddot-sdks] are in Preview, the
 [DDOT Collector][dd-ddot-collector], which runs without the Datadog Agent, is in Public Preview, the
 [Agent's Collector][dd-agents-collector] (the DDOT Collector bundled in the Datadog Agent) is generally available, and
-the [DDOT Full Host Profiler][dd-full-host-profiler], which [`INSTALL.md`](INSTALL.md) can install, is in Limited
+the [DDOT Full-Host Profiler][dd-full-host-profiler], which [`INSTALL.md`](INSTALL.md) can install, is in Limited
 Availability. Update this paragraph when a status changes.
 
 Without the skill, give the coding agent this prompt:
@@ -3288,7 +3288,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     - set `DD_PROFILING_ENABLED=true`, and the other `DD_PROFILING_*` settings in effect today, explicitly in the
       container `env`: the `admission.datadoghq.com/enabled: "false"` label of
       [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) stops their injection;
-    - without a Datadog Agent, report the profiler as `blocked`. The DDOT Full Host Profiler is the alternative: it
+    - without a Datadog Agent, report the profiler as `blocked`. The DDOT Full-Host Profiler is the alternative: it
       profiles the CPU usage of every process of the node with eBPF, without memory or lock profiling, and this
       guide's `install` script deploys it with `DD_HOST_PROFILER_ENABLED=true` ([host profiler][host-profiler]).
   - **Trace and log correlation:** keep `DD_LOGS_INJECTION=true` in the DDOT SDKs, the same way as with the Datadog
