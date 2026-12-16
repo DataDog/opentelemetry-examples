@@ -413,6 +413,72 @@ This configuration is adapted from the `daemon` OpenTelemetry Collector of `coll
 ([S-10](#s-10-send-each-log-line-to-datadog-once)), the DogStatsD metrics, the profiles, and the checks of the
 middleware, such as PostgreSQL and Redis.
 
+**When the application has no Datadog Agent.** Without a Datadog Agent, nothing collects the standard output of the
+containers, and this configuration has no receiver for it. The logs that the SDKs don't export over OTLP then don't
+reach Datadog: for example, the logs of Logback, Log4j 2, and `java.util.logging` with the DDOT SDK Java agent, and
+the logs of the NestJS logger, winston, pino, or bunyan with the DDOT SDK for Node.js
+([S-10](#s-10-send-each-log-line-to-datadog-once)).
+
+The DDOT SDKs depend more on the collection of the standard output than the upstream OpenTelemetry SDKs do. The
+upstream OpenTelemetry instrumentation exports the logs of the common logging libraries over OTLP: the upstream
+OpenTelemetry Java agent instruments Logback, Log4j 2, Log4j 1, JBoss Log Manager, and `java.util.logging`
+([supported libraries][otel-java-supported-libraries]), and the upstream OpenTelemetry instrumentations of winston,
+pino, and bunyan for Node.js send their logs to the OpenTelemetry Logs SDK by default ([winston][otel-js-winston],
+[pino][otel-js-pino], [bunyan][otel-js-bunyan]). An application on the upstream OpenTelemetry SDKs can then export all
+its logs over OTLP, and collecting its standard output is unnecessary, or sends the same logs twice. Applications
+migrated from the upstream OpenTelemetry SDKs often have no collection of the standard output for this reason. After
+the migration to the DDOT SDKs, their logs stop reaching Datadog until a Datadog Agent, or an OpenTelemetry Collector
+that tails the logs, collects the standard output.
+
+Add a Datadog Agent service that collects the container logs,
+with the same `DD_HOSTNAME` as the DDOT Collector, and point `DD_AGENT_HOST` of the SDKs at it
+([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)). It also collects the container metrics, and
+serves the Datadog-specific features of the SDKs, such as Remote Configuration. For example:
+
+```yaml
+services:
+  dd-agent:
+    image: gcr.io/datadoghq/agent:7.86.0 # same version as the DDOT Collector
+    restart: always
+    environment:
+      DD_API_KEY: ${DD_API_KEY}
+      DD_SITE: ${DD_SITE:-datadoghq.com}
+      DD_ENV: ${DD_ENV:-production}
+      DD_HOSTNAME: ${DD_HOSTNAME} # same as the ddot-collector service
+      DD_LOGS_ENABLED: "true"
+      DD_LOGS_CONFIG_CONTAINER_COLLECT_ALL: "true"
+      DD_CONTAINER_EXCLUDE_LOGS: "name:dd-agent"
+      DD_APM_ENABLED: "true"
+      DD_APM_NON_LOCAL_TRAFFIC: "true"
+      DD_DOGSTATSD_NON_LOCAL_TRAFFIC: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /proc/:/host/proc/:ro
+      - /sys/fs/cgroup/:/host/sys/fs/cgroup:ro
+```
+
+The volumes and variables come from [Docker Agent][dd-docker-agent] and
+[Docker log collection][dd-docker-logs]. To tag the container logs with the service identity, set the Docker labels of
+Unified Service Tagging on each service, `com.datadoghq.tags.service`, `com.datadoghq.tags.env`, and
+`com.datadoghq.tags.version`, from the same variables as `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`
+([Unified Service Tagging][dd-ust-docker]). For example, for the `ads` service of the service identity example above:
+
+```yaml
+services:
+  ads:
+    labels:
+      com.datadoghq.tags.service: store-ads
+      com.datadoghq.tags.env: ${DD_ENV:-production}
+      com.datadoghq.tags.version: ${DD_VERSION_ADS:-1.0.0}
+    environment:
+      OTEL_SERVICE_NAME: store-ads
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=${DD_ENV:-production},service.version=${DD_VERSION_ADS:-1.0.0}
+```
+
+Keep the logs in JSON with the trace and span IDs, so that they link to
+their traces ([S-10](#s-10-send-each-log-line-to-datadog-once)). Tested with the AWS retail store sample application
+in Docker Compose (2026-12-14), with `datadog/ddot-collector:7.86.0` and `gcr.io/datadoghq/agent:7.86.0`.
+
 **Roll out with a separate Compose file.** In Docker Compose, put the DDOT Collector service and the DDOT SDK
 variables of the migrated services in an override file, for example `docker-compose.ddot.yml`, and start the
 application with `docker compose -f docker-compose.yml -f docker-compose.ddot.yml up -d`. Compose merges the
@@ -460,6 +526,11 @@ which the DDOT SDKs implement. They stay active when the upstream OpenTelemetry 
 example with `otel.sdk.disabled: true` in a Spring Boot application, and they duplicate the DDOT SDK's own
 instrumentation of the same library: each call gets two client spans. For each library that the DDOT SDK also
 instruments, remove it, or register it only when the upstream OpenTelemetry SDK runs.
+
+In Java, disable the upstream OpenTelemetry SDK of the application in the application's own configuration, such as
+`otel.sdk.disabled: true` in the `application.yml` of a Spring Boot application. Don't disable it with the
+`OTEL_SDK_DISABLED` environment variable or the `otel.sdk.disabled` system property: the DDOT SDK Java agent reads
+them too, and turns itself off ([S-09](#s-09-configure-a-java-agent-bundled-in-the-container-image)).
 
 When a deployment that isn't migrated still needs the upstream OpenTelemetry SDK that the application starts in its
 code, for example a Docker Compose setup, keep it, and start it only when no DDOT SDK is loaded. For example, the
@@ -2519,6 +2590,41 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   file in a writable path, for example `-Ddatadog.slf4j.simpleLogger.logFile=/tmp/dd-java-agent.log`, and read it with
   `kubectl exec`. The variable that holds the option, for example in the workload's `env`, decides who makes the
   change.
+- **Requirement:** don't set `OTEL_SDK_DISABLED=true`, the `otel.sdk.disabled=true` system property, or
+  `otel.sdk.disabled=true` in the OpenTelemetry configuration file, for a JVM that runs `dd-java-agent`. The DDOT SDK
+  Java agent reads these settings, and turns off its tracing, its OpenTelemetry metrics and logs, and its runtime
+  metrics. `DD_TRACE_ENABLED=true` turns the tracing back on, but not the other signals. Applications that start
+  the upstream OpenTelemetry SDK in their code, such as with the OpenTelemetry Spring Boot starter, often use this
+  variable to disable it: disable it in the application's own configuration instead, such as `otel.sdk.disabled:
+  true` in the `application.yml` of a Spring Boot application, which the DDOT SDK Java agent doesn't read. Remove
+  the variable from the container `env`, the Compose file, and the startup scripts. For example, in
+  `src/main/resources/application.yml`:
+
+  ```yaml
+  # Disables the OpenTelemetry Spring Boot starter. The DDOT SDK Java agent doesn't read this file.
+  otel:
+    sdk:
+      disabled: true
+  ```
+
+  Spring Boot also binds the `OTEL_SDK_DISABLED` environment variable to `otel.sdk.disabled`: a variable left in the
+  environment still takes precedence over this file.
+
+  With the declarative configuration of the starter, the property is `otel.disabled` instead
+  ([OpenTelemetry Spring Boot starter SDK configuration][otel-spring-starter-sdk-config]):
+
+  ```yaml
+  # Disables the OpenTelemetry Spring Boot starter, with its declarative configuration.
+  otel:
+    file_format: '1.0'
+    disabled: true
+  ```
+
+  Source: `OtelEnvironmentConfigSource` in `dd-trace-java`
+  ([`OtelEnvironmentConfigSource.java`][dd-java-otel-env-config], version 1.69.1), which reads the system property,
+  the environment variable, and the OpenTelemetry configuration file. Observed with `dd-java-agent` 1.69.1 in Docker
+  Compose (2026-12-14): with `OTEL_SDK_DISABLED=true`, the Java services sent no traces and no OTLP metrics. When you
+  update the `dd-java-agent` version, check that class.
 - **Logs:** `dd-java-agent` doesn't export the logs of Log4j 2, Logback, or `java.util.logging` over OTLP: tail the
   standard output of these applications ([S-10](#s-10-send-each-log-line-to-datadog-once)).
 - **Verify:** check the effective JVM arguments and environment of a running pod, then the active configuration in
@@ -2536,6 +2642,18 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   ```sh
   kubectl logs <pod> --namespace <namespace> | grep 'Picked up JAVA_TOOL_OPTIONS'
   ```
+
+  Then check that `dd-java-agent` logs its `DATADOG TRACER CONFIGURATION` line, a few seconds after the start:
+
+  ```sh
+  kubectl logs <pod> --namespace <namespace> | grep 'DATADOG TRACER CONFIGURATION'
+  ```
+
+  The line is in the container output only when the tracer logs there and logs its startup configuration. Look for
+  it in the file of `-Ddatadog.slf4j.simpleLogger.logFile` when that option sends the tracer's logs to a file, as
+  above. `DD_TRACE_STARTUP_LOGS=false` removes the line. In these cases, or when the line is missing anyway, confirm
+  in Datadog APM that the workload's traces arrive. A missing line with the default logging means that the tracing is
+  off, for example because of `OTEL_SDK_DISABLED=true`.
 - **Conflicts:** if the Datadog Cluster Agent's Admission Controller or another mechanism also adds a `-javaagent`, keep
   only one ([O-05](#o-05-annotate-workloads-and-prevent-double-instrumentation)).
 
@@ -3789,6 +3907,8 @@ does not appear.
 [dd-agent-57314]: https://github.com/DataDog/datadog-agent/issues/57314
 [otel-operator-sdk-go]: https://github.com/open-telemetry/opentelemetry-operator/blob/v0.159.0/internal/instrumentation/sdk.go
 [dd-correlate-metrics-traces]: https://docs.datadoghq.com/opentelemetry/correlate/metrics_and_traces/
+[dd-docker-agent]: https://docs.datadoghq.com/containers/docker/
+[dd-docker-logs]: https://docs.datadoghq.com/containers/docker/log/
 [dd-docker-metrics-correlate]: https://docs.datadoghq.com/opentelemetry/integrations/docker_metrics/#correlate-traces-with-container-metrics
 [dd-k8s-otel]: https://docs.datadoghq.com/containers/kubernetes/opentelemetry/
 [dd-collector-k8s-manifest]: https://docs.datadoghq.com/opentelemetry/setup/collector_exporter/?tab=kubernetesmanifestreference#2-configure-and-deploy-the-collector
@@ -3805,8 +3925,15 @@ does not appear.
 [dd-otel-api]: https://docs.datadoghq.com/opentelemetry/instrument/dd_sdks/api_support/
 [dd-otlp-export]: https://docs.datadoghq.com/opentelemetry/instrument/dd_sdks/otlp_trace_export/
 [dd-profiler]: https://docs.datadoghq.com/profiler/
+[dd-ust-docker]: https://docs.datadoghq.com/getting_started/tagging/unified_service_tagging/?tab=docker
+[otel-java-supported-libraries]: https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/main/docs/supported-libraries.md
+[otel-js-winston]: https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/instrumentation-winston#log-sending
+[otel-js-pino]: https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/instrumentation-pino#log-sending
+[otel-js-bunyan]: https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/instrumentation-bunyan#log-sending
+[otel-spring-starter-sdk-config]: https://opentelemetry.io/docs/zero-code/java/spring-boot-starter/sdk-configuration/
 [retail-store-compose-apm]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/db1449d0e6f90b07e99b8590eaf0d11a989d32ae/out/compose/snapshot/datadog-apm.md
 [dd-java-config]: https://docs.datadoghq.com/tracing/trace_collection/library_config/java/
+[dd-java-otel-env-config]: https://github.com/DataDog/dd-trace-java/blob/v1.69.1/utils/config-utils/src/main/java/datadog/trace/bootstrap/config/provider/OtelEnvironmentConfigSource.java
 [dd-otlp-ingest]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/?tab=kubernetesoperator
 [dd-ddot-collector-agent]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/install/kubernetes_daemonset/
 [dd-ddot-sdks]: https://docs.datadoghq.com/opentelemetry/instrument/ddot_sdks/
