@@ -1,13 +1,27 @@
 # Generated from ../values.yaml.tmpl by "make generate" in the parent folder: don't edit this file.
 # Edit values.yaml.tmpl, then run "make generate" to regenerate upstream/values.yaml, ddot/values.yaml, and the
 # rendered examples.
+# Keep clusterName empty, and set the cluster name with resourceAttributes.k8s.cluster.name below. The chart's
+# clusterName only goes in the OpenTelemetry Collectors' OTEL_RESOURCE_ATTRIBUTES: it reaches the workloads' telemetry
+# only through the env detector of resource detection, where its default, unknown_k8s_cluster, would win over the
+# cluster name of the eks, aks, and gcp detectors. Empty, it replaces that default
+# (https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2605).
 clusterName: ""
 
+# The chart sets these attributes in every pipeline of the OpenTelemetry Collectors and in the Instrumentation, for the
+# workloads that the OpenTelemetry Operator instruments.
 resourceAttributes:
-  # Set the environment of this cluster. The chart applies resourceAttributes with action: upsert, which overwrites
-  # the deployment.environment.name that workloads set themselves: remove this entry when workloads carry their own
-  # value, and use a resource processor with action: insert instead.
+  # The cluster name, the same as the Datadog Agent's clusterName. Not needed on EKS, GKE, and AKS with the resource
+  # detection preset of the cluster, which discovers it.
+  # k8s.cluster.name: <CLUSTER_NAME>
+
+  # Set the environment of this cluster. With resourceAttributesAction: insert, this value is a default: the
+  # OpenTelemetry Collectors keep the deployment.environment.name that workloads set
+  # themselves.
   deployment.environment.name: production
+# Apply resourceAttributes with action: insert. The chart's default, upsert, overwrites the values that the telemetry
+# already has.
+resourceAttributesAction: insert
 
 opentelemetry-operator:
   manager:
@@ -20,8 +34,8 @@ kubeStateMetrics:
 kube-state-metrics:
   fullnameOverride: kube-state-metrics
 
-# Shared defaults merged into every collector. env detector stays off (it
-# would stamp the collector pod's identity on incoming telemetry); for clouds
+# Shared defaults merged into every OpenTelemetry Collector. env detector stays off (it
+# would stamp the OpenTelemetry Collector pod's identity on incoming telemetry); for clouds
 # not supported by the resource detection processor, set k8s.cluster.name via
 # a resource/cluster processor (see README).
 defaultCRConfig:
@@ -62,37 +76,6 @@ defaultCRConfig:
             endpoint: 0.0.0.0:4318
     processors:
       cumulative_to_delta: {}
-      # The kubernetesAttributes preset's metadata list, with container.image.tags instead of the
-      # deprecated container.image.tag, which k8s_attributes doesn't emit when the
-      # processor.k8sattributes.DontEmitV0K8sConventions feature gate is enabled. See
-      # https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2538
-      k8s_attributes:
-        extract:
-          metadata:
-            - k8s.namespace.name
-            - k8s.pod.name
-            - k8s.pod.uid
-            - k8s.node.name
-            - k8s.pod.start_time
-            - k8s.deployment.name
-            - k8s.replicaset.name
-            - k8s.replicaset.uid
-            - k8s.daemonset.name
-            - k8s.daemonset.uid
-            - k8s.job.name
-            - k8s.job.uid
-            - k8s.container.name
-            - k8s.cronjob.name
-            - k8s.statefulset.name
-            - k8s.statefulset.uid
-            - container.id
-            - container.image.tags
-            - container.image.name
-            - k8s.cluster.uid
-            - service.namespace
-            - service.name
-            - service.version
-            - service.instance.id
       resource_detection/env:
         detectors: [system]
         override: false
@@ -129,7 +112,7 @@ defaultCRConfig:
         deployment_type: gateway
     service:
       extensions: [health_check, datadog]
-      # Loop collector metrics through the OTLP receiver for unified tagging.
+      # Loop the OpenTelemetry Collector's internal metrics through the OTLP receiver for unified tagging.
       # Logs are picked up by the daemon's filelog receiver — no loopback (avoids dup).
       telemetry:
         metrics:
@@ -230,7 +213,7 @@ collectors:
                 - delete_key(attributes, "service")
                 - set(attributes["kube_cronjob"], attributes["cronjob"])
                 - delete_key(attributes, "cronjob")
-            # Report the running restart total as a gauge, matching the Agent's
+            # Report the running restart total as a gauge, matching the Datadog Agent's
             # kubernetes_state.container.restarts. Must run before cumulative_to_delta.
             - context: metric
               statements:
@@ -358,7 +341,7 @@ collectors:
       hostMetrics:
         enabled: true
       # Chart's daemon defaults enable env disable it.
-      # env would stamp the collector pod's own identity (k8s.pod.name/namespace/ip,
+      # env would stamp the OpenTelemetry Collector pod's own identity (k8s.pod.name/namespace/ip,
       # node.name, host.name) on incoming telemetry.
       resourceDetection:
         env:
@@ -639,7 +622,7 @@ collectors:
 
     # The ddot-ebpf image is a dedicated distribution: its binary may not
     # include the shared defaultCRConfig components. Isolation keeps the shared
-    # config, presets, and targetAllocator from being merged into this collector.
+    # config, presets, and targetAllocator from being merged into this OpenTelemetry Collector.
     inheritDefaultCRConfig: false
 
     image:
@@ -752,7 +735,7 @@ collectors:
           endpoint: "[${env:OTEL_K8S_POD_IP}]:13133"
 
       receivers:
-        # OTLP receiver for collector self-telemetry metrics forwarded to Datadog.
+        # OTLP receiver for the OpenTelemetry Collector's self-telemetry metrics forwarded to Datadog.
         otlp:
           protocols:
             grpc: {}
@@ -764,38 +747,6 @@ collectors:
             symbol_endpoints:
               - site: ${env:DD_SITE:-datadoghq.com}
                 api_key: ${env:DD_API_KEY}
-
-      processors:
-        # The kubernetesAttributes preset's metadata list, with container.image.tags instead of the
-        # deprecated container.image.tag, which k8s_attributes doesn't emit when the
-        # processor.k8sattributes.DontEmitV0K8sConventions feature gate is enabled. See
-        # https://github.com/open-telemetry/opentelemetry-helm-charts/issues/2538
-        k8s_attributes:
-          extract:
-            metadata:
-              - k8s.namespace.name
-              - k8s.pod.name
-              - k8s.pod.uid
-              - k8s.node.name
-              - k8s.pod.start_time
-              - k8s.deployment.name
-              - k8s.replicaset.name
-              - k8s.replicaset.uid
-              - k8s.daemonset.name
-              - k8s.daemonset.uid
-              - k8s.job.name
-              - k8s.job.uid
-              - k8s.container.name
-              - k8s.cronjob.name
-              - k8s.statefulset.name
-              - k8s.statefulset.uid
-              - container.image.tags
-              - container.image.name
-              - k8s.cluster.uid
-              - service.namespace
-              - service.name
-              - service.version
-              - service.instance.id
 
       exporters:
         # Export profiles and metrics to Datadog through OTLP HTTP.
@@ -835,7 +786,7 @@ instrumentation:
     - name: OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE
       value: delta
   exporter:
-    # Daemon collector Service DNS. Update the collector name and namespace
+    # Daemon OpenTelemetry Collector Service DNS. Update the OpenTelemetry Collector name and namespace
     # to match your install: http://<helm-release-name>-daemon-collector.<namespace>.svc.cluster.local:4318
     endpoint: http://opentelemetry-kube-stack-daemon-collector.opentelemetry-operator-system.svc.cluster.local:4318
   sampler:
@@ -845,10 +796,10 @@ instrumentation:
   java:
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2.34.0
   nodejs:
-    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-nodejs:0.83.1
+    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-nodejs:0.84.1
     # Upstream Node.js auto-instrumentation 0.78.0 defaults trace export to gRPC; this endpoint uses OTLP/HTTP.
     env:
       - name: OTEL_EXPORTER_OTLP_TRACES_PROTOCOL
         value: http/protobuf
   python:
-    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.66b3
+    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.67b1

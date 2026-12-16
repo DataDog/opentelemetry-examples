@@ -28,11 +28,11 @@ For example, `[[1,1],[1,0],[0,1]]` represents the board:
 0 1
 ```
 
-## Sending telemetry data to local collector
+## Sending telemetry data to a local OpenTelemetry Collector
 
-To test this project with a local OTel Collector and Datadog Exporter setup, follow these steps:
+To test this project with a local OpenTelemetry Collector and Datadog exporter setup, follow these steps:
 
 1. Modify [logging.go](logging/logging.go) with your desired output path, and update the filelog receiver in [collector_config.yml](example/collector_config.yml) to match the updated path.
 2. Run [opentelemetry-collector-contrib](https://github.com/open-telemetry/opentelemetry-collector-contrib) with your `DD_API_KEY` and [collector_config.yml](example/collector_config.yml).
 3. Run the webapp and gRPC server with the `OTEL_SERVICE_NAME` environment variable set. Examples: `game-of-life-webapp` and `game-of-life-server`.
-4. Send a request from the webapp client. The collector will output logs for the request traces and logs, and telemetry data will appear in your Datadog org.
+4. Send a request from the webapp client. The OpenTelemetry Collector will output logs for the request traces and logs, and telemetry data will appear in your Datadog org.

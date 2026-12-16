@@ -42,9 +42,26 @@ docker build --build-context shared=../shared -t astronomy-store/ad:latest .
 kubectl apply -f kubernetes.yaml
 ```
 
-The Deployment uses the OpenTelemetry Operator's Java auto-instrumentation annotation, so Spring MVC HTTP requests are instrumented automatically. On top of that, the application depends directly on `io.opentelemetry:opentelemetry-api` and uses it in `AdController` to add `store.ad.context_keys` and `store.ad.count` attributes to the current span, and logs an info-level message for every `getAds` invocation. Logs are written to stdout as one [Logstash-format](https://docs.spring.io/spring-boot/reference/features/logging.html#features.logging.structured) JSON object per line (`logging.structured.format.console=logstash` in `application.properties`), including the `dd.trace_id` and `dd.span_id` that `dd-java-agent` injects into the MDC.
+The Deployment uses the OpenTelemetry Operator's Java auto-instrumentation annotation, so Spring MVC HTTP requests are instrumented automatically. On top of that, the application depends directly on `io.opentelemetry:opentelemetry-api` and uses it in `AdController` to add `store.ad.context_keys`, `store.ad.count`, `store.ad.request_type`, and
+`store.ad.response_type` attributes to the current span, to count the requests with the `store.ad.requests` metric
+(see [Ad requests metric](#ad-requests-metric)), and logs an info-level message for every `getAds` invocation. Logs are written to stdout as one [Logstash-format](https://docs.spring.io/spring-boot/reference/features/logging.html#features.logging.structured) JSON object per line (`logging.structured.format.console=logstash` in `application.properties`), including the `dd.trace_id` and `dd.span_id` that `dd-java-agent` injects into the MDC.
 
 The service connects to `astronomy-db` (see `../astronomy-db`) via `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` environment variables, set in `kubernetes.yaml`.
+
+## Ad requests metric
+
+`AdController#getAds` counts the successful ad requests with the `store.ad.requests` counter (unit `{request}`), through
+the OpenTelemetry Metrics API, with two attributes:
+
+- `store.ad.request_type`: `TARGETED` when the request has context keys, `NOT_TARGETED` otherwise;
+- `store.ad.response_type`: `TARGETED` when products match the context keys, `DEFAULT` when the default ads are
+  served.
+
+The SDK injected by the OpenTelemetry Operator exports it over OTLP. It's ported from `demo.ad.requests` of the
+[OpenTelemetry Demo's `ad` service](https://github.com/open-telemetry/opentelemetry-demo/blob/main/src/ad/src/main/java/oteldemo/AdService.java),
+with this repository's `store.` prefix. The OpenTelemetry Demo serves random ads when nothing matches, with the
+`RANDOM` response type, and also counts the requests that the `adFailure` feature flag makes fail. Here, the requests
+that the `ad-failure` flag rejects aren't counted: they fail before the ads are looked up.
 
 ## Authentication
 

@@ -18,7 +18,11 @@ repositories {
 dependencies {
     implementation 'org.apache.kafka:kafka-clients:3.9.1'
     implementation 'org.slf4j:slf4j-api:2.0.17'
-    runtimeOnly 'org.slf4j:slf4j-simple:2.0.17'
+    // JSON logs on the standard output (A-05), in the Logstash format that the ad service also uses. The DDOT SDK Java
+    // agent puts the trace and span IDs in the MDC, and the encoder writes the MDC, so the daemon OpenTelemetry
+    // Collector's file_log receiver forwards log lines that Datadog links to the traces.
+    runtimeOnly 'ch.qos.logback:logback-classic:1.5.18'
+    runtimeOnly 'net.logstash.logback:logstash-logback-encoder:8.1'
 }
 
 application {

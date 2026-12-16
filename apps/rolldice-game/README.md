@@ -5,11 +5,13 @@ This project consists of two Flask servers and one Express server instrumented w
 ### Option 1 (Standalone Host)
 There are a few required steps to get this example working. 
 1. Install and set up the OpenTelemetry Collector on the host of your choice. https://opentelemetry.io/docs/collector/installation/
-2. Set up the Collector configuration. An example collector configuration can be found at [Config File](./config.yml).
-    * The config.yml is set up to send traces and metrics from OTLP Collector to the Datadog Exporter.
+2. Set up the OpenTelemetry Collector configuration. An example OpenTelemetry Collector configuration can be found at
+   [Config File](./config.yml).
+    * The config.yml is set up to send traces and metrics from the OpenTelemetry Collector to the Datadog exporter.
     * Update the DATADOG_API_KEY as well.
-3. Run this collector  ~ `./otelcol-contrib --config=config.yml`
-4. Once the collector is up and running. Set up the 3 servers. (Can be found in each of the servers README)
+3. Run this OpenTelemetry Collector  ~ `./otelcol-contrib --config=config.yml`
+4. Once the OpenTelemetry Collector is up and running. Set up the 3 servers. (Can be found in each of the servers
+   README)
 
 ### Option 2 (Docker)
 1. Update DATADOG_API_KEY in [Config File](./config.yml).

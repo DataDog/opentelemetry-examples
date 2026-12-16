@@ -2,6 +2,11 @@
 # (https://github.com/jaegertracing/helm-charts), deploying a single Jaeger v2
 # all-in-one binary with in-memory storage. Traces are lost on pod restart —
 # development/demo use only.
+#
+# Service Performance Monitoring (SPM, the Monitor tab of the Jaeger UI) reads its request, error, and duration
+# metrics from the Prometheus server of ../prometheus. Install it first: without it, the Monitor tab shows errors,
+# and the span_metrics export logs errors, but the traces still work.
+# See https://www.jaegertracing.io/docs/latest/architecture/spm/
 
 jaeger:
   replicas: 1
@@ -13,9 +18,13 @@ jaeger:
 # userconfig.jaeger_query.ui.config_file.
 uiconfig:
   useOpenTelemetryTerms: true
+  # Shows the Monitor tab (SPM).
+  monitor:
+    menuEnabled: true
 
 # Full override of the Jaeger v2 config (otherwise the chart assumes Elasticsearch).
-# See https://github.com/jaegertracing/jaeger/tree/main/cmd/jaeger for config examples.
+# See https://github.com/jaegertracing/jaeger/tree/main/cmd/jaeger for config examples, and config-spm.yaml for SPM
+# (it uses the deprecated spanmetrics and otlphttp names).
 userconfig:
   extensions:
     # Backs the chart's default liveness/readiness probes (http://:13133/status).
@@ -28,9 +37,19 @@ userconfig:
         memstore:
           memory:
             max_traces: 100000
+      metric_backends:
+        prometheus:
+          prometheus:
+            endpoint: http://prometheus-server.prometheus.svc.cluster.local:80
+            # Query the names that Prometheus gives the span_metrics connector's metrics on OTLP ingestion, with the
+            # unit and type suffixes: traces_span_metrics_calls_total and
+            # traces_span_metrics_duration_milliseconds_bucket.
+            normalize_calls: true
+            normalize_duration: true
     jaeger_query:
       storage:
         traces: memstore
+        metrics: prometheus
       http:
         endpoint: 0.0.0.0:16686
       grpc:
@@ -46,9 +65,21 @@ userconfig:
         http:
           endpoint: 0.0.0.0:4318
 
+  connectors:
+    # Computes the request, error, and duration metrics of SPM from the spans that Jaeger receives. Its metrics have
+    # the service.name, span.name, span.kind, and status.code attributes, which SPM queries as labels, and cumulative
+    # temporality, which Prometheus requires.
+    # See https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/connector/spanmetricsconnector
+    span_metrics:
+      metrics_flush_interval: 15s
+
   exporters:
     jaeger_storage_exporter:
       trace_storage: memstore
+    # Pushes the span metrics to the OTLP receiver of Prometheus. The exporter appends /v1/metrics.
+    # See ../prometheus/README.md.
+    otlp_http/prometheus:
+      endpoint: http://prometheus-server.prometheus.svc.cluster.local:80/api/v1/otlp
 
   service:
     extensions: [healthcheckv2, jaeger_storage, jaeger_query]
@@ -56,4 +87,7 @@ userconfig:
       traces:
         receivers: [otlp]
         processors: []
-        exporters: [jaeger_storage_exporter]
+        exporters: [jaeger_storage_exporter, span_metrics]
+      metrics/span_metrics:
+        receivers: [span_metrics]
+        exporters: [otlp_http/prometheus]

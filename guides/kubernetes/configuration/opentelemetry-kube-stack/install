@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-INSTALLER_VERSION=v0.1.0
+INSTALLER_VERSION=v0.1.1
 CONFIG_BASE_URL="${TESTING_BASE_URL:-https://raw.githubusercontent.com/DataDog/opentelemetry-examples/$INSTALLER_VERSION/guides/kubernetes/configuration/opentelemetry-kube-stack}"
 CONFIG_FILES=(
     upstream/values.yaml
@@ -485,6 +485,11 @@ if [[ "$DD_INSTALL_FLOW" == "ddot" && "$DD_AGENT_ENABLED" == "true" ]]; then
     echo "Applying the DatadogAgent custom resource..."
 
     GLOBAL_JSON="\"site\":\"$DD_SITE\",\"tags\":[\"env:$DEPLOYMENT_ENVIRONMENT_NAME\"]"
+    # global.commonLabels makes the Datadog Operator stamp the provenance labels on the resources it manages: the
+    # Agent DaemonSet, the Cluster Agent Deployment, their pods, ServiceAccounts, ConfigMaps, and Services.
+    GLOBAL_JSON+=",\"commonLabels\":{\"install.datadoghq.com/installed-by\":\"$INSTALLED_BY\""
+    GLOBAL_JSON+=",\"install.datadoghq.com/installer-version\":\"$INSTALLER_VERSION\""
+    GLOBAL_JSON+=",\"install.datadoghq.com/install-flow\":\"$DD_INSTALL_FLOW\"}"
     if [[ -n "${K8S_CLUSTER_NAME:-}" ]]; then
         GLOBAL_JSON+=",\"clusterName\":\"$K8S_CLUSTER_NAME\""
     fi
@@ -501,6 +506,11 @@ echo "Installing OpenTelemetry Kube Stack Helm Chart..."
 
 HELM_SET_ARGS=(
     --set-string "resourceAttributes.deployment\.environment\.name=$DEPLOYMENT_ENVIRONMENT_NAME"
+    # commonLabels stamps the provenance labels on the resources the chart renders: collectors, Instrumentation,
+    # RBAC, and hooks. The resources of the Operator and kube-state-metrics subcharts don't get them.
+    --set-string "commonLabels.install\.datadoghq\.com/installed-by=$INSTALLED_BY"
+    --set-string "commonLabels.install\.datadoghq\.com/installer-version=$INSTALLER_VERSION"
+    --set-string "commonLabels.install\.datadoghq\.com/install-flow=$DD_INSTALL_FLOW"
 )
 
 if [[ "$K8S_CLUSTER_TYPE" != "other" ]]; then
@@ -539,7 +549,7 @@ fi
 helm upgrade opentelemetry-kube-stack \
     opentelemetry-kube-stack \
     --repo https://open-telemetry.github.io/opentelemetry-helm-charts \
-    --version 0.27.3 \
+    --version 0.29.0 \
     --install \
     --namespace opentelemetry-operator-system \
     --wait --timeout 5m \

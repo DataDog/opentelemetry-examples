@@ -19,7 +19,7 @@ Retrieve API_KEY from datadoghq, and expose same on Shell
 export DD_API_KEY=xx
 
 ```
-Bring up otel-collector & Java calendar service
+Bring up the OpenTelemetry Collector (`otel-collector`) & Java calendar service
 
 ```
 docker compose -f deploys/docker/docker-compose-otel.yml  up

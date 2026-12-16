@@ -29,6 +29,9 @@ spec:
           image: astronomy-store/dsm-pipeline:latest
           imagePullPolicy: IfNotPresent
           env:
+            # Runtime metrics of the JVM, as the other services of the demo
+            - name: DD_RUNTIME_METRICS_ENABLED
+              value: "true"
             - name: DD_DATA_STREAMS_ENABLED
               value: "true"
             - name: DD_TRACE_REMOVE_INTEGRATION_SERVICE_NAMES_ENABLED
@@ -69,6 +72,9 @@ spec:
           image: astronomy-store/dsm-pipeline:latest
           imagePullPolicy: IfNotPresent
           env:
+            # Runtime metrics of the JVM, as the other services of the demo
+            - name: DD_RUNTIME_METRICS_ENABLED
+              value: "true"
             - name: DD_DATA_STREAMS_ENABLED
               value: "true"
             - name: DD_TRACE_REMOVE_INTEGRATION_SERVICE_NAMES_ENABLED
@@ -111,6 +117,9 @@ spec:
           image: astronomy-store/dsm-pipeline:latest
           imagePullPolicy: IfNotPresent
           env:
+            # Runtime metrics of the JVM, as the other services of the demo
+            - name: DD_RUNTIME_METRICS_ENABLED
+              value: "true"
             - name: DD_DATA_STREAMS_ENABLED
               value: "true"
             - name: DD_TRACE_REMOVE_INTEGRATION_SERVICE_NAMES_ENABLED

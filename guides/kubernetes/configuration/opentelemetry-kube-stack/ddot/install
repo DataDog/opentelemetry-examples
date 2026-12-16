@@ -11,7 +11,7 @@ error() { echo "ERROR: $*" >&2; exit 1; }
 
 # Git tag of DataDog/opentelemetry-examples that ../install and the configuration files are downloaded from by default.
 # Keep it equal to INSTALLER_VERSION in ../install.
-INSTALLER_VERSION=v0.1.0
+INSTALLER_VERSION=v0.1.1
 
 # When run through process substitution (`bash <(curl -fsSL .../install)`), the script isn't a
 # file on disk: use the current directory (e.g. for --local) instead.

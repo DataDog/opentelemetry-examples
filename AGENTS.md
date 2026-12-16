@@ -6,9 +6,47 @@ These rules apply to Markdown documentation in this repository, including README
 - Follow the [Federal Plain Language Guidelines](https://digital.gov/guides/plain-language).
 - Don't group items in threes for rhythm.
 - State claims directly. Avoid negative parallelisms such as "X, not Y", "not X but Y", "it's not just X, it's Y", and "not only X but also Y". For example, rewrite "This is a configuration change, not a code change." as "This change only touches configuration."
+- Name each Java agent: "DDOT SDK Java agent", "upstream OpenTelemetry Java agent", or "Datadog `dd-trace-java` agent". Don't write `the Java agent`, `the OpenTelemetry Java agent`, or `agent` alone for a Java agent: readers can't tell which one it is, and "agent" alone reads as the Datadog Agent. Generic mentions, such as "a Java agent" or "two Java agents", are fine. The `-javaagent` JVM option and file names, such as `dd-java-agent.jar`, stay as they are.
+- Name the Datadog Agent and the OpenTelemetry Collector in full: write "Datadog Agent", never `Agent` or `agent` alone, and "OpenTelemetry Collector", never `Collector` or `collector` alone, also in compounds such as "the daemon OpenTelemetry Collector". When a statement applies to one version of the OpenTelemetry Collector only, write "DDOT Collector" or "upstream OpenTelemetry Collector", for example "upstream OpenTelemetry Collector Contrib" for the `otel/opentelemetry-collector-contrib` image, never `Contrib` or `Collector Contrib` alone. A short name is ambiguous: "agent" can be the Datadog Agent or a Java agent, and "collector" can be the DDOT Collector or the upstream OpenTelemetry Collector. Component, file, and key names stay as they are, such as `datadog/exporter`, `otel-agent`, and `collectors.daemon`. This rule also applies to comments in configuration files and to pull request descriptions.
+- Link to public sources only. When a public issue or pull request tracks a problem, for example on GitHub, link to it. When only an internal Datadog issue tracks it, such as a Jira issue, write its identifier, for example "OTEL-3509", and don't link to `datadoghq.atlassian.net` or to another private system: readers outside Datadog, and coding agents, can't open these links. This rule also applies to comments in configuration files, such as `values.yaml.tmpl`, and to pull request descriptions.
 - When another source already documents a topic, link to it. Sources to link include the [OpenTelemetry documentation](https://opentelemetry.io/docs/), the [OpenTelemetry Helm charts documentation](https://github.com/open-telemetry/opentelemetry-helm-charts), and the [Datadog documentation](https://docs.datadoghq.com/).
 - Cover each topic in one file in this repository. Link to that file from other files.
 - Refer to configuration that exists in this repository by file and key path, for example "`collectors.daemon.config.exporters` in `values.yaml`". Don't copy it into code blocks or link to line numbers.
+
+## Content that coding agents read
+
+Coding agents read the Markdown files under `guides/kubernetes/configuration/opentelemetry-kube-stack/`, such as
+`ddot/ADAPT-EXISTING-CONFIG.md`, to install the OpenTelemetry Kube Stack Helm chart and DDOT, and to adapt existing
+setups. A coding agent often reads one file only,
+doesn't follow links, or only gets a summary of a linked page. In these files, the following rules replace the last
+three rules above:
+
+- Keep in the file everything that a coding agent needs to apply an instruction, even when another file of this
+  repository or another source already documents it. Also link to that source, for the details.
+- Copy the configuration that an instruction requires into code blocks, and also name its file and key path in this
+  repository. Don't link to line numbers.
+- Don't remove content from these files to deduplicate it, and don't replace it with a link.
+- Write the content so that coding agents can maintain it: check it and update it when its sources change. Coding
+  agents, more than people, do this maintenance. Next to each copied fact, configuration, version, or workaround, keep
+  the reference to its source: the documentation page, the issue or pull request, or the release notes. Prefer a
+  public issue, and cite an internal Jira issue by its identifier only, as the rule on public sources above says. A
+  coding agent can then check each source without searching for it. For a workaround, also say what to remove once the issue is
+  fixed. Update the content when a source changes, for example when an issue is closed or a new version is released.
+
+The other rules above still apply to these files.
+
+## Skills that read the guide
+
+The `dd-apm` skills of [datadog-labs/agent-skills](https://github.com/datadog-labs/agent-skills), in `dd-apm/k8s-otel/`,
+read `ddot/ADAPT-EXISTING-CONFIG.md` and `ddot/INSTALL.md` at a pinned revision, `GUIDE_REV`. They extract sections by
+their exact `##` and `###` headings, and cite rules by ID, such as `C-14`. When you change these files:
+
+- Keep the rule IDs stable. Give a new rule the next free ID of its section, and leave the ID of a removed rule unused.
+- Keep the headings stable. When you rename or remove one, say so in the pull request description, so that the skills'
+  maintainers update their references at the next `GUIDE_REV` bump.
+- Skill content that waits on a pull request of this repository names it, for example "remove when `GUIDE_REV`
+  includes DataDog/opentelemetry-examples#592". `tools/check-k8s-otel-guide.sh` in datadog-labs/agent-skills checks
+  the headings and rule IDs that the skills cite at a revision, and lists the pull requests that the revision includes.
 
 # Generated files
 

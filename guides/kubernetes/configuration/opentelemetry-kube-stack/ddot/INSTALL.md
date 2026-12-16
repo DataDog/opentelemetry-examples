@@ -3,25 +3,27 @@
 The `install` script, the recommended way to install, sets up OpenTelemetry-based Kubernetes and application
 monitoring for Datadog in one go. It installs:
 
-- the [OpenTelemetry Kube Stack][chart]: the OpenTelemetry Operator, the `cluster` and `daemon` collectors, and the
-  optional host profiler, which collect the Kubernetes and application telemetry. The OpenTelemetry Operator also
-  deploys an `Instrumentation` custom resource, an instrumentation configuration that instruments annotated
-  Kubernetes workloads with the DDOT SDKs, Datadog's version of the OpenTelemetry APM SDKs;
+- the [OpenTelemetry Kube Stack][chart]: the OpenTelemetry Operator, the `cluster` and `daemon` OpenTelemetry
+  Collectors, and the optional host profiler, which collect the Kubernetes and application telemetry. The OpenTelemetry
+  Operator also deploys an `Instrumentation` custom resource, an instrumentation configuration that instruments
+  annotated Kubernetes workloads with the DDOT SDKs, Datadog's version of the OpenTelemetry APM SDKs;
 - [cert-manager][cm], if not already installed, for the OpenTelemetry Operator's admission webhook;
 - the [Datadog Operator][dd-operator] and a Datadog Agent, installed only so that the Datadog Agent acts as an enabler
-  of the DDOT SDKs: the Agent enables the Datadog-specific features of the DDOT SDKs, such as Live Debugger, Dynamic
-  Instrumentation, Remote Configuration of head sampling, or Feature Flag Management, on top of the standard
-  OpenTelemetry capabilities. The Datadog Agent neither collects the Kubernetes telemetry nor instruments the
+  of the DDOT SDKs: the Datadog Agent enables the Datadog-specific features of the DDOT SDKs, such as Live Debugger,
+  Dynamic Instrumentation, Remote Configuration of head sampling, or Feature Flag Management, on top of the standard
+  OpenTelemetry capabilities. The Datadog Agent also collects the Kubernetes events, for
+  [Datadog Event Management][dd-event-management]: Datadog doesn't handle the Kubernetes events that the OpenTelemetry
+  Collectors can collect. Otherwise, the Datadog Agent neither collects the Kubernetes telemetry nor instruments the
   applications: the OpenTelemetry collectors and the OpenTelemetry Operator do.
 
-![Deployment architecture: the OpenTelemetry Kube Stack deploys the DDOT SDKs, Collectors, and host profiler, next to a Datadog Agent acting as an enabler of the DDOT SDKs](assets/deployment-architecture-diagram_k8s_ddot-with-dd-agent.svg.png)
+![Deployment architecture: the OpenTelemetry Kube Stack deploys the DDOT SDKs, OpenTelemetry Collectors, and host profiler, next to a Datadog Agent acting as an enabler of the DDOT SDKs](assets/deployment-architecture-diagram_k8s_ddot-with-dd-agent.svg.png)
 
 See [What this deploys](README.md#what-this-deploys) for the architecture, and
 [Install without the `install` script](#install-without-the-install-script) to perform the same installation manually
 (not recommended).
 
 Already running an OpenTelemetry Collector, the OpenTelemetry Operator, OpenTelemetry SDKs, or a Datadog Agent? See
-[Adapt an existing setup to DDOT](ADAPT-EXISTING-CONFIG.md) to adapt them instead of reinstalling.
+[Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md) to adapt them instead of reinstalling.
 
 Contents:
 
@@ -73,7 +75,7 @@ components or upstream OpenTelemetry. You don't need to clone the repository: by
 configuration files (`ddot/values.yaml`, `ddot/datadog-agent.yaml`...) from GitHub.
 
 ```sh
-curl -fsSL -o install https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/install
+curl -fsSL -o install https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack/install
 chmod +x install
 ```
 
@@ -103,7 +105,7 @@ Alternatively, keep the configuration in a `.env` file, starting from
 [`.env.example`](../.env.example) with `DD_INSTALL_FLOW=ddot`, and load it before running the script:
 
 ```sh
-curl -fsSL -o .env https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/.env.example
+curl -fsSL -o .env https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack/.env.example
 chmod 600 .env
 # Edit .env, and set DD_INSTALL_FLOW=ddot
 source .env
@@ -124,9 +126,11 @@ It then:
 - installs cert-manager, unless it's already installed;
 - installs or upgrades the Datadog Operator in the `datadog` namespace;
 - applies the `datadog-agent.yaml` `DatadogAgent` custom resource to the `datadog` namespace, substituting the
-  Kubernetes cluster name, the site, and the `env` tag into it;
-- installs or upgrades the OpenTelemetry Kube Stack Helm chart, optionally enabling the `host-profiler` collector in the
-  same release. This is the last step, so that the chart's output, at the end of the script's output, is easy to read.
+  Kubernetes cluster name, the site, the `env` tag, and the `install.datadoghq.com/*` provenance labels of
+  `spec.global.commonLabels` into it;
+- installs or upgrades the OpenTelemetry Kube Stack Helm chart, optionally enabling the `host-profiler` OpenTelemetry
+  Collector in the same release. This is the last step, so that the chart's output, at the end of the script's output,
+  is easy to read.
 
 Some `WARNING` lines are expected and harmless, for example when a namespace already exists.
 
@@ -136,7 +140,8 @@ See [Changes to the Kubernetes cluster](#changes-to-the-kubernetes-cluster) for 
 
 ### Verify on the Kubernetes cluster
 
-Check that the collectors, the OpenTelemetry Operator, and the Datadog Operator and Agent are running:
+Check that the OpenTelemetry Collectors, the OpenTelemetry Operator, the Datadog Operator, and the Datadog Agent are
+running:
 
 ```sh
 kubectl get pods --namespace opentelemetry-operator-system
@@ -156,8 +161,8 @@ detected on EKS, GKE, and AKS):
 
 - **[Fleet Automation][dd-fleet-automation]** lists the Datadog Agents, and the `cluster` and `daemon` OpenTelemetry
   Collectors, which report to it through their [Datadog extension][dd-otel-extension]. Filter for the OpenTelemetry
-  Collector hosts with the Collector facets, and check that each node runs one Datadog Agent and one `daemon`
-  OpenTelemetry Collector, plus one `cluster` OpenTelemetry Collector. Click a host to see the OpenTelemetry
+  Collector hosts with the OpenTelemetry Collector facets, and check that each node runs one Datadog Agent and one
+  `daemon` OpenTelemetry Collector, plus one `cluster` OpenTelemetry Collector. Click a host to see the OpenTelemetry
   Collector's version and build information in the **Info** tab, and its configuration, as YAML or as a pipeline
   visualization, in the **Configurations** tab.
 - **The default OpenTelemetry Collector dashboard** (in **Dashboards**, search for `OpenTelemetry Collector`) shows
@@ -171,9 +176,15 @@ detected on EKS, GKE, and AKS):
 The OpenTelemetry Operator deploys an `Instrumentation` Kubernetes custom resource,
 `opentelemetry-operator-system/opentelemetry-kube-stack`: an instrumentation configuration that instruments annotated
 pods with the DDOT SDKs, Datadog's version of the OpenTelemetry APM SDKs, and points them at the `daemon`
-collector. The Datadog Agent enables the DDOT SDKs' Datadog-specific features, such as Live Debugger, Dynamic
-Instrumentation, Remote Configuration of head sampling, or Feature Flag Management. Add the annotation for your application's language to its pod template, along
-with the `admission.datadoghq.com/enabled` label, for example for Java:
+OpenTelemetry Collector. The Datadog Agent enables the DDOT SDKs' Datadog-specific features, such as Live Debugger,
+Dynamic Instrumentation, Remote Configuration of head sampling, or Feature Flag Management.
+
+This section instruments applications that have no instrumentation yet. When an application already uses an
+OpenTelemetry SDK started in its code, a Datadog SDK, or a Java agent bundled in its image, follow
+[Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md) instead, to prevent double instrumentation.
+
+Add the annotation for your application's language to its pod template, along with the service name and log source
+annotations and the `admission.datadoghq.com/enabled` label, for example for Java:
 
 ```yaml
 spec:
@@ -182,19 +193,68 @@ spec:
       annotations:
         instrumentation.opentelemetry.io/inject-java: opentelemetry-operator-system/opentelemetry-kube-stack
         resource.opentelemetry.io/service.name: my-service
+        # Selects the Datadog log integration pipeline of the pod's logs.
+        resource.opentelemetry.io/datadog.log.source: java
       labels:
-        # Prevent dual instrumentation by the Datadog Operator and the OpenTelemetry Operator.
+        # Prevent dual instrumentation by the Datadog Cluster Agent's Admission Controller and the OpenTelemetry Operator.
         admission.datadoghq.com/enabled: "false" # Label values are strings: keep the quotes.
 ```
 
 The other languages use `inject-nodejs`, `inject-python`, and `inject-dotnet`.
 
-The `admission.datadoghq.com/enabled: "false"` label makes Datadog's admission controller skip the pod,
-so that the pod is never instrumented by both the Datadog Operator and the OpenTelemetry Operator. The Datadog
-Operator's APM instrumentation is disabled by default (`features.apm.instrumentation.enabled: false` in
-`datadog-agent.yaml`): the label protects your pods if this configuration is later changed, for example to
-auto-instrument other workloads with Datadog's single-step APM instrumentation. See
-[Hybrid OTel + Datadog APM instrumentation](README.md#hybrid-otel--datadog-apm-instrumentation).
+The OpenTelemetry Operator injects the SDK when it creates a pod, so restart the workload after adding the annotations,
+for example with `kubectl rollout restart deployment/<name> --namespace <namespace>`.
+
+- **Service identity:** the `resource.opentelemetry.io/service.name` annotation sets `service.name` for the
+  application's traces, metrics, and logs, and for the pod's logs and metrics that the OpenTelemetry Collectors collect.
+  Following the [OpenTelemetry Kubernetes conventions][otel-semconv-k8s-attributes], `service.version` comes from the
+  container image tag: tag the images with the application version
+  ([C-03](ADAPT-EXISTING-CONFIG.md#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)). The
+  OpenTelemetry Collectors set `deployment.environment.name` for the whole Kubernetes cluster, from the
+  `DEPLOYMENT_ENVIRONMENT_NAME` variable of the script. To set a different environment per workload, see
+  [C-11](ADAPT-EXISTING-CONFIG.md#c-11-set-the-deployment-environment).
+- **Log source:** the `resource.opentelemetry.io/datadog.log.source` annotation sets the `source` tag of the logs,
+  which activates the matching Datadog [log integration pipeline][dd-log-integration-pipelines] to parse them. Use the
+  language of the application, such as `java`, `nodejs`, `python`, `csharp`, or `go`, or the middleware, such as
+  `postgresql` or `kafka`. The OpenTelemetry Collectors apply the annotation to all the containers of the pod: when the
+  containers have different log sources, such as an application and an nginx sidecar, don't add it, and see
+  [C-03](ADAPT-EXISTING-CONFIG.md#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs).
+- **Double instrumentation:** the `admission.datadoghq.com/enabled: "false"` label makes the Datadog Cluster Agent's
+  Admission Controller skip the pod, so that the pod is never instrumented by both the Datadog Cluster Agent and the
+  OpenTelemetry Operator. The Datadog Operator's APM instrumentation is disabled by default
+  (`features.apm.instrumentation.enabled: false` in `datadog-agent.yaml`): the label protects your pods if this
+  configuration is later changed, for example to auto-instrument other workloads with Datadog's single-step APM
+  instrumentation. See [Hybrid OTel + Datadog APM instrumentation](README.md#hybrid-otel--datadog-apm-instrumentation)
+  and [O-05](ADAPT-EXISTING-CONFIG.md#o-05-annotate-workloads-and-prevent-double-instrumentation).
+- **Runtime versions:** check that the application's runtime is supported by the DDOT SDK image of
+  `instrumentation.<language>.image` in [`values.yaml`](values.yaml). Some SDKs don't load on an unsupported runtime,
+  and don't log it by default: for example, the DDOT SDK for Node.js 6.x requires Node.js 22 or later. See
+  [Install or reuse one SDK](ADAPT-EXISTING-CONFIG.md#2-install-or-reuse-one-sdk).
+- **Alpine and other musl-based images:**
+  - Python: add the `instrumentation.opentelemetry.io/otel-python-platform: "musl"` annotation
+    ([O-03](ADAPT-EXISTING-CONFIG.md#o-03-size-the-python-auto-instrumentation-volume)).
+  - .NET: set `CORECLR_PROFILER_PATH` to the `linux-musl` path of the comment in `instrumentation.dotnet.env` in
+    [`values.yaml`](values.yaml), in the container's `env`, which takes precedence over the `Instrumentation`
+    ([O-02](ADAPT-EXISTING-CONFIG.md#o-02-configure-the-net-clr-profiler)).
+- **Optional Datadog features:** Continuous Profiler, Dynamic Instrumentation, Database Monitoring, Data Streams
+  Monitoring, App & API Protection, and Code Security are disabled by default. Enable them for every workload in
+  `instrumentation.env` in [`values.yaml`](values.yaml), where they're commented out, or for one workload in its
+  container `env` ([S-06](ADAPT-EXISTING-CONFIG.md#s-06-enable-optional-datadog-features-per-workload)).
+
+Check that the SDK loaded, then that its telemetry reaches Datadog:
+
+```sh
+# The variables that the OpenTelemetry Operator injected. The output can contain credentials: don't share it.
+kubectl exec <pod> --namespace <namespace> -- env | grep -E '^(DD|OTEL)_'
+# Java: the startup configuration line of the DDOT SDK Java agent
+kubectl logs <pod> --namespace <namespace> | grep 'DATADOG TRACER CONFIGURATION'
+```
+
+The Java startup line shows `"env":null`, because the OpenTelemetry Collectors set the environment after the SDK exports
+the telemetry. Datadog shows the right `env`.
+
+In Datadog, check that the service's traces, metrics, and logs arrive with the same `service`, `version`, and `env`
+tags. See [Verify and report](ADAPT-EXISTING-CONFIG.md#verify-and-report) for the checks of each signal.
 
 ### Go applications
 
@@ -206,12 +266,16 @@ attributes, or metrics. It doesn't use the OpenTelemetry SDKs directly.
 
 Instrument at build time with the tool that matches your SDK:
 
-- **Upstream OpenTelemetry SDK for Go:** [OpenTelemetry Go compile-time instrumentation][otel-go-compile-time].
-- **DDOT SDK for Go**, the Datadog OpenTelemetry SDK for Go: [Orchestrion][orchestrion].
+- **DDOT SDK for Go**, the Datadog OpenTelemetry SDK for Go: [Orchestrion][orchestrion]. Use `dd-trace-go` v2.12.0 or
+  later, which reads the shared `OTEL_EXPORTER_OTLP_ENDPOINT` for traces.
+- **Upstream OpenTelemetry SDK for Go:** [OpenTelemetry Go compile-time instrumentation][otel-go-compile-time]. The
+  `DD_*` features of the DDOT SDKs, such as the optional features above, aren't available with it.
 
 Then add the `inject-sdk` annotation to the pod template. The OpenTelemetry Operator doesn't inject any SDK for this
-annotation: it only injects the OpenTelemetry configuration (`OTEL_*` environment variables, such as the `daemon`
-collector's endpoint and the resource attributes):
+annotation, because the binary already contains it. It injects the configuration: the OpenTelemetry environment
+variables, such as the `daemon` OpenTelemetry Collector's endpoint and the resource attributes, and the other variables
+of the `Instrumentation`'s `spec.env`, including the `DD_*` variables of the DDOT SDKs' Datadog-specific features
+([O-06](ADAPT-EXISTING-CONFIG.md#o-06-instrument-go-applications-at-compile-time)):
 
 ```yaml
 spec:
@@ -220,8 +284,10 @@ spec:
       annotations:
         instrumentation.opentelemetry.io/inject-sdk: opentelemetry-operator-system/opentelemetry-kube-stack
         resource.opentelemetry.io/service.name: my-service
+        # Selects the Datadog log integration pipeline of the pod's logs.
+        resource.opentelemetry.io/datadog.log.source: go
       labels:
-        # Prevent dual instrumentation by the Datadog Operator and the OpenTelemetry Operator.
+        # Prevent dual instrumentation by the Datadog Cluster Agent's Admission Controller and the OpenTelemetry Operator.
         admission.datadoghq.com/enabled: "false" # Label values are strings: keep the quotes.
 ```
 
@@ -237,8 +303,8 @@ The `install` script installs a configuration that sends Kubernetes and applicat
 in one of two ways:
 
 - [**An overlay values file**](#use-an-overlay-values-file-for-the-opentelemetry-kube-stack-helm-chart) for the
-  OpenTelemetry Kube Stack Helm chart. Use it for targeted changes to the collectors, such as exporting to another
-  observability backend. You keep receiving the updates to the reference `values.yaml`.
+  OpenTelemetry Kube Stack Helm chart. Use it for targeted changes to the OpenTelemetry Collectors, such as exporting to
+  another observability backend. You keep receiving the updates to the reference `values.yaml`.
 - [**Local copies of the configuration files**](#copy-the-configuration-files-locally). It gives full control, including over the `DatadogAgent` custom resource (`datadog-agent.yaml`),
   but you have to maintain your copies yourself.
 
@@ -247,8 +313,8 @@ in one of two ways:
 The script passes the overlay values file to the `helm upgrade --install opentelemetry-kube-stack ...` command after
 the reference `values.yaml`, so its values take precedence. The overlay values file must be a local file.
 
-For example, to export the traces of the `daemon` collector to a [Jaeger][jaeger] instance in addition to Datadog,
-use [`examples/export-to-datadog-and-jaeger/values.yaml`](examples/export-to-datadog-and-jaeger/values.yaml):
+For example, to export the traces of the `daemon` OpenTelemetry Collector to a [Jaeger][jaeger] instance in addition to
+Datadog, use [`examples/export-to-datadog-and-jaeger/values.yaml`](examples/export-to-datadog-and-jaeger/values.yaml):
 
 ```yaml
 collectors:
@@ -269,7 +335,7 @@ collectors:
 Download it, or write your own, then pass it to the script:
 
 ```sh
-curl -fsSL -o jaeger-values.yaml https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/examples/export-to-datadog-and-jaeger/values.yaml
+curl -fsSL -o jaeger-values.yaml https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/examples/export-to-datadog-and-jaeger/values.yaml
 ./install jaeger-values.yaml
 ```
 
@@ -287,7 +353,7 @@ when it's set, including a `file://` URL. Download the script and its configurat
 their folder layout:
 
 ```sh
-CONFIG_RAW_URL=https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack
+CONFIG_RAW_URL=https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack
 for file in install upstream/values.yaml ddot/values.yaml ddot/datadog-agent.yaml \
     ddot/host-profiler-rbac-values.yaml ddot/host-profiler-network-policy.yaml \
     ddot/host-profiler-cilium-network-policy.yaml; do
@@ -298,8 +364,8 @@ chmod +x install
 
 Modify the local files, mainly:
 
-- `ddot/values.yaml`, the values file of the OpenTelemetry Kube Stack Helm chart: the collectors, their pipelines and
-  resources, the `Instrumentation` custom resource...
+- `ddot/values.yaml`, the values file of the OpenTelemetry Kube Stack Helm chart: the OpenTelemetry Collectors, their
+  pipelines and resources, the `Instrumentation` custom resource...
 - `ddot/datadog-agent.yaml`, the `DatadogAgent` custom resource from which the Datadog Operator deploys the Datadog Agent: its
   features, resources...
 
@@ -320,8 +386,14 @@ DD_INSTALL_FLOW=ddot TESTING_BASE_URL="file://$PWD" ./install my-overlay-values.
 
 The `install` script modifies the Kubernetes cluster with the following commands, in this order. All of them create or
 update resources: the script never deletes anything from the Kubernetes cluster, so re-running it is safe. Every
-resource and Helm release gets the `install.datadoghq.com/installed-by=datadog-otel-onboarding-script` label and
-`install.datadoghq.com/*` provenance annotations. See [Chart version](../README.md#chart-version) for the version of
+resource that the script creates with `kubectl` gets the `install.datadoghq.com/installed-by=datadog-otel-onboarding-script`
+label and `install.datadoghq.com/*` provenance annotations. Every Helm release gets the
+`install.datadoghq.com/installed-by`, `install.datadoghq.com/installer-version`, and `install.datadoghq.com/install-flow`
+labels. The script also passes these three labels to the `commonLabels` value of the OpenTelemetry Kube Stack Helm
+chart, which applies them to the OpenTelemetry Collectors, the `Instrumentation`, the RBAC resources, and the hooks that
+the chart renders. The resources of the chart's OpenTelemetry Operator and kube-state-metrics subcharts don't get them.
+To find the installer version that deployed the OpenTelemetry Collectors, run
+`kubectl get opentelemetrycollectors -n opentelemetry-operator-system -L install.datadoghq.com/installer-version`. See [Chart version](../README.md#chart-version) for the version of
 the OpenTelemetry Kube Stack Helm chart, and the parent folder's [`install`](../install) script for the other versions.
 
 | #  | Command                                                                                                                         | When                                                                                                                       | Effect                                                                                                                                                                        |
@@ -331,11 +403,11 @@ the OpenTelemetry Kube Stack Helm chart, and the parent folder's [`install`](../
 | 3  | `kubectl apply` of the `datadog-secret` secret in `opentelemetry-operator-system`                                               | Always                                                                                                                     | Creates or updates the secret with `api-key` and `dd-site`, which the OpenTelemetry Collectors' Datadog exporter reads.                                                       |
 | 4  | `helm install cert-manager cert-manager --repo https://charts.jetstack.io --namespace cert-manager --create-namespace ...`       | Always (warns and continues on failure, for example when cert-manager is already installed)                                | Installs cert-manager and its CRDs in the `cert-manager` namespace.                                                                                                           |
 | 5  | `kubectl apply` of `host-profiler-network-policy.yaml` or `host-profiler-cilium-network-policy.yaml`                            | Only with `DD_HOST_PROFILER_ENABLED=true` and `DD_HOST_PROFILER_NETWORK_POLICY=standard` or `cilium` (warns and continues on failure) | Creates or updates the `opentelemetry-kube-stack-host-profiler-egress` NetworkPolicy or CiliumNetworkPolicy in the `opentelemetry-operator-system` namespace.        |
-| 6  | `kubectl create namespace datadog`                                                                                              | Always (warns and continues on failure)                                                                                     | Creates the namespace of the Datadog Operator and Agent.                                                                                                                      |
+| 6  | `kubectl create namespace datadog`                                                                                              | Always (warns and continues on failure)                                                                                     | Creates the namespace of the Datadog Operator and Datadog Agent.                                                                                                                      |
 | 7  | `kubectl apply` of the `datadog-secret` secret in `datadog`                                                                     | Always                                                                                                                     | Creates or updates the secret with `api-key`, and `app-key` when `DD_APP_KEY` is set.                                                                                         |
 | 8  | `helm upgrade --install datadog-operator datadog-operator --repo https://helm.datadoghq.com --namespace datadog ...`             | Always                                                                                                                     | Installs or upgrades the Datadog Operator and its CRDs, with Fleet Automation when `DD_APP_KEY` is set.                                                                       |
-| 9  | `kubectl apply --namespace datadog -f -` (`datadog-agent.yaml`, with the Kubernetes cluster name, site, and `env` tag substituted) | Always                                                                                                                  | Creates or updates the `DatadogAgent` custom resource, from which the Datadog Operator deploys the Datadog Agent DaemonSet and the Cluster Agent.                            |
-| 10 | `helm upgrade --install opentelemetry-kube-stack opentelemetry-kube-stack --repo https://open-telemetry.github.io/opentelemetry-helm-charts --namespace opentelemetry-operator-system --wait ...` | Always | Installs or upgrades the OpenTelemetry Operator and its CRDs, the `cluster` and `daemon` collectors, and the `Instrumentation` custom resource, plus the `host-profiler` collector and its RBAC (`host-profiler-rbac-values.yaml`) when enabled. |
+| 9  | `kubectl apply --namespace datadog -f -` (`datadog-agent.yaml`, with the Kubernetes cluster name, site, `env` tag, and provenance labels substituted) | Always                                                                                                                  | Creates or updates the `DatadogAgent` custom resource, from which the Datadog Operator deploys the Datadog Agent DaemonSet and the Cluster Agent. Its `spec.global.commonLabels` puts the `install.datadoghq.com/*` provenance labels on the resources that the Datadog Operator manages.                            |
+| 10 | `helm upgrade --install opentelemetry-kube-stack opentelemetry-kube-stack --repo https://open-telemetry.github.io/opentelemetry-helm-charts --namespace opentelemetry-operator-system --wait ...` | Always | Installs or upgrades the OpenTelemetry Operator and its CRDs, the `cluster` and `daemon` OpenTelemetry Collectors, and the `Instrumentation` custom resource, plus the `host-profiler` OpenTelemetry Collector and its RBAC (`host-profiler-rbac-values.yaml`) when enabled. |
 
 Before making any change, the script also runs read-only checks and stops on a conflict:
 
@@ -382,7 +454,7 @@ On `K8S_CLUSTER_TYPE=other`, `ddot/install` set the Kubernetes cluster name to `
   the Kubernetes cluster already runs an operator that the script didn't install. If you installed it with the
   deprecated `ddot/install` script, see
   [Upgrade an installation of the deprecated `ddot/install` script](#upgrade-an-installation-of-the-deprecated-ddotinstall-script).
-  Otherwise, remove it, or adapt the existing setup instead ([Adapt an existing setup to DDOT](ADAPT-EXISTING-CONFIG.md)).
+  Otherwise, remove it, or adapt the existing setup instead ([Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md)).
 
 ## Uninstalling
 
@@ -392,7 +464,7 @@ deletes all their custom resources cluster-wide, including ones the `install` sc
 deletes and asks for confirmation:
 
 ```sh
-curl -fsSL -o uninstall https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/uninstall
+curl -fsSL -o uninstall https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack/uninstall
 chmod +x uninstall
 ./uninstall
 ```
@@ -416,8 +488,8 @@ export DD_SITE="datadoghq.com" # Use your Datadog site when different.
 ```
 
 Create the namespaces and the `datadog-secret` secret, duplicated into both — `opentelemetry-operator-system` for the
-OTel collectors' Datadog exporter, `datadog` for the `DatadogAgent` custom resource. Two copies are needed because a
-`DatadogAgent` custom resource can only reference a secret in its own namespace:
+OpenTelemetry Collectors' Datadog exporter, `datadog` for the `DatadogAgent` custom resource. Two copies are needed
+because a `DatadogAgent` custom resource can only reference a secret in its own namespace:
 
 ```sh
 kubectl create namespace opentelemetry-operator-system \
@@ -476,18 +548,18 @@ helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm
 helm repo update
 helm upgrade --install opentelemetry-kube-stack \
   open-telemetry/opentelemetry-kube-stack \
-  --version 0.27.3 \
+  --version 0.29.0 \
   --namespace opentelemetry-operator-system \
   --values ./values.yaml \
   --values ./deployment/values.yaml
 ```
 
-Alternatively, if you want to enable the `host-profiler` collector:
+Alternatively, if you want to enable the `host-profiler` OpenTelemetry Collector:
 
 ```sh
 helm upgrade --install opentelemetry-kube-stack \
   open-telemetry/opentelemetry-kube-stack \
-  --version 0.27.3 \
+  --version 0.29.0 \
   --namespace opentelemetry-operator-system \
   --set collectors.host-profiler.enabled=true \
   --values ./values.yaml \
@@ -546,6 +618,9 @@ kubectl patch --local \
 [jaeger]: https://www.jaegertracing.io/
 [otel-go-compile-time]: https://opentelemetry.io/docs/zero-code/go/compile-time/
 [orchestrion]: https://github.com/DataDog/orchestrion
+[dd-log-integration-pipelines]: https://docs.datadoghq.com/logs/log_configuration/pipelines/?tab=source#integration-pipelines
+[otel-semconv-k8s-attributes]: https://opentelemetry.io/docs/specs/semconv/non-normative/k8s-attributes/
 [dd-fleet-automation]: https://docs.datadoghq.com/agent/fleet_automation/
 [dd-otel-collector-health]: https://docs.datadoghq.com/opentelemetry/integrations/collector_health_metrics/
 [dd-otel-extension]: https://docs.datadoghq.com/opentelemetry/integrations/datadog_extension/
+[dd-event-management]: https://docs.datadoghq.com/events/

@@ -212,6 +212,45 @@ metadata:
     app.kubernetes.io/part-of: datadog-datadog
     app.kubernetes.io/version: ""
     operator.datadoghq.com/managed-by-store: "true"
+  name: datadog-datadog-event-dca
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  verbs:
+  - create
+- apiGroups:
+  - ""
+  resourceNames:
+  - datadog-leader-election
+  - datadog-leader-election
+  resources:
+  - configmaps
+  verbs:
+  - get
+  - update
+- apiGroups:
+  - ""
+  resourceNames:
+  - datadog-token
+  - datadogtoken
+  resources:
+  - configmaps
+  verbs:
+  - get
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/instance: datadog
+    app.kubernetes.io/managed-by: datadog-operator
+    app.kubernetes.io/name: datadog-agent-deployment
+    app.kubernetes.io/part-of: datadog-datadog
+    app.kubernetes.io/version: ""
+    operator.datadoghq.com/managed-by-store: "true"
   name: datadog-datadog-instrumentation-crd-dca
 rules:
 - apiGroups:
@@ -265,6 +304,26 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: datadog-cluster-agent
+subjects:
+- kind: ServiceAccount
+  name: datadog-cluster-agent
+  namespace: datadog
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/instance: datadog
+    app.kubernetes.io/managed-by: datadog-operator
+    app.kubernetes.io/name: datadog-agent-deployment
+    app.kubernetes.io/part-of: datadog-datadog
+    app.kubernetes.io/version: ""
+    operator.datadoghq.com/managed-by-store: "true"
+  name: datadog-datadog-event-dca
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: datadog-datadog-event-dca
 subjects:
 - kind: ServiceAccount
   name: datadog-cluster-agent
@@ -608,7 +667,7 @@ apiVersion: datadoghq.com/v1alpha1
 kind: DatadogAgentInternal
 metadata:
   annotations:
-    agent.datadoghq.com/ddaispechash: de4603db777c41f84401c6b24b70eb51
+    agent.datadoghq.com/ddaispechash: 9a5881906cf61b8c1d603ca35c3d3785
   finalizers:
   - finalizer.datadoghq.com/datadogagentinternal
   labels:
@@ -682,7 +741,7 @@ spec:
     ebpfCheck:
       enabled: false
     eventCollection:
-      collectKubernetesEvents: false
+      collectKubernetesEvents: true
     externalMetricsServer:
       enabled: false
     gpu:
@@ -770,7 +829,7 @@ apiVersion: apps/v1
 kind: DaemonSet
 metadata:
   annotations:
-    agent.datadoghq.com/agentspechash: 1746215019fcc198dfcded4b9f7c50dd
+    agent.datadoghq.com/agentspechash: 4b427e80f9115250c1d236af536edc72
   labels:
     agent.datadoghq.com/component: agent
     agent.datadoghq.com/name: datadog
@@ -1295,7 +1354,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    agent.datadoghq.com/agentspechash: 84c7a0cdc35489b7845f5455ec999429
+    agent.datadoghq.com/agentspechash: b26db2e47a10499ce4abef9c173728a9
   labels:
     agent.datadoghq.com/component: cluster-agent
     agent.datadoghq.com/name: datadog
@@ -1439,6 +1498,12 @@ spec:
           value: /var/run/datadog
         - name: DD_DOGSTATSD_SOCKET
           value: /var/run/datadog/dsd.socket
+        - name: DD_COLLECT_KUBERNETES_EVENTS
+          value: "true"
+        - name: DD_LEADER_LEASE_NAME
+          value: datadog-leader-election
+        - name: DD_CLUSTER_AGENT_TOKEN_NAME
+          value: datadog-token
         - name: DD_INSTRUMENTATION_CRD_CONTROLLER_ENABLED
           value: "true"
         - name: DD_REMOTE_CONFIGURATION_ENABLED

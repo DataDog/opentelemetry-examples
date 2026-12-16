@@ -1,0 +1,86 @@
+# Values for the prometheus-community/prometheus Helm chart
+# (https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus), deploying a single
+# Prometheus server that receives metrics over OTLP from the daemon OpenTelemetry Collector.
+# No persistent volume: metrics are lost on pod restart. Development/demo use only.
+
+# The OpenTelemetry Collector already collects the Kubernetes and host metrics: leave out the exporters
+# and the other components.
+alertmanager:
+  enabled: false
+kube-state-metrics:
+  enabled: false
+prometheus-node-exporter:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
+
+server:
+  extraFlags:
+    - web.enable-lifecycle # chart default, repeated because Helm replaces lists
+    # Serves OTLP over HTTP on /api/v1/otlp/v1/metrics.
+    # See https://prometheus.io/docs/guides/opentelemetry/
+    - web.enable-otlp-receiver
+
+  persistentVolume:
+    enabled: false
+  retention: 2d
+
+  # OTLP senders can deliver points out of order, for example after retries.
+  # See https://prometheus.io/docs/guides/opentelemetry/#enable-out-of-order-ingestion
+  tsdb:
+    out_of_order_time_window: 30m
+
+  # See https://prometheus.io/docs/guides/opentelemetry/#promoting-resource-attributes
+  otlp:
+    # Prometheus maps service.namespace/service.name to `job` and service.instance.id to `instance`.
+    # The other resource attributes only go to the `target_info` metric unless promoted to labels.
+    # The k8s_cluster receiver of the cluster OpenTelemetry Collector identifies each Kubernetes object by resource
+    # attributes only (k8s.replicaset.name, k8s.job.name...): promote the name of each object type that it reports,
+    # or the metrics of the objects of a namespace, such as k8s_replicaset_available, collapse into one series.
+    # See https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/receiver/k8sclusterreceiver/documentation.md
+    promote_resource_attributes:
+      - deployment.environment.name
+      - service.version
+      - host.name
+      - k8s.cluster.name
+      - k8s.namespace.name
+      - k8s.node.name
+      - k8s.deployment.name
+      - k8s.replicaset.name
+      - k8s.statefulset.name
+      - k8s.daemonset.name
+      - k8s.job.name
+      - k8s.cronjob.name
+      - k8s.hpa.name
+      - k8s.replicationcontroller.name
+      - k8s.resourcequota.name
+      - k8s.service.name
+      - k8s.persistentvolume.name
+      - k8s.persistentvolumeclaim.name
+      - k8s.storageclass.name
+      - k8s.pod.name
+      - k8s.container.name
+    # Also keep service.name, service.namespace, and service.instance.id as labels on target_info.
+    keep_identifying_resource_attributes: true
+
+# Keep the self-scrape of Prometheus and disable the Kubernetes scrapes: the OpenTelemetry Collector
+# collects these metrics and sends them over OTLP.
+scrapeConfigs:
+  kubernetes-api-servers:
+    enabled: false
+  kubernetes-nodes:
+    enabled: false
+  kubernetes-nodes-cadvisor:
+    enabled: false
+  kubernetes-service-endpoints:
+    enabled: false
+  kubernetes-service-endpoints-slow:
+    enabled: false
+  prometheus-pushgateway:
+    enabled: false
+  kubernetes-services:
+    enabled: false
+  kubernetes-pods:
+    enabled: false
+  kubernetes-pods-slow:
+    enabled: false

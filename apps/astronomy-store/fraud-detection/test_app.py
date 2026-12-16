@@ -12,6 +12,7 @@ class CheckOrderTest(unittest.TestCase):
         with (
             patch("app.random.randrange", return_value=42),
             patch("app.trace.get_current_span", return_value=span),
+            patch("app.orders_counter") as orders_counter,
             self.assertLogs("app", level="INFO") as logs,
         ):
             fraud_score = check_order(order)
@@ -20,6 +21,7 @@ class CheckOrderTest(unittest.TestCase):
         self.assertEqual(logs.records[0].msg["order_id"], "abc-123")
         self.assertEqual(logs.records[0].msg["fraud_score"], 42)
         span.set_attribute.assert_called_once_with("store.fraud_detection.fraud_score", 42)
+        orders_counter.add.assert_called_once_with(1)
 
 
 if __name__ == "__main__":

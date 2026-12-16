@@ -6,7 +6,7 @@ reference `values.yaml` for the chart, configured to send Kubernetes and applica
 
 ## What this deploys
 
-![Deployment architecture: the OpenTelemetry Kube Stack deploys the DDOT SDKs, Collectors, and host profiler, next to a Datadog Agent acting as an enabler of the DDOT SDKs](assets/deployment-architecture-diagram_k8s_ddot-with-dd-agent.svg.png)
+![Deployment architecture: the OpenTelemetry Kube Stack deploys the DDOT SDKs, OpenTelemetry Collectors, and host profiler, next to a Datadog Agent acting as an enabler of the DDOT SDKs](assets/deployment-architecture-diagram_k8s_ddot-with-dd-agent.svg.png)
 
 The `opentelemetry-kube-stack` chart installs the OpenTelemetry Operator and renders one `OpenTelemetryCollector` CR for
 each entry under `collectors:`. This values file configures two of them:
@@ -18,22 +18,25 @@ each entry under `collectors:`. This values file configures two of them:
 
 The OpenTelemetry Operator also deploys an **`Instrumentation`** custom resource (`instrumentation:` in `values.yaml`):
 an instrumentation configuration that instruments annotated Kubernetes workloads with the **DDOT SDKs**, Datadog's
-version of the OpenTelemetry APM SDKs, and points them at the `daemon` collector's OTLP endpoint.
+version of the OpenTelemetry APM SDKs, and points them at the `daemon` OpenTelemetry Collector's OTLP endpoint.
 
-Optionally, the release installs the **host profiler** collector - a DaemonSet running the OpenTelemetry eBPF profiler
-on every node and exporting profiles to Datadog. See [Host profiler (optional)](#host-profiler-optional).
+Optionally, the release installs the **host profiler** OpenTelemetry Collector - a DaemonSet running the OpenTelemetry
+eBPF profiler on every node and exporting profiles to Datadog. See [Host profiler (optional)](#host-profiler-optional).
 
 The Datadog Agent itself is installed separately, via the **[Datadog Operator][dd-operator]** (`DatadogAgent` custom
 resource, `datadog-agent.yaml`), running as a DaemonSet in its own **`datadog` namespace** — the namespace name used
-throughout Datadog's own documentation and examples. The Datadog Operator and Agent are installed only for the Datadog
-Agent to act as an **enabler of the DDOT SDKs**: the Agent enables the Datadog-specific features of the DDOT SDKs, such
-as Live Debugger, Dynamic Instrumentation, Remote Configuration of head sampling, or Feature Flag Management. It is
-deliberately scoped down (cluster checks, orchestrator explorer, KSM core, process collection, log collection, and APM
-auto-instrumentation are all disabled): the OTel collectors above already handle Kubernetes object/metrics monitoring
-and log collection, and application SDKs are instrumented via the OpenTelemetry Operator instead of Datadog single-step
-APM instrumentation. The Datadog Cluster Agent is kept, as the node Agent relies on it for cluster-level metadata.
-Dynamic Instrumentation, which Live Debugger is built on, stays enabled, including the system-probe module needed for Go
-apps (Linux kernel >= 5.17, see [Live Debugger for Go][dd-live-debugger-go]).
+throughout Datadog's own documentation and examples. The Datadog Operator and the Datadog Agent are installed only for
+the Datadog Agent to act as an **enabler of the DDOT SDKs**: the Datadog Agent enables the Datadog-specific features of
+the DDOT SDKs, such as Live Debugger, Dynamic Instrumentation, Remote Configuration of head sampling, or Feature Flag
+Management. It is deliberately scoped down (cluster checks, orchestrator explorer, KSM core, process collection, log
+collection, and APM auto-instrumentation are all disabled): the OpenTelemetry Collectors above already handle Kubernetes
+object/metrics monitoring and log collection, and application SDKs are instrumented via the OpenTelemetry Operator
+instead of Datadog single-step APM instrumentation. The Datadog Agent keeps collecting the Kubernetes events, for
+[Datadog Event Management][dd-event-management]: Datadog doesn't handle the Kubernetes events of the OpenTelemetry
+Collectors' `k8s_events` and `k8s_objects` receivers. The Datadog Cluster Agent is kept, as the node Datadog Agent
+relies on it for cluster-level metadata. Dynamic Instrumentation, which Live Debugger is built on, stays enabled,
+including the system-probe module needed for Go apps (Linux kernel >= 5.17, see [Live Debugger for
+Go][dd-live-debugger-go]).
 
 ## Quickstart
 
@@ -43,7 +46,7 @@ files (`ddot/values.yaml`, `ddot/datadog-agent.yaml`...) from GitHub. It reads i
 variables:
 
 ```sh
-curl -fsSL -o install https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.0/guides/kubernetes/configuration/opentelemetry-kube-stack/install
+curl -fsSL -o install https://raw.githubusercontent.com/DataDog/opentelemetry-examples/v0.1.1/guides/kubernetes/configuration/opentelemetry-kube-stack/install
 chmod +x install
 export DD_INSTALL_FLOW=ddot
 export DD_API_KEY="<your-datadog-api-key>"
@@ -62,7 +65,7 @@ To export to another observability backend in addition to Datadog, or to modify 
 [Customize the installation](INSTALL.md#customize-the-installation).
 
 Already running an OpenTelemetry Collector, the OpenTelemetry Operator, OpenTelemetry SDKs, or a Datadog Agent? See
-[Adapt an existing setup to DDOT](ADAPT-EXISTING-CONFIG.md) to adapt them instead of reinstalling. The guide
+[Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md) to adapt them instead of reinstalling. The guide
 is written so that coding agents can follow it too.
 
 ### Instrument Kubernetes workloads with DDOT SDKs
@@ -117,17 +120,17 @@ That label makes Datadog's admission controller skip the pod outright — no `po
 ## Host profiler (optional)
 
 The host profiler runs the [Datadog host profiler][dd-host-profiler] (Datadog's own distribution of
-the [OpenTelemetry eBPF profiler][ebpf-profiler], to which it actively contributes) as a collector DaemonSet on every
-node and exports profiles to Datadog's OTLP intake.
+the [OpenTelemetry eBPF profiler][ebpf-profiler], to which it actively contributes) as an OpenTelemetry Collector
+DaemonSet on every node and exports profiles to Datadog's OTLP intake.
 
 Enable it by setting `DD_HOST_PROFILER_ENABLED=true` before running the installer, or install manually following
-the [manual installation steps][dd-host-profiler-install]. Unlike the other collectors, its pods need more privileges,
-which is why it is opt-in.
+the [manual installation steps][dd-host-profiler-install]. Unlike the other OpenTelemetry Collectors, its pods need more
+privileges, which is why it is opt-in.
 
 ## Kubernetes cluster name detection
 
-For EKS, AKS, and GKE, the installer enables the corresponding resource-detection preset in both collectors. The
-OpenTelemetry Collector then automatically populates `k8s.cluster.name`.
+For EKS, AKS, and GKE, the installer enables the corresponding resource-detection preset in both OpenTelemetry
+Collectors. The OpenTelemetry Collector then automatically populates `k8s.cluster.name`.
 
 For other Kubernetes platforms, the installer sets `resourceAttributes.k8s.cluster.name` to the supplied Kubernetes
 cluster name.
@@ -146,8 +149,8 @@ The whole name must be at most 80 characters long. For example, `my-k8s-cluster`
 `my_k8s_cluster`, `My-k8s-cluster`, and `1-cluster` are not.
 
 The Datadog Agent rewrites `_` to `-` and ignores names containing uppercase letters, so an invalid name leaves the
-Agent's and the OpenTelemetry Collector's telemetry with different (or missing) Kubernetes cluster names. Choose a
-valid name; when installing manually, use it for both `k8s.cluster.name` and `K8S_CLUSTER_NAME`.
+Datadog Agent's and the OpenTelemetry Collector's telemetry with different (or missing) Kubernetes cluster names. Choose
+a valid name; when installing manually, use it for both `k8s.cluster.name` and `K8S_CLUSTER_NAME`.
 
 See `examples/` for rendered values and manifests for each deployment type. Regenerate them with
 `make generate-examples` in the parent folder, or with `make generate` to also regenerate `values.yaml` from
@@ -161,15 +164,15 @@ for the manifests the Datadog Operator generates from it, rendered offline with 
 
 ## Resource allocation
 
-Both collectors default to `500m` CPU / `1Gi` memory limits and `200m` CPU / `500Mi` memory requests. Scale up for large
-Kubernetes clusters.
+Both OpenTelemetry Collectors default to `500m` CPU / `1Gi` memory limits and `200m` CPU / `500Mi` memory requests.
+Scale up for large Kubernetes clusters.
 
 ## Chart version
 
 Verified against:
 
-- `opentelemetry-kube-stack` chart `>= 0.27.3`
-- Collector image `datadog/ddot-collector:7.86.0` (pinned in values.yaml under
+- `opentelemetry-kube-stack` chart `>= 0.29.0`
+- DDOT Collector image `datadog/ddot-collector:7.86.0` (pinned in values.yaml under
   `opentelemetry-operator.manager.collectorImage`)
 
 For operator metrics troubleshooting, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
@@ -182,3 +185,4 @@ For operator metrics troubleshooting, see [TROUBLESHOOTING.md](TROUBLESHOOTING.m
 [ebpf-profiler]: https://github.com/open-telemetry/opentelemetry-ebpf-profiler
 [dd-host-profiler]: https://github.com/DataDog/datadog-agent/tree/main/cmd/host-profiler
 [dd-host-profiler-install]: INSTALL.md#install-without-the-install-script
+[dd-event-management]: https://docs.datadoghq.com/events/
