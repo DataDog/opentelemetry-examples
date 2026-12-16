@@ -818,16 +818,16 @@ And these components to `ddot-collector/config.yaml`, next to those of
 
 ```yaml
 receivers:
-  # One filelog receiver per running container, discovered through the Docker socket
+  # One file_log receiver per running container, discovered through the Docker socket
   receiver_creator/logs:
     watch_observers: [docker_observer]
     receivers:
       # The services with the Docker labels of Unified Service Tagging. port == 0: the port-less endpoint of
       # include_all_containers, one per container. The containers that cri-dockerd runs for a Kubernetes cluster on
       # the same Docker engine (k8s_*) are left out: the cluster's own collection covers them.
-      filelog/ust:
+      file_log/ust:
         rule: type == "container" && port == 0 && !(name matches "^k8s_") && labels["com.datadoghq.tags.service"] != ""
-        config: &filelog
+        config: &file_log
           include:
             - /var/lib/docker/containers/`container_id`/`container_id`-json.log
           # From the start of each file, with the read positions in file_storage
@@ -892,9 +892,9 @@ receivers:
           service.version: '`labels["com.datadoghq.tags.version"]`'
           deployment.environment.name: '`labels["com.datadoghq.tags.env"]`'
       # The other containers, such as the databases, named after their image
-      filelog/other:
+      file_log/other:
         rule: type == "container" && port == 0 && !(name matches "^k8s_") && labels["com.datadoghq.tags.service"] == ""
-        config: *filelog
+        config: *file_log
         resource_attributes:
           service.name: '`image`'
   docker_stats:
@@ -948,12 +948,12 @@ This is the configuration of the AWS retail store sample application
 points:
 
 - **`include_all_containers`:** without it, `docker_observer` creates one endpoint per exposed port, and a container
-  with several ports, such as OpenSearch with 9200 and 9600, gets one `filelog` receiver per port, each reading the
+  with several ports, such as OpenSearch with 9200 and 9600, gets one `file_log` receiver per port, each reading the
   same file. The option gives one endpoint per container, without a port. It was added in
   [opentelemetry-collector-contrib#48252](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/48252)
   (2026-05), and `datadog/ddot-collector:7.86.0` has `docker_observer` v0.163.0. With the upstream OpenTelemetry
   Collector Contrib, check its version.
-- **`start_at: beginning` with `file_storage`:** `receiver_creator` starts the `filelog` receiver of a new container
+- **`start_at: beginning` with `file_storage`:** `receiver_creator` starts the `file_log` receiver of a new container
   after the container has started. With `start_at: end`, the first lines of the container are lost, such as the
   startup logs of a Spring Boot application. `file_storage` keeps the read positions in a volume, so that a restart of
   the DDOT Collector neither reads the files again nor skips lines, as the `logsCollection` preset of the
@@ -968,9 +968,9 @@ points:
   stores an empty message: take the severity from `log.level`, move `log.logger` to `logger.name`, and remove the
   `log` object. Also remove the `service` object, which holds the version of the Spring Boot application, such as
   `0.0.1-SNAPSHOT`, and the `ecs` object. Adapt the operators to the JSON format of each application.
-- **Operator expressions:** in the `if` expressions of the `filelog` operators, the optional index `?[...]` doesn't
+- **Operator expressions:** in the `if` expressions of the `file_log` operators, the optional index `?[...]` doesn't
   parse: write `attributes["a"] != nil and attributes["a"]["b"] != nil`, or the optional field `?.b`, as the example
-  does. A wrong expression stops the `filelog` receivers: the first `startReceiver` error of `receiver_creator/logs`
+  does. A wrong expression stops the `file_log` receivers: the first `startReceiver` error of `receiver_creator/logs`
   says `failed to compile expression`, and no container log reaches Datadog.
 - **Host network metrics:** the `network` scraper of `host_metrics` reads the network interfaces of the network
   namespace of the DDOT Collector's process, and mounting the host's `/proc` doesn't change it. In a bridge-networked
@@ -984,7 +984,7 @@ points:
   `filter/k8s_containers` processor, as the example does: otherwise, their logs and metrics get the environment of
   the application.
 - **Service names of the container logs:** without the Docker labels of Unified Service Tagging, or `DD_SERVICE`,
-  the Datadog Agent names the container logs after the image, and the `filelog/other` rule of the example does the
+  the Datadog Agent names the container logs after the image, and the `file_log/other` rule of the example does the
   same.
 
 ### Roll out and roll back in Docker Compose
@@ -1029,9 +1029,9 @@ section don't apply.
 When the DDOT Collector collects the container logs, its logger samples repeated messages, so it prints only the first
 `starting receiver` lines, about ten: count the open log files of its process instead, with
 `docker exec <ddot-collector container> sh -c 'ls -l /proc/[0-9]*/fd' | grep -c json.log`. Every log that the DDOT
-Collector reads has the `otel.scope.name` of the `filelog` receiver, which ends with `receiver/filelogreceiver`, so a
-check of the OTLP log copies ([S-10](#s-10-send-each-log-line-to-datadog-once)) on `@otel.scope.name:*` must leave
-this scope out, for example with `-@otel.scope.name:*filelogreceiver`.
+Collector reads has the `otel.scope.name` of the `file_log` receiver, which ends with `receiver/filelogreceiver`, the
+Go package of `file_log`, so a check of the OTLP log copies ([S-10](#s-10-send-each-log-line-to-datadog-once)) on
+`@otel.scope.name:*` must leave this scope out, for example with `-@otel.scope.name:*filelogreceiver`.
 
 ## Target architecture
 
