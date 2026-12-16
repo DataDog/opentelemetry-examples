@@ -1557,9 +1557,22 @@ variables in the workload container instead of an `Instrumentation` custom resou
   | Node.js  | `otel/autoinstrumentation-nodejs`       | `datadog/dd-otel-autoinstrumentation-js`          |
   | Python   | `otel/autoinstrumentation-python`       | `datadog/dd-otel-autoinstrumentation-python`      |
 
+  The same upstream images are also published as
+  `ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-<language>`, which `instrumentation.<language>.image`
+  in [`../upstream/values.yaml`](../upstream/values.yaml) uses; `otel/autoinstrumentation-<language>` is their copy on
+  Docker Hub. Recognize both as upstream images.
+
 - **Conflicts:** to migrate workloads one at a time, create a second `Instrumentation` custom resource with the DDOT
   SDK images instead of modifying the existing one, and point each migrated workload's annotation at it
   (`<namespace>/<name>`).
+- **Detection:** a workload whose `instrumentation.opentelemetry.io/inject-<language>` annotation points to an
+  `Instrumentation` resource with a DDOT SDK image already runs a DDOT SDK, a Datadog SDK that the `Instrumentation`
+  resource's `env` activates ([S-01](#s-01-enable-the-ddot-sdks)). When a Datadog feature checks for an installed
+  Datadog SDK, for example to set up App & API Protection ([S-06](#s-06-enable-optional-datadog-features-per-workload)),
+  treat this workload as having one, and read the SDK version for the feature's minimum version from the image tag in
+  the `Instrumentation` resource. Don't install a Datadog SDK in the image, and keep the
+  `admission.datadoghq.com/enabled: "false"` label so that Single Step Instrumentation doesn't inject one
+  ([O-05](#o-05-annotate-workloads-and-prevent-double-instrumentation)).
 
 ### O-02: Configure the .NET CLR profiler
 
@@ -1834,7 +1847,9 @@ environment when the SDK is installed and configured manually.
 
 These features of the DDOT SDKs are disabled by default. Enable them in the `Instrumentation` resource's `env` for
 every workload, or in a workload's container `env` for that workload only. The commented-out entries of `instrumentation.env`
-in [`values.yaml`][values] list them:
+in [`values.yaml`][values] list them. Choose by the scope that the user asks for: the `Instrumentation` resource's `env`
+applies to every workload that it injects, so a feature for one workload goes in that workload's container `env`, and
+the shared `Instrumentation` resource changes only when the user wants the feature on all its workloads:
 
 | Feature                                    | Variables                                                                              |
 |--------------------------------------------|----------------------------------------------------------------------------------------|
@@ -1847,6 +1862,20 @@ in [`values.yaml`][values] list them:
 | [Continuous Profiler][dd-profiler]         | `DD_PROFILING_ENABLED=true`. The profiles go to the Datadog Agent ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)), in the Datadog profile format |
 
 - **Conflicts:** if the user's workloads already set any of these, keep their values.
+- **Requirement:** these features need a DDOT SDK: a Datadog SDK that the settings of
+  [S-01](#s-01-enable-the-ddot-sdks) activate, including OTLP export and OpenTelemetry semantics
+  (`DD_TRACE_OTEL_SEMANTICS_ENABLED=true`). A workload that keeps an upstream OpenTelemetry SDK doesn't have them,
+  and setting their variables has no effect: for example an upstream OpenTelemetry Operator image,
+  `ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-*` or `otel/autoinstrumentation-*`
+  ([O-01](#o-01-use-the-ddot-sdk-images-in-the-instrumentation-custom-resource)), the OpenTelemetry SDK for Go of the
+  alternative of [O-06](#o-06-instrument-go-applications-at-compile-time), or an upstream OpenTelemetry SDK that the
+  application starts in its code. App & API Protection, for example, runs in the Datadog SDK
+  ([App & API Protection][dd-aap]). To enable a feature on such a workload, move it to a DDOT SDK
+  ([O-01](#o-01-use-the-ddot-sdk-images-in-the-instrumentation-custom-resource)). Never add a Datadog SDK or Single
+  Step Instrumentation next to the upstream OpenTelemetry SDK: two SDKs then instrument the same process
+  ([O-05](#o-05-annotate-workloads-and-prevent-double-instrumentation)). When the workload stays on the upstream
+  OpenTelemetry SDK, report the feature as `blocked`. App & API Protection with the DDOT SDK for Go is also `blocked`
+  ([Known gaps](#known-gaps), OTEL-3411).
 - **Continuous Profiler compatibility:** check the [profiler's operating-system and CPU-architecture
   requirements][dd-profiler] separately from tracing support when upgrading the SDK or changing platforms.
 - **Database Monitoring:** the DDOT SDKs do the application side, SQL query-level tracing, with no Datadog Agent:
@@ -3574,8 +3603,8 @@ in the pods ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
 
 Report these as `blocked` when the user's setup depends on them:
 
-- **App & API Protection over OTLP:** with the DDOT SDK for Go exporting over OTLP, App & API Protection data isn't
-  sent to Datadog (OTEL-3411).
+- **App & API Protection with the DDOT SDK for Go:** App & API Protection data of the DDOT SDK for Go isn't sent to
+  Datadog (OTEL-3411).
 - **OpenTelemetry API in Go compiled with Orchestrion:** spans created with the OpenTelemetry API aren't bridged to the
   DDOT SDK for Go ([orchestrion#936][orchestrion-936]). Check whether the selected stable `dd-trace-go/v2` release
   includes that fix, and verify the bridge before removing the block.
