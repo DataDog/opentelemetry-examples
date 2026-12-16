@@ -52,7 +52,13 @@ sub-skills apply this guide at a pinned revision, and stop for approval at the s
 npx skills add https://github.com/datadog-labs/agent-skills --skill dd-apm --full-depth -y
 ```
 
-Otherwise, give the coding agent this prompt:
+Statuses to give when recommending DDOT components: the [DDOT SDKs][dd-ddot-sdks] are in Preview, the
+[DDOT Collector][dd-ddot-collector], which runs without the Datadog Agent, is in Public Preview, the
+[Agent's Collector][dd-agents-collector] (the DDOT Collector bundled in the Datadog Agent) is generally available, and
+the [DDOT Full Host Profiler][dd-full-host-profiler], which [`INSTALL.md`](INSTALL.md) can install, is in Limited
+Availability. Update this paragraph when a status changes.
+
+Without the skill, give the coding agent this prompt:
 
 > [!TIP]
 > ```text
@@ -78,10 +84,6 @@ Otherwise, give the coding agent this prompt:
 > and list the checks that you couldn't run.
 > ```
 
-Statuses to give when recommending DDOT components: the [DDOT SDKs][dd-ddot-sdks] are in Preview, the DDOT Collector
-deployed by the OpenTelemetry Operator is in Public Preview, the DDOT Collector bundled in the Datadog Agent is
-generally available ([DDOT Collector][dd-ddot-collector]), and the DDOT Full Host Profiler, which
-[`INSTALL.md`](INSTALL.md) can install, is in Limited Availability. Update this paragraph when a status changes.
 
 1. **Adapt each application.** Record its starting point, SDK activation, whether application code or an injected SDK
    registers the `TracerProvider`, `MeterProvider`, and `LoggerProvider` and configures their exporters, effective
@@ -3766,6 +3768,8 @@ does not appear.
 [dd-otlp-ingest]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/?tab=kubernetesoperator
 [dd-ddot-collector-agent]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/install/kubernetes_daemonset/
 [dd-ddot-sdks]: https://docs.datadoghq.com/opentelemetry/instrument/ddot_sdks/
+[dd-agents-collector]: https://docs.datadoghq.com/opentelemetry/setup/agent/#agents-collector
+[dd-full-host-profiler]: https://docs.datadoghq.com/profiler/enabling/full_host/
 [dd-ddot-collector]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/
 [dd-otlp-ingest-setup]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/
 [dd-container-discovery]: https://docs.datadoghq.com/containers/guide/container-discovery-management/
