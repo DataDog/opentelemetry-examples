@@ -917,11 +917,8 @@ service:
       exporters: [datadog/exporter]
 ```
 
-This is the configuration of the AWS retail store sample application
-([`src/app/otel-collector-config.yml`][retail-store-compose-dry-run]), without its Jaeger exporter, its parsing of
-the Elastic Common Schema (ECS) log format of Spring Boot, and its filter of the `k8s_*` containers of Rancher Desktop
-(**A Kubernetes cluster on the same Docker engine** below).
-Check these points:
+Source: the tested configuration, [`src/app/otel-collector-config.yml`][retail-store-compose-dry-run]. Check these
+points:
 
 - **`include_all_containers`:** without it, `docker_observer` creates one endpoint per exposed port, and a container
   with several ports, such as OpenSearch with 9200 and 9600, gets one `file_log` receiver per port, each reading the
@@ -973,13 +970,12 @@ Check these points:
   metrics; with `network_mode: host`, the services reach the DDOT Collector through the host's address instead of
   its service name.
 - **A Kubernetes cluster on the same Docker engine:** on a workstation where Kubernetes runs its containers on the
-  Docker engine of the Compose application, such as Rancher Desktop with the `dockerd (moby)` runtime, the containers
-  of the pods appear as `k8s_*`. The cluster's own collection already covers them. Otherwise, their logs and metrics
-  get the environment of the application. Observed with Rancher Desktop in the dry run (2026-12-16). Leave them out in
-  `ddot-collector/config.yaml`, as the AWS retail store sample application does
-  ([`src/app/otel-collector-config.yml`][retail-store-compose-dry-run]): add `!(name matches "^k8s_")` to the `rule`
-  of each `receiver_creator/logs` receiver, and a `filter` processor first in the metrics pipeline, for the
-  `docker_stats` metrics ([filter processor][otel-filter-processor]):
+  Docker engine of the Compose application, such as Rancher Desktop with the `dockerd (moby)` runtime, the containers of
+  the pods appear as `k8s_*` in `docker ps`. The cluster's own collection already covers them. Otherwise, their logs and
+  metrics get the environment of the application. Observed on 2026-12-16. Leave them out in
+  `ddot-collector/config.yaml`: add `!(name matches "^k8s_")` to the `rule` of each `receiver_creator/logs` receiver,
+  and a `filter` processor first in the metrics pipeline, for the `docker_stats` metrics ([filter
+  processor][otel-filter-processor]). Source: [`src/app/otel-collector-config.yml`][retail-store-compose-dry-run].
 
   ```yaml
   receivers:
@@ -1000,6 +996,7 @@ Check these points:
       metrics:
         processors: [filter/k8s_containers, resource/global, cumulative_to_delta]
   ```
+
 - **Service names of the container logs:** without the Docker labels of Unified Service Tagging, or `DD_SERVICE`,
   the Datadog Agent names the container logs after the image, and the `file_log/other` rule of the example does the
   same.
