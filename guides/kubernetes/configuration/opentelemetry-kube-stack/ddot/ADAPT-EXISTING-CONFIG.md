@@ -836,6 +836,8 @@ volumes:
 **Integration checks:** the Datadog Agent doesn't run the Autodiscovery checks of the containers that
 `DD_CONTAINER_EXCLUDE_METRICS` excludes, such as the Redis or PostgreSQL checks and Database Monitoring
 ([container discovery management][dd-container-discovery]: "Any containers restricted from metric collection are also
+[dd-apm-usage-metrics]: https://docs.datadoghq.com/tracing/trace_pipeline/metrics/#ingested-spans-volume
+[dd-trace-metrics]: https://docs.datadoghq.com/tracing/metrics/metrics_namespace/
 restricted for any Autodiscovery-based Agent integrations"). `docker_stats` and `host_metrics` don't replace these
 checks. Before you set `DD_CONTAINER_EXCLUDE_METRICS`, list the checks that the Datadog Agent runs on containers:
 
@@ -3906,10 +3908,14 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     spans under other operation names, such as `Internal`.
     Before the switch, record the ingested spans of the service, for example with the
     `datadog.estimated_usage.apm.ingested_spans` metric, and compare them after the switch of the canary workload.
-    To choose a sampling rate, compute the keep rate of each service before the switch:
-    `datadog.estimated_usage.apm.ingested_traces` divided by `trace.<Datadog APM operation name>.hits`. Close to 1,
-    the service doesn't sample today. Lower, sample at about that rate. The DDOT SDKs can also create more spans per
-    request ([Install or reuse one SDK](#2-install-or-reuse-one-sdk)).
+    To choose a sampling rate, compute the keep rate of each service that starts traces, before the switch:
+    `datadog.estimated_usage.apm.ingested_traces` divided by `trace.<Datadog APM operation name>.hits` of its entry
+    operation, both by `service`. Close to 1, the service doesn't sample today. Lower, sample at about that rate.
+    `datadog.estimated_usage.apm.ingested_traces` counts the traces kept by head-based sampling, tagged with the
+    service that starts them ([Usage Metrics][dd-apm-usage-metrics]), and `trace.<operation>.hits` counts all the
+    spans of the operation, before sampling ([Trace metrics][dd-trace-metrics]). A service that only receives
+    traces follows the sampling decision of the service that starts them. The DDOT SDKs can also create more spans
+    per request ([Install or reuse one SDK](#2-install-or-reuse-one-sdk)).
     Then sample in one of two places:
     - **In the OpenTelemetry Collector, after the `datadog` connector,** in the `traces/sampling` pipeline of
       [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling). The connector sees all
