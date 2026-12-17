@@ -816,11 +816,31 @@ services:
       # The DDOT Collector collects the container logs and metrics. Keep the Docker socket of the dd-agent service:
       # the Datadog Agent still tags the DogStatsD metrics with their container.
       DD_LOGS_ENABLED: "false"
+      # Also stops the Autodiscovery checks of these containers: see "Integration checks" below
       DD_CONTAINER_EXCLUDE_METRICS: "name:.*"
+      # The containers whose Autodiscovery checks stay, such as Database Monitoring of a database:
+      # DD_CONTAINER_INCLUDE_METRICS: "name:^<container>$ name:^<container>$"
       DD_PROCESS_CONFIG_PROCESS_COLLECTION_ENABLED: "false"
 volumes:
   ddot-collector-storage:
 ```
+
+**Integration checks:** the Datadog Agent doesn't run the Autodiscovery checks of the containers that
+`DD_CONTAINER_EXCLUDE_METRICS` excludes, such as the Redis or PostgreSQL checks and Database Monitoring
+([container discovery management][dd-container-discovery]: "Any containers restricted from metric collection are also
+restricted for any Autodiscovery-based Agent integrations"). `docker_stats` and `host_metrics` don't replace these
+checks. Before you set `DD_CONTAINER_EXCLUDE_METRICS`, list the checks that the Datadog Agent runs on containers:
+
+```shell
+docker compose exec dd-agent agent configcheck
+```
+
+Look for the `com.datadoghq.ad.checks` labels in the Compose files too, and for the `auto_conf.yaml` checks that the
+Datadog Agent schedules from the image name, such as `redisdb` and `postgres`. Keep each container that has a check in
+`DD_CONTAINER_INCLUDE_METRICS`: inclusion takes precedence over exclusion, so the Datadog Agent keeps its checks. The
+Datadog Agent then also sends the generic container metrics of these containers, which `docker_stats` sends too. When
+most containers have a check, list instead in `DD_CONTAINER_EXCLUDE_METRICS` only the containers without one, such as
+`name:^ui$ name:^cart$`. After the switch, check that the metrics of each integration still reach Datadog.
 
 And these components to `ddot-collector/config.yaml`, next to those of
 [Configure the DDOT Collector service](#configure-the-ddot-collector-service):
@@ -904,7 +924,8 @@ service:
 
 This is the configuration of the AWS retail store sample application
 ([`src/app/otel-collector-config.yml`][retail-store-compose-dry-run]), without its Jaeger exporter, its parsing of
-the Elastic Common Schema (ECS) log format of Spring Boot, and its filter of the `k8s_*` containers of Rancher Desktop.
+the Elastic Common Schema (ECS) log format of Spring Boot, and its filter of the `k8s_*` containers of Rancher Desktop
+(**A Kubernetes cluster on the same Docker engine** below).
 Check these points:
 
 - **`include_all_containers`:** without it, `docker_observer` creates one endpoint per exposed port, and a container
@@ -958,10 +979,32 @@ Check these points:
   its service name.
 - **A Kubernetes cluster on the same Docker engine:** on a workstation where Kubernetes runs its containers on the
   Docker engine of the Compose application, such as Rancher Desktop with the `dockerd (moby)` runtime, the containers
-  of the pods appear as `k8s_*`. The cluster's own collection already covers them. Leave them out with
-  `!(name matches "^k8s_")` in the `receiver_creator` rules, and with a `filter` processor on `container.name` in the
-  metrics pipeline. Otherwise, their logs and metrics get the environment of the application. Observed with Rancher
-  Desktop in the dry run (2026-12-16).
+  of the pods appear as `k8s_*`. The cluster's own collection already covers them. Otherwise, their logs and metrics
+  get the environment of the application. Observed with Rancher Desktop in the dry run (2026-12-16). Leave them out in
+  `ddot-collector/config.yaml`, as the AWS retail store sample application does
+  ([`src/app/otel-collector-config.yml`][retail-store-compose-dry-run]): add `!(name matches "^k8s_")` to the `rule`
+  of each `receiver_creator/logs` receiver, and a `filter` processor first in the metrics pipeline, for the
+  `docker_stats` metrics ([filter processor][otel-filter-processor]):
+
+  ```yaml
+  receivers:
+    receiver_creator/logs:
+      receivers:
+        file_log/ust:
+          rule: type == "container" && port == 0 && !(name matches "^k8s_") && labels["com.datadoghq.tags.service"] != ""
+        file_log/other:
+          rule: type == "container" && port == 0 && !(name matches "^k8s_") && labels["com.datadoghq.tags.service"] == ""
+  processors:
+    filter/k8s_containers:
+      error_mode: ignore
+      metrics:
+        metric:
+          - IsMatch(resource.attributes["container.name"], "^k8s_")
+  service:
+    pipelines:
+      metrics:
+        processors: [filter/k8s_containers, resource/global, cumulative_to_delta]
+  ```
 - **Service names of the container logs:** without the Docker labels of Unified Service Tagging, or `DD_SERVICE`,
   the Datadog Agent names the container logs after the image, and the `file_log/other` rule of the example does the
   same.
@@ -1270,7 +1313,8 @@ Expect these behaviors of Helm and of the `install` script. Observed in the Kube
   - **Middleware deployed by the charts of the application:** charts often give the middleware pods, such as a
     database, the `app.kubernetes.io/name` label of the application. `k8s_attributes` then gives them the
     application's `service.name`, and their logs show under the application. Set the
-    `resource.opentelemetry.io/service.name` and `datadog.log.source` annotations on the middleware pods: keep an
+    `resource.opentelemetry.io/service.name` and `resource.opentelemetry.io/datadog.log.source` annotations on the
+    middleware pods: keep an
     existing `tags.datadoghq.com/service` value, or name it `<workload>-<middleware>`, such as `catalog-mysql`, and
     take the source from the Datadog log pipeline of the middleware, such as `mysql`, or the language of the
     application when the middleware has none. With level 1 for APM only of
@@ -4398,6 +4442,7 @@ does not appear.
 [ddot-converter-defaults]: https://github.com/DataDog/datadog-agent/blob/7.86.0/pkg/config/setup/generatedsettings/all_settings.go
 [ddot-manifest]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/collector-contrib/impl/manifest.yaml
 [otel-deltatocumulative]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/deltatocumulativeprocessor
+[otel-filter-processor]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/filterprocessor
 [ddot-exporter-hostname]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/otlp/components/exporter/datadogexporter/factory.go
 [dd-trace-context-propagation]: https://docs.datadoghq.com/tracing/trace_collection/trace_context_propagation/
 [dd-runtime-metrics]: https://docs.datadoghq.com/tracing/metrics/runtime_metrics/
