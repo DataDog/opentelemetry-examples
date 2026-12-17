@@ -3284,8 +3284,18 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   Only add it for Docker's `json-file` logs: with the `containerd` and `cri-o` formats, the body has no final
   newline, so the operator would combine unrelated lines until `max_log_size` or its flush period. In Kubernetes,
   keep the other operators of the list, since Helm replaces lists. The operator groups the entries by
-  `log.file.path` (`source_identifier`), which the `logsCollection` preset adds. This configuration wasn't tested in
-  the dry runs.
+  `log.file.path` (`source_identifier`), which the `logsCollection` preset adds. A container writes stdout and stderr
+  to the same file, so a stderr line written in the middle of a long stdout line is merged into it, the same problem
+  as the `container` operator has for CRI logs
+  ([opentelemetry-collector-contrib#52471](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52471),
+  2026-12-17, open). In Docker Compose, each `file_log` receiver of `receiver_creator/logs` reads one file: add
+  `source_identifier: attributes["log.iostream"]` to group by stream. In Kubernetes, no single attribute holds both
+  the file and the stream, so the problem remains. This configuration wasn't tested in the dry runs.
+
+  [opentelemetry-collector-contrib#54631](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/54631)
+  (2026-12-17, open) requests that the `container` operator recombine the partial lines of the `docker` format
+  itself, as it does for `cri-o` and `containerd`. Once a release of the OpenTelemetry Collector Contrib and of the
+  DDOT Collector includes it, remove this `recombine` operator.
 
 ### S-11: Align Datadog Unified Service Tagging with the OpenTelemetry service identity
 
