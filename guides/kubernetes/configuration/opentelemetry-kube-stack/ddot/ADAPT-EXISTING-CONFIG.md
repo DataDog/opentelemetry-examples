@@ -811,6 +811,8 @@ services:
       # The DDOT Collector collects the container logs and metrics. Keep the Docker socket of the dd-agent service:
       # the Datadog Agent still tags the DogStatsD metrics with their container.
       DD_LOGS_ENABLED: "false"
+      # Live Debugger requires DD_LOGS_ENABLED: "true" or this override, as on Kubernetes (A-03)
+      DD_APM_DEBUGGER_LOGS_ENABLED_OVERRIDE: "true"
       # Also stops the Autodiscovery checks of these containers: see "Integration checks" below
       DD_CONTAINER_EXCLUDE_METRICS: "name:.*"
       # The containers whose Autodiscovery checks stay, such as Database Monitoring of a database:
@@ -963,6 +965,16 @@ points:
   parse: write `attributes["a"] != nil and attributes["a"]["b"] != nil`, or the optional field `?.b`. A wrong
   expression stops the `file_log` receivers: the first `startReceiver` error of `receiver_creator/logs` says
   `failed to compile expression`, and no container log reaches Datadog.
+- **Log rotation:** the `include` path reads only the active file, `<container_id>-json.log`. The `json-file` logging
+  driver rotates it only when the service sets the `max-size` logging option: `max-size` is unlimited by default
+  ([JSON File logging driver][docker-json-file]). The `file_log` receiver follows a rotation while it runs, but a
+  rotated file that no longer matches `include` isn't discovered again after a restart
+  ([File Log Receiver, Log Rotation][otel-filelog-rotation]). With rotation, the lines that Docker rotates into
+  `<container_id>-json.log.1` while the DDOT Collector is stopped stay unread, and the Datadog Agent no longer collects
+  them. Keep the DDOT Collector's downtime short, and keep `max-size` large enough for that downtime. To read the
+  rotated files too, end the `include` path with `-json.log*`, and add `compression: auto` when the service sets
+  `compress: "true"`. Then, at the first start, the DDOT Collector also reads the retained rotated files from the
+  beginning, which the Datadog Agent already sent. This variant wasn't tested in the dry run.
 - **Host network metrics:** the `network` scraper of `host_metrics` reads the network interfaces of the network
   namespace of the DDOT Collector's process, and mounting the host's `/proc` doesn't change it. In a bridge-networked
   Compose service, it would report the interfaces of the DDOT Collector container, so the example leaves it out. The
@@ -3055,17 +3067,25 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   doesn't disable the upstream OpenTelemetry instrumentation libraries that it wires itself
   ([1. Inspect the existing setup](#1-inspect-the-existing-setup)). They duplicate the spans of the DDOT SDK Java
   agent's own instrumentation of the same library. In Java:
-  - an `-autoconfigure` artifact registers itself through the Java service loader. Replace it with its library
-    artifact in the compile scope, and register the library in the code only when the upstream OpenTelemetry SDK
-    runs. For example, replace `opentelemetry-aws-sdk-2.2-autoconfigure` with `opentelemetry-aws-sdk-2.2`, and
-    register its `ExecutionInterceptor` only when the upstream OpenTelemetry SDK runs;
+  - an `-autoconfigure` artifact registers itself through the Java service loader: for example,
+    `opentelemetry-aws-sdk-2.2-autoconfigure` "registers itself with every client"
+    ([`aws-sdk-2.2/library-autoconfigure` README][otel-aws-sdk-autoconfigure]). Replace it with its library artifact
+    in the compile scope, and register the library in the code only when the upstream OpenTelemetry SDK runs. For
+    example, replace `opentelemetry-aws-sdk-2.2-autoconfigure` with `opentelemetry-aws-sdk-2.2`
+    ([`aws-sdk-2.2/library` README][otel-aws-sdk-library]), and register its `ExecutionInterceptor` only when the
+    upstream OpenTelemetry SDK runs;
   - the `OpenTelemetry` bean of a disabled OpenTelemetry Spring Boot starter also resolves to the DDOT SDK Java agent,
     so a library built from that bean, such as `OkHttpTelemetry.builder(openTelemetry)`, still creates spans. Remove
     the library, or build it only when the upstream OpenTelemetry SDK runs.
 
   In Datadog, the duplicates show as a child `http.client.request` span without `component` under each
   `okhttp.request` span, or as a sibling `http.client.request` span, such as `POST /`, next to each `aws.http` span.
-  Observed in the Kubernetes dry runs of the `dd-apm` skills (2026-12).
+  Observed in the Kubernetes dry run of the AWS retail store sample application, with the DDOT SDK Java agent 1.69.1
+  and the OpenTelemetry Spring Boot starter 2.17, disabled with `otel.sdk.disabled: true`
+  ([cyrille-leclerc/retail-store-sample-app#1][retail-store-k8s-dry-run], 2026-12): before the fix, `ui` had 330
+  `okhttp.request` and 331 `http.client.request` spans, and `carts` had 155 `aws.http` and 155 `http.client.request`
+  spans; after it, only the `okhttp.request` and `aws.http` spans remained. Check the bean behavior again when you
+  update `dd-java-agent` or the OpenTelemetry Spring Boot starter.
 - **Pin the version:** an image that downloads `dd-java-agent` from a `latest` URL doesn't pin its version: download
   a fixed version.
 - **Memory:** a DDOT SDK Java agent added to a workload that had no Java agent adds non-heap memory. In Docker
@@ -4424,7 +4444,9 @@ does not appear.
 [otel-otlphttp-exporter]: https://github.com/open-telemetry/opentelemetry-collector/tree/main/exporter/otlphttpexporter
 [dd-api-validate]: https://docs.datadoghq.com/api/latest/authentication/#validate-api-key
 [docker-compose-merge]: https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/
+[docker-json-file]: https://docs.docker.com/engine/logging/drivers/json-file/
 [retail-store-compose-dry-run]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/42edb388e3af3125f004ffa014d6c092f9c0591a/src/app/otel-collector-config.yml
+[retail-store-k8s-dry-run]: https://github.com/cyrille-leclerc/retail-store-sample-app/pull/1
 [retail-store-compose-apm]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/db1449d0e6f90b07e99b8590eaf0d11a989d32ae/out/compose/snapshot/datadog-apm.md
 [retail-store-stats-before]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/zz-migration-debug-output/before/docker-stats.txt
 [retail-store-stats-after]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/zz-migration-debug-output/after/docker-stats.txt
@@ -4450,6 +4472,9 @@ does not appear.
 [ddot-manifest]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/collector-contrib/impl/manifest.yaml
 [otel-deltatocumulative]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/deltatocumulativeprocessor
 [otel-filter-processor]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/filterprocessor
+[otel-filelog-rotation]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md#log-rotation
+[otel-aws-sdk-autoconfigure]: https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/main/instrumentation/aws-sdk/aws-sdk-2.2/library-autoconfigure/README.md
+[otel-aws-sdk-library]: https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/main/instrumentation/aws-sdk/aws-sdk-2.2/library/README.md
 [ddot-exporter-hostname]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/otlp/components/exporter/datadogexporter/factory.go
 [dd-trace-context-propagation]: https://docs.datadoghq.com/tracing/trace_collection/trace_context_propagation/
 [dd-runtime-metrics]: https://docs.datadoghq.com/tracing/metrics/runtime_metrics/
