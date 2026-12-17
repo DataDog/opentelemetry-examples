@@ -2633,10 +2633,10 @@ the shared `Instrumentation` resource changes only when the user wants the featu
 
 - **Recommendation:** enable runtime metrics for supported workloads to help troubleshoot memory usage, garbage
   collection, and thread activity. Configure this per workload; shared instrumentation defaults remain unchanged.
-- **Fix:** set `DD_RUNTIME_METRICS_ENABLED=true` in the workload's container `env`. For OTLP export, keep
-  `DD_METRICS_OTEL_ENABLED=true` and `OTEL_METRICS_EXPORTER=otlp` effective for that workload.
-  `OTEL_METRICS_EXPORTER` defaults to `otlp`: only check that it isn't set to `none`. Check the installed SDK's runtime
-  support, required packages or imports, and export transport before applying the change.
+- **Fix:** set `DD_RUNTIME_METRICS_ENABLED=true` in the workload's container `env`; Java and Go don't need it (see
+  below). For OTLP export, keep `DD_METRICS_OTEL_ENABLED=true` and `OTEL_METRICS_EXPORTER=otlp` effective for that
+  workload. `OTEL_METRICS_EXPORTER` defaults to `otlp`: only check that it isn't set to `none`. Check the installed
+  SDK's runtime support, required packages or imports, and export transport before applying the change.
 - **Java:** from `dd-java-agent` 1.63.0, the JVM runtime metrics go over OTLP when `DD_METRICS_OTEL_ENABLED=true`
   and `OTEL_METRICS_EXPORTER` is `otlp`:
   - they have the OpenTelemetry names, such as `jvm.memory.used`, `jvm.gc.duration`, and `jvm.thread.count`, and the
@@ -2659,13 +2659,18 @@ the shared `Instrumentation` resource changes only when the user wants the featu
   ([OpenTelemetry runtime metrics][dd-otel-runtime-metrics]). These versions are later than the minimums for OTLP
   trace export in [Install or reuse one SDK](#2-install-or-reuse-one-sdk): between the two, the runtime metrics go
   through DogStatsD. Check the version of the SDK, and keep the DogStatsD path to the Datadog Agent until you upgrade
-  it.
+  it. Go doesn't need `DD_RUNTIME_METRICS_ENABLED`: the OTLP export accepts either runtime metrics flag
+  (`computeOtelRuntimeMetricsShouldBeEnabled` in [`option.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/ddtrace/tracer/option.go)), and
+  `DD_RUNTIME_METRICS_V2_ENABLED` defaults to `true` since
+  [dd-trace-go#3745](https://github.com/DataDog/dd-trace-go/pull/3745). On the DogStatsD path,
+  `DD_RUNTIME_METRICS_ENABLED=true` only adds the original Go metric set, such as `runtime.go.num_goroutine`
+  ([runtime metrics, Go](https://docs.datadoghq.com/tracing/metrics/runtime_metrics/?tab=go)).
 - **Go: the OTLP runtime metrics need an import.** `dd-trace-go` only sends the runtime metrics over OTLP when the
   application links `github.com/DataDog/dd-trace-go/v2/ddtrace/opentelemetry/metric`. The `init()` of that package
   ([`meter_provider.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/ddtrace/opentelemetry/metric/meter_provider.go)) installs the hook that
   `computeOtelRuntimeMetricsShouldBeEnabled` checks ([`option.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/ddtrace/tracer/option.go)). Without it, for
-  example with Orchestrion, the tracer sends the legacy runtime metrics through DogStatsD, with no warning, even with
-  `DD_RUNTIME_METRICS_ENABLED=true` and `DD_METRICS_OTEL_ENABLED=true`. Observed with `dd-trace-go` v2.12.0 compiled
+  example with Orchestrion, the tracer sends the runtime metrics through DogStatsD, with no warning, even with
+  `DD_METRICS_OTEL_ENABLED=true`. Observed with `dd-trace-go` v2.12.0 compiled
   with Orchestrion v1.15.0 and the `inject-sdk` configuration (2026-12-10), and again in Docker Compose with the AWS
   retail store sample application (2026-12-16): the `runtime.go.*` metrics went through DogStatsD, and Datadog had
   no `go.goroutine.count`. Keep the DogStatsD path to the Datadog Agent for Go, unless the application imports the
@@ -2678,12 +2683,19 @@ the shared `Instrumentation` resource changes only when the user wants the featu
   This import is a workaround ([instructions for coding agents](#instructions-for-coding-agents), step 7), derived from
   the source and still to verify end to end: check that `go.goroutine.count` arrives after the change.
   [dd-trace-go#6132](https://github.com/DataDog/dd-trace-go/issues/6132) tracks exporting the runtime metrics over OTLP
-  without it. Once it's fixed, remove the import and this item, and keep the version rule of the previous item.
+  without it. Once it's fixed, remove the import and this item, and keep the version rule of the previous item. With
+  no Datadog Agent to receive DogStatsD, the import is the only delivery path: propose it, and report the runtime
+  metrics as `blocked` if the user declines (Compatibility below).
 - **Go: tell the transport by the metric name.** Over OTLP, the Go runtime metrics have the OpenTelemetry semantic
   convention names, such as `go.goroutine.count` and `go.memory.used`
   ([`runtime_metrics.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/ddtrace/opentelemetry/metric/runtime_metrics.go)). Through DogStatsD, they have the
-  Datadog names, such as `runtime.go.num_goroutine` and `runtime.go.mem_stats.heap_alloc`
-  ([`metrics.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/ddtrace/tracer/metrics.go)). The OTLP-to-Datadog mapping of the `datadog` exporter, the DDOT
+  Datadog names `runtime.go.metrics.*`, such as `runtime.go.metrics.sched_goroutines.goroutines`
+  ([`runtime_metrics.go`](https://github.com/DataDog/go-runtime-metrics-internal/blob/b0f4edc38a6d5fdb3964f5a1b83341efeb127404/pkg/runtimemetrics/runtime_metrics.go)
+  of the version that `dd-trace-go` v2.12.0 requires), plus the original set, such as `runtime.go.num_goroutine`,
+  with `DD_RUNTIME_METRICS_ENABLED=true`
+  ([`metrics.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/ddtrace/tracer/metrics.go)). Query them with the
+  default native telemetry: the combined telemetry source adds the equivalent series of the other transport
+  ([Telemetry Source](https://docs.datadoghq.com/dashboards/functions/telemetry_source/)). The OTLP-to-Datadog mapping of the `datadog` exporter, the DDOT
   Collector, and the Datadog Agent's OTLP ingest only renames the legacy `process.runtime.go.*` names to the Datadog
   ones, and keeps the `go.*` names
   ([`runtime_metric_mappings.go`](https://github.com/DataDog/datadog-agent/blob/7.86.0/pkg/opentelemetry-mapping-go/otlp/metrics/runtime_metric_mappings.go)). The
