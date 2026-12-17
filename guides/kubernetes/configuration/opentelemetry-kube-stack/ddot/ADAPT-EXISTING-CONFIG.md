@@ -1621,6 +1621,35 @@ outside Kubernetes: see
      uses for every `OpenTelemetryCollector` that doesn't set its own image. With `OpenTelemetryCollector`
      custom resources, set `spec.image`. With the [OpenTelemetry Collector Helm chart][otel-collector-chart], set
      `image.repository` and `image.tag`.
+
+     When an OpenTelemetry Collector keeps the upstream OpenTelemetry Collector Contrib image, because of the
+     component check above or a reason that the user gives, pin its image before you change
+     `opentelemetry-operator.manager.collectorImage`. Otherwise, the new default also moves it to the DDOT Collector,
+     which doesn't start. For example, the `daemon` OpenTelemetry Collector of
+     `upstream/examples/default/rendered/collector.yaml` sets no `spec.image` and uses the `forward` connector. Read
+     the image that it runs now:
+
+     ```sh
+     kubectl get daemonset/<helm-release-name>-daemon-collector --namespace <namespace> \
+       -o jsonpath='{.spec.template.spec.containers[0].image}'
+     ```
+
+     Then set this image in `collectors.<name>.image`, as `collectors.daemon.image` in
+     `ddot/examples/export-to-datadog-jaeger-and-prometheus/values.yaml` does:
+
+     ```yaml
+     collectors:
+       daemon:
+         # Keeps the upstream OpenTelemetry Collector Contrib image: its configuration uses the forward connector,
+         # which the DDOT Collector 7.86.0 doesn't include (OTEL-3519). Remove this image once OTEL-3519 is fixed.
+         image:
+           repository: otel/opentelemetry-collector-contrib
+           tag: "<tag of the current image>"
+     ```
+
+     With `OpenTelemetryCollector` custom resources, set `spec.image` of this OpenTelemetryCollector to the current
+     image instead. Render the chart and check that the pinned OpenTelemetry Collector has its `spec.image`, then,
+     after the rollout of step 5, check the image of the pods of each OpenTelemetry Collector.
   2. **The components that the DDOT Collector adds by itself.** At startup, the DDOT Collector's converter
      ([converter README][ddot-converter]) adds components to the configuration. When the variable isn't set, it adds all of them,
      including a `prometheus` receiver that scrapes the OpenTelemetry Collector's internal metrics on port 8888,
