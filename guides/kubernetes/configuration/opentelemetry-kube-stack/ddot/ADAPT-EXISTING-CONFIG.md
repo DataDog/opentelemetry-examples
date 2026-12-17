@@ -1247,7 +1247,7 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
         metrics/datadog:               # Datadog requires delta temporality
           receivers: [forward/metrics]
           processors: [cumulative_to_delta, delta_to_rate]
-          exporters: [datadog/exporter]
+          exporters: [otlp_http]       # or [datadog/exporter] with the datadog exporter (C-01)
         metrics/prometheus:            # Prometheus requires cumulative temporality
           receivers: [forward/metrics]
           processors: [delta_to_cumulative]
@@ -1502,6 +1502,9 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
         processors: [k8s_attributes, resource_detection/env, cumulative_to_delta]
         exporters: [datadog/exporter]
   ```
+
+  On the upstream OpenTelemetry Collector Contrib with the `otlp_http` exporter of
+  [C-01](#c-01-export-to-datadog), set `exporters: [otlp_http]` in `metrics/middleware` instead.
 
   For Prometheus scrapes of middleware exporters, use `kubernetes_sd_configs` with `role: pod`, restricted to the node
   with a `spec.nodeName=${env:K8S_NODE_NAME}` field selector, instead of `static_configs` targeting a Service, and
@@ -3451,8 +3454,8 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     Before the switch, record the ingested spans of the service, for example with the
     `datadog.estimated_usage.apm.ingested_spans` metric, and compare them after the switch of the canary workload.
     Then sample in one of two places:
-    - **In the OpenTelemetry Collector, after the `datadog` connector,** in the `traces/sampling` pipeline of
-      [C-02](#c-02-compute-apm-trace-metrics-before-any-sampling). The connector sees all
+    - **In the OpenTelemetry Collector, after the connector that computes the APM trace metrics,** in the
+      `traces/sampling` pipeline of [C-02](#c-02-compute-apm-trace-metrics-before-any-sampling). The connector sees all
       the traces, so the APM trace metrics stay exact. This is the default recommendation, as for the workloads that
       the OpenTelemetry Operator instruments ([O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector)).
       For example, a `probabilistic_sampler` processor that keeps 10% of the traces, in the values of the
@@ -3472,6 +3475,24 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
                   receivers: [datadog/connector]
                   processors: [probabilistic_sampler]
                   exporters: [datadog/exporter]
+      ```
+
+      On the upstream OpenTelemetry Collector Contrib with the `span_metrics` connector and the `otlp_http` exporter
+      of C-02, keep the `forward` connector and the `otlp_http` exporter of that pipeline:
+
+      ```yaml
+      collectors:
+        daemon:
+          config:
+            processors:
+              probabilistic_sampler:
+                sampling_percentage: 10
+            service:
+              pipelines:
+                traces/sampling:
+                  receivers: [forward]
+                  processors: [probabilistic_sampler]
+                  exporters: [otlp_http]
       ```
 
     - **In the SDK,** with the sampling controls supported by the selected SDK version, such as
