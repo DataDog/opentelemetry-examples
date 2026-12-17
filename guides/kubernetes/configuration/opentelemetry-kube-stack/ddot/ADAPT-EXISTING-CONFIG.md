@@ -1099,7 +1099,10 @@ for the versions in between, then remove the workarounds of the table, and set `
 Until the user approves the upgrade, keep the workarounds, and report the upgrade as `blocked`.
 
 Expect these behaviors of Helm and of the `install` script. Observed in the Kubernetes dry runs of the `dd-apm` skills
-(2026-12).
+(2026-12): the five runs on the AWS retail store sample application of
+[datadog-labs/agent-skills#249][dd-apm-skills-249], and the Storedog runs of
+[datadog-labs/agent-skills#257][dd-apm-skills-257], whose findings A-11 and A-17 cover the `[DEPRECATION]` notes and the
+rollout of the OpenTelemetry Collector pods. Check these behaviors again when the chart or the `install` script changes.
 
 - An installation made with an earlier release of the `install` script runs older values than [`values.yaml`][values],
   for example in the `env` of each language section of `instrumentation`: compare
@@ -1326,7 +1329,8 @@ Expect these behaviors of Helm and of the `install` script. Observed in the Kube
     annotations. Adding them changes the pod template and restarts the middleware: a middleware with `emptyDir` or
     in-memory storage loses its data, and the applications that create their schema or queues only at startup fail
     until they restart. Roll out the middleware first. Observed in the Kubernetes dry runs of the `dd-apm` skills
-    (2026-12).
+    (2026-12): [cyrille-leclerc/retail-store-sample-app#2][retail-store-k8s-dry-run-2], and finding A-7 of
+    [datadog-labs/agent-skills#257][dd-apm-skills-257].
   - **`deployment.environment.name`:** always set it in the pipelines of the `daemon` OpenTelemetry Collector, as a
     default, and also on the workloads, with the same value, whenever the deployment tooling can provide one value
     per environment: always for a new installation, and in a migration that already sets environment-specific values
@@ -2166,7 +2170,8 @@ variables in the workload container instead of an `Instrumentation` custom resou
   `opentelemetry-auto-instrumentation-<language>` init container. With the SDK in the image, there's none. Single
   Step APM Instrumentation adds a `datadog-lib-*` init container: both together mean two SDKs. No init container
   after a restart means that the annotation names no `Instrumentation`, or the wrong one, or that the webhook of the
-  OpenTelemetry Operator isn't running. Observed in the Kubernetes dry runs of the `dd-apm` skills (2026-12).
+  OpenTelemetry Operator isn't running. Observed in the Kubernetes dry runs of the `dd-apm` skills (2026-12), finding
+  A-3 of [datadog-labs/agent-skills#257][dd-apm-skills-257].
 
 ### O-06: Instrument Go applications at compile time
 
@@ -3771,7 +3776,9 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     In Node.js, the DDOT SDK adds `net` and `dns` child spans, with the `client` span kind and the `client.request`
     Datadog APM operation name, under each `fetch` span, `http.client.request`: they aren't duplicates. An `http` span
     with a `fetch` child for each outgoing call, as in Next.js, is Node.js's `fetch` calling `http`, and the Datadog SDK
-    creates it too. Observed in the Kubernetes dry runs of the `dd-apm` skills (2026-12).
+    creates it too. Observed in the Kubernetes dry runs of the `dd-apm` skills on Storedog (2026-12), with Next.js
+    ([cyrille-leclerc/storedog#2][storedog-k8s-dry-run-2]). When you update the DDOT SDK for Node.js, check these
+    child spans again.
 
     These trace metric names assume a `datadog` connector without `span_name_as_resource_name`
     ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
@@ -4326,7 +4333,9 @@ Verify all of the following:
 Telemetry in Datadog doesn't prove that the application works. An idle application logs no errors. A broker that
 refuses the application's user only shows when the application publishes, while its HTTP spans still arrive. Some
 INFO lines of the Datadog SDKs contain words such as "Exception", for example `Started Exception Replay` in Java.
-Observed in the Kubernetes dry runs of the `dd-apm` skills (2026-12).
+Observed in the Kubernetes dry runs of the `dd-apm` skills (2026-12): the baseline of an idle application missed a
+RabbitMQ refusal in [datadog-labs/agent-skills#249][dd-apm-skills-249], and finding A-14 of
+[datadog-labs/agent-skills#257][dd-apm-skills-257] covers the INFO lines.
 
 For Kubernetes deployments, also verify:
 
@@ -4447,6 +4456,10 @@ does not appear.
 [docker-json-file]: https://docs.docker.com/engine/logging/drivers/json-file/
 [retail-store-compose-dry-run]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/42edb388e3af3125f004ffa014d6c092f9c0591a/src/app/otel-collector-config.yml
 [retail-store-k8s-dry-run]: https://github.com/cyrille-leclerc/retail-store-sample-app/pull/1
+[retail-store-k8s-dry-run-2]: https://github.com/cyrille-leclerc/retail-store-sample-app/pull/2
+[storedog-k8s-dry-run-2]: https://github.com/cyrille-leclerc/storedog/pull/2
+[dd-apm-skills-249]: https://github.com/datadog-labs/agent-skills/pull/249
+[dd-apm-skills-257]: https://github.com/datadog-labs/agent-skills/pull/257
 [retail-store-compose-apm]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/db1449d0e6f90b07e99b8590eaf0d11a989d32ae/out/compose/snapshot/datadog-apm.md
 [retail-store-stats-before]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/zz-migration-debug-output/before/docker-stats.txt
 [retail-store-stats-after]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/zz-migration-debug-output/after/docker-stats.txt
