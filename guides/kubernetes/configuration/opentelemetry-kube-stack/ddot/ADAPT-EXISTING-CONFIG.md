@@ -828,6 +828,8 @@ services:
       DD_CONTAINER_EXCLUDE_METRICS: "name:.*"
       # The containers whose Autodiscovery checks stay, such as Database Monitoring of a database:
       # DD_CONTAINER_INCLUDE_METRICS: "name:^<container>$ name:^<container>$"
+      # Only when the user doesn't use Live Processes: the DDOT Collector has no equivalent, and the processes
+      # scraper of host_metrics only counts the processes (A-01). Otherwise, leave the existing setting unchanged.
       DD_PROCESS_CONFIG_PROCESS_COLLECTION_ENABLED: "false"
 volumes:
   ddot-collector-storage:
