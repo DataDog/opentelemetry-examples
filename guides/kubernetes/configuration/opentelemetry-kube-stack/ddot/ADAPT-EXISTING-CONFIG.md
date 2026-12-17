@@ -2685,7 +2685,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     |-----|-----------------|--------|
     | DDOT SDK for Node.js | `dd-trace` 5.139.0 or 6.28.0 | [dd-trace-js#11714][dd-trace-js-11714] |
     | DDOT SDK for Python | Pending: expected in `ddtrace` 4.19.0, not released yet | [dd-trace-py#22523][dd-trace-py-22523] |
-    | Datadog SDK for Ruby | Pending: expected in `datadog` 2.50.0, not released yet | [dd-trace-rb#6807][dd-trace-rb-6807] |
+    | Datadog SDK for Ruby | `datadog` 2.50.0 | [dd-trace-rb#6807][dd-trace-rb-6807], [release notes][dd-trace-rb-2-50-0] |
 
     Earlier versions of these SDKs turn off log injection when `DD_LOGS_OTEL_ENABLED=true`: upgrade the SDK, or set
     `DD_LOGS_OTEL_ENABLED=false` for the workloads whose logs are tailed. Until a pending release ships, keep
@@ -3905,6 +3905,7 @@ does not appear.
 [dd-trace-js-11714]: https://github.com/DataDog/dd-trace-js/pull/11714
 [dd-trace-py-22523]: https://github.com/DataDog/dd-trace-py/pull/22523
 [dd-trace-rb-6807]: https://github.com/DataDog/dd-trace-rb/pull/6807
+[dd-trace-rb-2-50-0]: https://github.com/DataDog/dd-trace-rb/releases/tag/v2.50.0
 [dd-operator-3521]: https://github.com/DataDog/datadog-operator/issues/3521
 [dd-agent-57314]: https://github.com/DataDog/datadog-agent/issues/57314
 [otel-operator-sdk-go]: https://github.com/open-telemetry/opentelemetry-operator/blob/v0.159.0/internal/instrumentation/sdk.go
