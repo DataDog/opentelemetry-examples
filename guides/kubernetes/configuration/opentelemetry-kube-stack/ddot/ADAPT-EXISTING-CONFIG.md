@@ -900,7 +900,7 @@ Until the user approves the upgrade, keep the workarounds, and report the upgrad
     option you chose.
   - **To another observability backend only**, for example through a Prometheus exporter: keep it.
 - **Conflicts:** remove the `compute_stats=true` header from an OTLP HTTP exporter that sends the traces to Datadog
-  once the `datadog` connector computes the trace metrics, or they're counted twice.
+  after the `span_metrics` connector or the `datadog` connector computes the trace metrics, or they're counted twice.
 - **Conflicts:** when a DDOT SDK computes the APM trace metrics itself, it writes the `_dd.stats_computed=true`
   resource attribute on its OTLP traces, so that the `datadog` connector doesn't count the same requests again. The
   connector honors it from the DDOT Collector and the bundled DDOT Collector 7.84.0, and from the upstream OpenTelemetry
