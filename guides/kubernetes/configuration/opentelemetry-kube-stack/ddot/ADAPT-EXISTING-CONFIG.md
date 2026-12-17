@@ -2684,12 +2684,14 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     | SDK | Minimum version | Source |
     |-----|-----------------|--------|
     | DDOT SDK for Node.js | `dd-trace` 5.139.0 or 6.28.0 | [dd-trace-js#11714][dd-trace-js-11714] |
-    | DDOT SDK for Python | `ddtrace` 4.19.0 | [dd-trace-py#22523][dd-trace-py-22523] |
-    | Datadog SDK for Ruby | `datadog` 2.50.0 | [dd-trace-rb#6807][dd-trace-rb-6807] |
+    | DDOT SDK for Python | Pending: expected in `ddtrace` 4.19.0, not released yet | [dd-trace-py#22523][dd-trace-py-22523] |
+    | Datadog SDK for Ruby | Pending: expected in `datadog` 2.50.0, not released yet | [dd-trace-rb#6807][dd-trace-rb-6807] |
 
     Earlier versions of these SDKs turn off log injection when `DD_LOGS_OTEL_ENABLED=true`: upgrade the SDK, or set
-    `DD_LOGS_OTEL_ENABLED=false` for the workloads whose logs are tailed. Remove this sentence once these versions are
-    the oldest that this guide supports.
+    `DD_LOGS_OTEL_ENABLED=false` for the workloads whose logs are tailed. Until a pending release ships, keep
+    `DD_LOGS_OTEL_ENABLED=false` for the tailed workloads of that SDK. When it ships, replace "Pending: expected in"
+    with the released version, checked in the release notes. Remove this sentence once these versions are the oldest
+    that this guide supports.
   - **Export the logs over OTLP.** The log records carry the trace context and the resource attributes of the SDK,
     without parsing. Only the log events of the logging libraries that the SDK supports are exported. Exclude the
     container's log files from `file_log`, with a pattern of the form
