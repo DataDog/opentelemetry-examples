@@ -391,6 +391,10 @@ update the DDOT SDKs:
 When the traces also go to another backend, such as Jaeger, list its tests, queries, and dashboards that use span
 names or database attributes, and update them with the switch.
 
+APMAPI-3077 (2026-12-17, open) tracks these differences from the upstream OpenTelemetry SDKs, to decide per language
+which ones are bugs, such as the database attributes and the Datadog attributes exported over OTLP, and which ones
+stay as documented migration differences. When it closes, update the list above.
+
 ### 3. Move compatible configuration to environment variables
 
 Use standard `OTEL_*` environment variables for common configuration shared by upstream OpenTelemetry SDKs and DDOT
@@ -3798,6 +3802,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     `trace.servlet.request.hits`. The Java spans also have no `otel.library.name` attribute: group them by
     `component` to tell the integrations apart. Observed with the AWS retail store sample application in Docker
     Compose (2026-12-16). When you update the `dd-java-agent` version, check the span kind of `spring.handler`.
+    APMAPI-3077 (2026-12-17, open) tracks the `spring.handler` span kind and the missing `otel.library.name`.
 
     In Node.js, the DDOT SDK adds `net` and `dns` child spans, with the `client` span kind and the `client.request`
     Datadog APM operation name, under each `fetch` span, `http.client.request`: they aren't duplicates. An `http` span
