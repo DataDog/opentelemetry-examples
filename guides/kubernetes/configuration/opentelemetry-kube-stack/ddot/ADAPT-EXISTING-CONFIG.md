@@ -801,6 +801,36 @@ turns its collection off (**Keep the Datadog Agent's collection** and **When the
 above). When the Docker root directory isn't `/var/lib/docker`, mount its `containers` folder and adapt the
 `include` path.
 
+**Existing log exclusions:** with `DD_LOGS_ENABLED: "false"`, the Datadog Agent's container filters no longer apply,
+and the `receiver_creator/logs` rules below collect the logs of every running container. Before the switch, list the
+filters of the `dd-agent` service that apply to logs ([container discovery management][dd-container-discovery]):
+`DD_CONTAINER_EXCLUDE_LOGS`, `DD_CONTAINER_EXCLUDE`, `DD_CONTAINER_INCLUDE_LOGS`, `DD_CONTAINER_INCLUDE`, and the
+`DD_CEL_WORKLOAD_EXCLUDE` rules whose `products` contain `logs` or `global`. Each filter is a space-separated list of
+unanchored regular expressions on `name:` or `image:`, and an inclusion takes precedence over an exclusion. Translate
+each filter into a clause that you append to the rules of both `file_log/ust` and `file_log/other`, so that the
+DDOT Collector skips the same containers. In the rules, `name` is the container name without its leading `/`,
+`image` is the image name without its tag, and `tag` is the image tag ([receiver_creator][otel-receiver-creator], and
+the [Docker observer source][otel-docker-observer-endpoint]). The Datadog Agent matches `image:` against the full
+image name with its tag, so match `image + ":" + tag`. For example, for
+`DD_CONTAINER_EXCLUDE_LOGS: "name:dd-agent image:^redis:"` and `DD_CONTAINER_INCLUDE_LOGS: "name:^cache-audit$"`:
+
+```yaml
+      file_log/ust:
+        rule: >-
+          type == "container" && port == 0 && labels["com.datadoghq.tags.service"] != "" &&
+          (name matches "^cache-audit$" || !(name matches "dd-agent" || (image + ":" + tag) matches "^redis:"))
+      file_log/other:
+        rule: >-
+          type == "container" && port == 0 && labels["com.datadoghq.tags.service"] == "" &&
+          (name matches "^cache-audit$" || !(name matches "dd-agent" || (image + ":" + tag) matches "^redis:"))
+```
+
+Keep each excluded container excluded, in particular the containers whose SDK exports logs over OTLP: the
+`file_log` receivers would send their logs a second time
+([S-10](#s-10-send-each-log-line-to-datadog-once)). When a filter can't be translated into these rules, such as a
+`DD_CEL_WORKLOAD_EXCLUDE` rule on fields that the Docker observer doesn't expose, keep the Datadog Agent's log
+collection instead (**Keep the Datadog Agent's collection** above).
+
 Add these settings to the `ddot-collector` service, and reduce the log and container collection of the `dd-agent`
 service:
 
@@ -4583,6 +4613,8 @@ does not appear.
 [otel-filter-processor]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/filterprocessor
 [otel-filelog-receiver]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md
 [otel-filelog-rotation]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md#log-rotation
+[otel-receiver-creator]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/receivercreator/README.md#container
+[otel-docker-observer-endpoint]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/extension/observer/dockerobserver/extension.go
 [otel-container-operator]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/pkg/stanza/docs/operators/container.md
 [moby-log-copier]: https://github.com/moby/moby/blob/4482047ac39859189faa845c8227dad824b88724/daemon/logger/copier.go
 [moby-jsonfilelog]: https://github.com/moby/moby/blob/4482047ac39859189faa845c8227dad824b88724/daemon/logger/jsonfilelog/jsonfilelog.go
