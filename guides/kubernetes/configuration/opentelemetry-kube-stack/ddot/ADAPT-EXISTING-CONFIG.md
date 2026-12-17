@@ -295,14 +295,9 @@ Java service loader, such as `opentelemetry-aws-sdk-2.2-autoconfigure`. These li
 which the DDOT SDKs implement. They stay active when the upstream OpenTelemetry SDK of the application is disabled,
 for example with `otel.sdk.disabled: true` in a Spring Boot application, and they duplicate the DDOT SDK's own
 instrumentation of the same library: each call gets two client spans. For each library that the DDOT SDK also
-instruments, remove it, or register it only when the upstream OpenTelemetry SDK runs. For example, replace
-`opentelemetry-aws-sdk-2.2-autoconfigure` with its library artifact, `opentelemetry-aws-sdk-2.2`, in the compile
-scope, and register its `ExecutionInterceptor` in the code only when the upstream OpenTelemetry SDK runs. The
-`OpenTelemetry` bean of a disabled OpenTelemetry Spring Boot starter also resolves to the DDOT SDK Java agent, so a
-library built from that bean, such as `OkHttpTelemetry`, still creates spans. In Datadog, the duplicates show as a
-child `http.client.request` span without `component` under each `okhttp.request` span, or as a sibling
-`http.client.request` span, such as `POST /`, next to each `aws.http` span. Observed in the Kubernetes dry runs of the
-`dd-apm` skills (2026-12).
+instruments, remove it, or register it only when the upstream OpenTelemetry SDK runs. For the Java details, such as
+the `-autoconfigure` artifacts and the OpenTelemetry Spring Boot starter, see
+[S-09](#s-09-configure-a-java-agent-bundled-in-the-container-image).
 
 In Java, disable the upstream OpenTelemetry SDK of the application in the application's own configuration, such as
 `otel.sdk.disabled: true` in the `application.yml` of a Spring Boot application. Don't disable it with the
@@ -3059,6 +3054,21 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   the environment variable, and the OpenTelemetry configuration file. Observed with `dd-java-agent` 1.69.1 in Docker
   Compose (2026-12-14): with `OTEL_SDK_DISABLED=true`, the Java services sent no traces and no OTLP metrics. When you
   update the `dd-java-agent` version, check that class.
+- **Upstream OpenTelemetry instrumentation libraries:** disabling the upstream OpenTelemetry SDK of the application
+  doesn't disable the upstream OpenTelemetry instrumentation libraries that it wires itself
+  ([1. Inspect the existing setup](#1-inspect-the-existing-setup)). They duplicate the spans of the DDOT SDK Java
+  agent's own instrumentation of the same library. In Java:
+  - an `-autoconfigure` artifact registers itself through the Java service loader. Replace it with its library
+    artifact in the compile scope, and register the library in the code only when the upstream OpenTelemetry SDK
+    runs. For example, replace `opentelemetry-aws-sdk-2.2-autoconfigure` with `opentelemetry-aws-sdk-2.2`, and
+    register its `ExecutionInterceptor` only when the upstream OpenTelemetry SDK runs;
+  - the `OpenTelemetry` bean of a disabled OpenTelemetry Spring Boot starter also resolves to the DDOT SDK Java agent,
+    so a library built from that bean, such as `OkHttpTelemetry.builder(openTelemetry)`, still creates spans. Remove
+    the library, or build it only when the upstream OpenTelemetry SDK runs.
+
+  In Datadog, the duplicates show as a child `http.client.request` span without `component` under each
+  `okhttp.request` span, or as a sibling `http.client.request` span, such as `POST /`, next to each `aws.http` span.
+  Observed in the Kubernetes dry runs of the `dd-apm` skills (2026-12).
 - **Pin the version:** an image that downloads `dd-java-agent` from a `latest` URL doesn't pin its version: download
   a fixed version.
 - **Memory:** a DDOT SDK Java agent added to a workload that had no Java agent adds non-heap memory. In Docker
