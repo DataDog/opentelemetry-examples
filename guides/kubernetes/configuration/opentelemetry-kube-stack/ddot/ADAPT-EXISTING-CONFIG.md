@@ -838,6 +838,7 @@ volumes:
 ([container discovery management][dd-container-discovery]: "Any containers restricted from metric collection are also
 [dd-apm-usage-metrics]: https://docs.datadoghq.com/tracing/trace_pipeline/metrics/#ingested-spans-volume
 [dd-trace-metrics]: https://docs.datadoghq.com/tracing/metrics/metrics_namespace/
+[dd-ingestion-controls]: https://docs.datadoghq.com/tracing/trace_pipeline/ingestion_controls/#traffic-breakdown
 restricted for any Autodiscovery-based Agent integrations"). `docker_stats` and `host_metrics` don't replace these
 checks. Before you set `DD_CONTAINER_EXCLUDE_METRICS`, list the checks that the Datadog Agent runs on containers:
 
@@ -3259,6 +3260,33 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   ([`container` operator][otel-container-operator]). Observed in the Kubernetes dry runs of the `dd-apm` skills on
   the AWS retail store sample application ([datadog-labs/agent-skills#249][dd-apm-skills-249], 2026-12).
 
+  To recombine them, add a `recombine` operator right after the `container` operator
+  ([`recombine` operator][otel-recombine-operator]): in Kubernetes, in
+  `collectors.daemon.config.receivers.file_log.operators` of `values.yaml`; in Docker Compose, in the `operators` of
+  the `file_log` receivers of `receiver_creator/logs` in `ddot-collector/config.yaml`
+  ([Docker Compose logs](#collect-the-container-logs-and-metrics-in-docker-compose)).
+  Docker's `json-file` logging driver ends a complete line with a newline, and leaves it out of the partial entries
+  ([`marshalMessage` in `jsonfilelog.go`][moby-jsonfilelog]), and the `docker` format keeps that newline in the body:
+
+  ```yaml
+  operators:
+    - type: container
+      id: container-parser
+    # Docker's json-file logs only: recombine the 16 KiB partial entries of a long line, up to its final newline
+    - type: recombine
+      id: docker-partial-recombine
+      combine_field: body
+      combine_with: ""
+      is_last_entry: 'body matches "\n$"'
+      max_log_size: 102400
+  ```
+
+  Only add it for Docker's `json-file` logs: with the `containerd` and `cri-o` formats, the body has no final
+  newline, so the operator would combine unrelated lines until `max_log_size` or its flush period. In Kubernetes,
+  keep the other operators of the list, since Helm replaces lists. The operator groups the entries by
+  `log.file.path` (`source_identifier`), which the `logsCollection` preset adds. This configuration wasn't tested in
+  the dry runs.
+
 ### S-11: Align Datadog Unified Service Tagging with the OpenTelemetry service identity
 
 - **Outside Kubernetes:** when the container has `DD_SERVICE`, `DD_VERSION`, or `DD_ENV`, set `OTEL_SERVICE_NAME`
@@ -3908,14 +3936,18 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     spans under other operation names, such as `Internal`.
     Before the switch, record the ingested spans of the service, for example with the
     `datadog.estimated_usage.apm.ingested_spans` metric, and compare them after the switch of the canary workload.
-    To choose a sampling rate, compute the keep rate of each service that starts traces, before the switch:
-    `datadog.estimated_usage.apm.ingested_traces` divided by `trace.<Datadog APM operation name>.hits` of its entry
-    operation, both by `service`. Close to 1, the service doesn't sample today. Lower, sample at about that rate.
-    `datadog.estimated_usage.apm.ingested_traces` counts the traces kept by head-based sampling, tagged with the
-    service that starts them ([Usage Metrics][dd-apm-usage-metrics]), and `trace.<operation>.hits` counts all the
-    spans of the operation, before sampling ([Trace metrics][dd-trace-metrics]). A service that only receives
-    traces follows the sampling decision of the service that starts them. The DDOT SDKs can also create more spans
-    per request ([Install or reuse one SDK](#2-install-or-reuse-one-sdk)).
+    To choose a sampling rate, read the keep rate of each service that starts traces, before the switch: the share
+    of **Complete traces ingested** in the **Traffic Breakdown** column of the Ingestion Control page, which "breaks
+    down the destination of all traces starting from the service" ([Ingestion Controls][dd-ingestion-controls]).
+    Toggle **Root services only** to list these services. Close to 100%, the service doesn't sample today. Lower,
+    sample at about that rate. A service that only receives traces follows the sampling decision of the service that
+    starts them. When the entry operation of a service only receives requests without a parent trace, such as a
+    front end, `datadog.estimated_usage.apm.ingested_traces` divided by `trace.<Datadog APM operation name>.hits`,
+    both by `service`, gives the same rate: the first counts the traces kept by head-based sampling, tagged with the
+    service that starts them ([Usage Metrics][dd-apm-usage-metrics]), and the second counts all the spans of the
+    operation, before sampling ([Trace metrics][dd-trace-metrics]). Don't use this ratio when the entry operation
+    also receives propagated requests: they count in the denominator only, and the ratio understates the keep rate.
+    The DDOT SDKs can also create more spans per request ([Install or reuse one SDK](#2-install-or-reuse-one-sdk)).
     Then sample in one of two places:
     - **In the OpenTelemetry Collector, after the `datadog` connector,** in the `traces/sampling` pipeline of
       [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling). The connector sees all
@@ -4530,6 +4562,8 @@ does not appear.
 [otel-filelog-rotation]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md#log-rotation
 [otel-container-operator]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/pkg/stanza/docs/operators/container.md
 [moby-log-copier]: https://github.com/moby/moby/blob/4482047ac39859189faa845c8227dad824b88724/daemon/logger/copier.go
+[moby-jsonfilelog]: https://github.com/moby/moby/blob/4482047ac39859189faa845c8227dad824b88724/daemon/logger/jsonfilelog/jsonfilelog.go
+[otel-recombine-operator]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/pkg/stanza/docs/operators/recombine.md
 [otel-aws-sdk-autoconfigure]: https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/main/instrumentation/aws-sdk/aws-sdk-2.2/library-autoconfigure/README.md
 [otel-aws-sdk-library]: https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/main/instrumentation/aws-sdk/aws-sdk-2.2/library/README.md
 [ddot-exporter-hostname]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/otlp/components/exporter/datadogexporter/factory.go
