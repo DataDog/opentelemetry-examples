@@ -836,9 +836,6 @@ volumes:
 **Integration checks:** the Datadog Agent doesn't run the Autodiscovery checks of the containers that
 `DD_CONTAINER_EXCLUDE_METRICS` excludes, such as the Redis or PostgreSQL checks and Database Monitoring
 ([container discovery management][dd-container-discovery]: "Any containers restricted from metric collection are also
-[dd-apm-usage-metrics]: https://docs.datadoghq.com/tracing/trace_pipeline/metrics/#ingested-spans-volume
-[dd-trace-metrics]: https://docs.datadoghq.com/tracing/metrics/metrics_namespace/
-[dd-ingestion-controls]: https://docs.datadoghq.com/tracing/trace_pipeline/ingestion_controls/#traffic-breakdown
 restricted for any Autodiscovery-based Agent integrations"). `docker_stats` and `host_metrics` don't replace these
 checks. Before you set `DD_CONTAINER_EXCLUDE_METRICS`, list the checks that the Datadog Agent runs on containers:
 
@@ -3272,25 +3269,36 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   operators:
     - type: container
       id: container-parser
-    # Docker's json-file logs only: recombine the 16 KiB partial entries of a long line, up to its final newline
+    # Docker's json-file logs only: recombine the 16 KiB partial entries of a long line, up to its final newline,
+    # per file and stream, since stdout and stderr share the file
+    - type: add
+      id: docker-recombine-key
+      field: attributes.docker_recombine_key
+      value: EXPR((attributes["log.file.path"] ?? "") + "|" + attributes["log.iostream"])
     - type: recombine
       id: docker-partial-recombine
       combine_field: body
       combine_with: ""
       is_last_entry: 'body matches "\n$"'
+      source_identifier: attributes.docker_recombine_key
       max_log_size: 102400
+    - type: remove
+      id: docker-recombine-key-remove
+      field: attributes.docker_recombine_key
   ```
 
   Only add it for Docker's `json-file` logs: with the `containerd` and `cri-o` formats, the body has no final
   newline, so the operator would combine unrelated lines until `max_log_size` or its flush period. In Kubernetes,
-  keep the other operators of the list, since Helm replaces lists. The operator groups the entries by
-  `log.file.path` (`source_identifier`), which the `logsCollection` preset adds. A container writes stdout and stderr
-  to the same file, so a stderr line written in the middle of a long stdout line is merged into it, the same problem
-  as the `container` operator has for CRI logs
+  keep the other operators of the list, since Helm replaces lists. A container writes stdout and stderr to the same
+  file: grouped by file only, the default `source_identifier`, a stderr line written in the middle of a long stdout
+  line would end the stdout group and be merged into it, the same problem as the `container` operator has for CRI
+  logs
   ([opentelemetry-collector-contrib#52471](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52471),
-  2026-12-17, open). In Docker Compose, each `file_log` receiver of `receiver_creator/logs` reads one file: add
-  `source_identifier: attributes["log.iostream"]` to group by stream. In Kubernetes, no single attribute holds both
-  the file and the stream, so the problem remains. This configuration wasn't tested in the dry runs.
+  2026-12-17, open). The `add` operator builds a key from the file, `log.file.path`, which the `logsCollection`
+  preset adds in Kubernetes, and the stream, `log.iostream`, which the `container` operator sets. In Docker Compose,
+  the example doesn't add `log.file.path` (`include_file_path: false`), and each `file_log` receiver reads one file,
+  so the key is the stream. The `remove` operator drops the key after the recombination. This configuration wasn't
+  tested in the dry runs.
 
   [opentelemetry-collector-contrib#54631](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/54631)
   (2026-12-17, open) requests that the `container` operator recombine the partial lines of the `docker` format
@@ -4556,6 +4564,9 @@ does not appear.
 [dd-ddot-collector]: https://docs.datadoghq.com/opentelemetry/setup/ddot_collector/
 [dd-otlp-ingest-setup]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest_in_the_agent/
 [dd-container-discovery]: https://docs.datadoghq.com/containers/guide/container-discovery-management/
+[dd-apm-usage-metrics]: https://docs.datadoghq.com/tracing/trace_pipeline/metrics/#ingested-spans-volume
+[dd-trace-metrics]: https://docs.datadoghq.com/tracing/metrics/metrics_namespace/
+[dd-ingestion-controls]: https://docs.datadoghq.com/tracing/trace_pipeline/ingestion_controls/#traffic-breakdown
 [dd-k8s-tags]: https://docs.datadoghq.com/containers/kubernetes/tag/
 [otel-collector-chart]: https://github.com/open-telemetry/opentelemetry-helm-charts/tree/main/charts/opentelemetry-collector
 [otel-k8sattributes-rbac]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/k8sattributesprocessor#role-based-access-control
