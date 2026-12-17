@@ -831,6 +831,72 @@ Keep each excluded container excluded, in particular the containers whose SDK ex
 `DD_CEL_WORKLOAD_EXCLUDE` rule on fields that the Docker observer doesn't expose, keep the Datadog Agent's log
 collection instead (**Keep the Datadog Agent's collection** above).
 
+**Opt-in log collection:** when the `dd-agent` service doesn't set `DD_LOGS_CONFIG_CONTAINER_COLLECT_ALL: "true"`,
+the Datadog Agent collects only the logs of the containers that have a log configuration, such as a
+`com.datadoghq.ad.logs` label: "If `container_collect_all` is not enabled, you need to individually enable log
+collection per container with autodiscovery based configurations"
+([container log collection troubleshooting][dd-container-collect-all]). The rules above cover every running
+container. Add the same selection to the rules of both `file_log/ust` and `file_log/other`:
+
+```yaml
+      file_log/ust:
+        rule: >-
+          type == "container" && port == 0 && labels["com.datadoghq.tags.service"] != "" &&
+          labels["com.datadoghq.ad.logs"] != ""
+      file_log/other:
+        rule: >-
+          type == "container" && port == 0 && labels["com.datadoghq.tags.service"] == "" &&
+          labels["com.datadoghq.ad.logs"] != ""
+```
+
+When a log configuration doesn't come from a container label, such as a configuration file mounted in the `dd-agent`
+service, list its containers by name in the rules instead, `(name matches "^<container>$" || ...)`. List the
+containers whose logs the Datadog Agent collects with `docker compose exec dd-agent agent status`, in its **Logs
+Agent** section, and check that the DDOT Collector reads the same containers after the switch.
+
+**Log processing rules:** with `DD_LOGS_ENABLED: "false"`, the Datadog Agent no longer applies its log processing
+rules: `DD_LOGS_CONFIG_PROCESSING_RULES`, for all the containers, and the `log_processing_rules` of a
+`com.datadoghq.ad.logs` label, for one container ([advanced log collection][dd-advanced-log-collection]). The logs
+that these rules dropped or masked then reach Datadog unchanged. Translate each rule into a processor of the `logs`
+pipeline, after `resource/global`, and check its result before the switch. `receiver_creator` sets the
+`container.name` resource attribute of the container logs ([receiver_creator][otel-receiver-creator-attributes]), so
+the conditions can select one container, and leave the OTLP logs of the applications unchanged:
+
+```yaml
+processors:
+  # exclude_at_match and include_at_match: the filter processor drops the logs that match its conditions
+  filter/dd_processing_rules:
+    error_mode: ignore
+    log_conditions:
+      # exclude_at_match of the cart container
+      - resource.attributes["container.name"] == "cart" and IsMatch(log.body, "GET /health")
+      # include_at_match of the ui container: drop the other lines
+      - resource.attributes["container.name"] == "ui" and not IsMatch(log.body, "ERROR|WARN")
+  # mask_sequences: replace_pattern with the pattern and the replacement of the rule
+  transform/dd_processing_rules:
+    error_mode: ignore
+    log_statements:
+      # mask_sequences of DD_LOGS_CONFIG_PROCESSING_RULES, for all the containers
+      - replace_pattern(log.body, "\\d{4}-\\d{4}-\\d{4}-(\\d{4})", "XXXX-XXXX-XXXX-$$1")
+        where resource.attributes["container.name"] != nil
+service:
+  pipelines:
+    logs:
+      receivers: [otlp, receiver_creator/logs]
+      processors: [resource/global, filter/dd_processing_rules, transform/dd_processing_rules]
+      exporters: [datadog/exporter]
+```
+
+The configuration syntax is in the [filter processor][otel-filter-processor-v0163] and the
+[transform processor][otel-transform-processor-v0163] documentation. In the replacement, `$$1` stands for the first
+capture group: "when using OTTL within the collector's configuration file, `$` must be escaped to `$$`"
+([`replace_pattern`][otel-ottl-replace-pattern]). A `multi_line` rule becomes a `recombine` operator, with
+`is_first_entry` set to the rule's pattern, in the `operators` of the `file_log` receivers
+([recombine operator][otel-recombine-operator]). When a rule can't be translated, keep the Datadog Agent's log
+collection (**Keep the Datadog Agent's collection** above). The rules and processors of these examples pass
+`otelcol-contrib validate` of the upstream OpenTelemetry Collector Contrib 0.164.0 (2026-12-17), but weren't tested
+on logs.
+
 Add these settings to the `ddot-collector` service, and reduce the log and container collection of the `dd-agent`
 service:
 
@@ -4615,6 +4681,12 @@ does not appear.
 [otel-filelog-rotation]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md#log-rotation
 [otel-receiver-creator]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/receivercreator/README.md#container
 [otel-docker-observer-endpoint]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/extension/observer/dockerobserver/extension.go
+[otel-receiver-creator-attributes]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/receivercreator/README.md#configuration
+[otel-filter-processor-v0163]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/processor/filterprocessor/README.md
+[otel-transform-processor-v0163]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/processor/transformprocessor/README.md
+[otel-ottl-replace-pattern]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/pkg/ottl/ottlfuncs/README.md#replace_pattern
+[dd-container-collect-all]: https://docs.datadoghq.com/containers/troubleshooting/log-collection/#container-collect-all-configuration
+[dd-advanced-log-collection]: https://docs.datadoghq.com/agent/logs/advanced_log_collection/
 [otel-container-operator]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/pkg/stanza/docs/operators/container.md
 [moby-log-copier]: https://github.com/moby/moby/blob/4482047ac39859189faa845c8227dad824b88724/daemon/logger/copier.go
 [moby-jsonfilelog]: https://github.com/moby/moby/blob/4482047ac39859189faa845c8227dad824b88724/daemon/logger/jsonfilelog/jsonfilelog.go
