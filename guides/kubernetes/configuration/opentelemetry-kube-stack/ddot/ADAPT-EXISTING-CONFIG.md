@@ -890,12 +890,71 @@ service:
 The configuration syntax is in the [filter processor][otel-filter-processor-v0163] and the
 [transform processor][otel-transform-processor-v0163] documentation. In the replacement, `$$1` stands for the first
 capture group: "when using OTTL within the collector's configuration file, `$` must be escaped to `$$`"
-([`replace_pattern`][otel-ottl-replace-pattern]). A `multi_line` rule becomes a `recombine` operator, with
-`is_first_entry` set to the rule's pattern, in the `operators` of the `file_log` receivers
-([recombine operator][otel-recombine-operator]). When a rule can't be translated, keep the Datadog Agent's log
+([`replace_pattern`][otel-ottl-replace-pattern]). When a rule can't be translated, keep the Datadog Agent's log
 collection (**Keep the Datadog Agent's collection** above). The rules and processors of these examples pass
 `otelcol-contrib validate` of the upstream OpenTelemetry Collector Contrib 0.164.0 (2026-12-17), but weren't tested
 on logs.
+
+A `multi_line` rule becomes a `recombine` operator in the `operators` of a `file_log` receiver, with
+`is_first_entry` set to the rule's pattern, anchored at the start of the body with `^`
+([recombine operator][otel-recombine-operator]). A rule of a `com.datadoghq.ad.logs` label applies to one container:
+give that container its own `file_log` receiver in `receiver_creator/logs`, and add
+`&& !(name matches "^<container>$")` to the rules of `file_log/ust` and `file_log/other`, so that only one receiver
+reads its file. For example, for this rule of the [advanced log collection][dd-advanced-log-collection]
+documentation:
+
+```json
+{
+  "type": "multi_line",
+  "name": "new_log_start_with_date",
+  "pattern": "\\d{4}-(0?[1-9]|1[012])-(0?[1-9]|[12][0-9]|3[01])"
+}
+```
+
+Add this receiver to `ddot-collector/config.yaml`:
+
+```yaml
+receivers:
+  receiver_creator/logs:
+    receivers:
+      # The container with the multi_line rule. Add && !(name matches "^<container>$") to the rules of file_log/ust
+      # and file_log/other
+      file_log/multi_line:
+        rule: type == "container" && port == 0 && name matches "^<container>$"
+        config:
+          include:
+            - /var/lib/docker/containers/`container_id`/`container_id`-json.log
+          start_at: beginning
+          storage: file_storage
+          include_file_path: false
+          operators:
+            - type: container
+              id: container-parser
+              format: docker
+              add_metadata_from_filepath: false
+            # The multi_line rule: an event starts with a date, and the other lines, such as the frames of a stack
+            # trace, join the event before them. The docker format keeps the final newline of each line in the
+            # body, so combine_with is empty. Per stream, since stdout and stderr share the file
+            - type: recombine
+              id: multi-line-recombine
+              combine_field: body
+              combine_with: ""
+              is_first_entry: 'body matches "^\\d{4}-(0?[1-9]|1[012])-(0?[1-9]|[12][0-9]|3[01])"'
+              source_identifier: attributes["log.iostream"]
+              max_log_size: 102400
+        # The resource_attributes of file_log/ust
+        resource_attributes:
+          service.name: '`labels["com.datadoghq.tags.service"]`'
+          service.version: '`labels["com.datadoghq.tags.version"]`'
+          deployment.environment.name: '`labels["com.datadoghq.tags.env"]`'
+          datadog.log.source: '`labels["resource.opentelemetry.io/datadog.log.source"]`'
+```
+
+With the `recombine` operator of Docker's partial lines
+([S-10](#s-10-send-each-log-line-to-datadog-once)), put that one first, so that this one gets whole lines.
+Tested on 2026-12-17 with the upstream OpenTelemetry Collector Contrib 0.164.0, its `docker_observer`, and Docker
+Engine 29.9.2: a container printed a dated line followed by a Java stack trace of three lines, and the `debug`
+exporter got them as one log, with single newlines, and the next dated line as another log.
 
 Add these settings to the `ddot-collector` service, and reduce the log and container collection of the `dd-agent`
 service:
@@ -1081,8 +1140,11 @@ points:
   `logging.structured.format.console=ecs` yet (OTEL-3528): the status stays `info` whatever `log.level` says, and
   `log.logger` and `error.stack_trace` aren't remapped. For ECS logs, switch the application to the Logstash format,
   add a custom pipeline in Datadog for `log.level`, `log.logger`, and `error.stack_trace`, or parse them in the DDOT
-  Collector with `json_parser` and `move` operators. Observed on 2026-12-16 with `datadog/ddot-collector:7.86.0` and
-  `datadog.log.source=java`, with one line of each format.
+  Collector with `json_parser` and `move` operators. The custom pipeline and the operators are workarounds
+  ([instructions for coding agents](#instructions-for-coding-agents), step 7): once OTEL-3528 is fixed, check the
+  mapping of an ECS line again, and remove them when the Java pipeline maps `log.level`, `log.logger`, and
+  `error.stack_trace` itself. Switching to the Logstash format isn't a workaround: keep it. Observed on 2026-12-16
+  with `datadog/ddot-collector:7.86.0` and `datadog.log.source=java`, with one line of each format.
 - **Operator expressions:** when you add operators, in their `if` expressions, the optional index `?[...]` doesn't
   parse: write `attributes["a"] != nil and attributes["a"]["b"] != nil`, or the optional field `?.b`. A wrong
   expression stops the `file_log` receivers: the first `startReceiver` error of `receiver_creator/logs` says
