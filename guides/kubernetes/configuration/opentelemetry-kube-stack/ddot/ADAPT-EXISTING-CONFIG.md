@@ -369,7 +369,12 @@ the workload on its current instrumentation. After the switch, check that the SD
 When the application switches from the upstream OpenTelemetry SDKs, the span names and attributes change, also with
 `DD_TRACE_OTEL_SEMANTICS_ENABLED=true`, which covers the HTTP spans
 ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)). For example, observed with `dd-trace-go` v2.12.0 and
-`dd-trace` 6.27.0 in Docker Compose (2026-12-16):
+`dd-trace` 6.27.0 in Docker Compose (2026-12-16), on the AWS retail store sample application: its trace assertions
+against Jaeger, [`src/e2e/scripts/assert-traces.sh`][retail-store-assert-traces], passed 8 of 8 before the switch,
+and 3 of 8 failed after it, on the first three points below (finding 19 of the dry run's
+[`skill-findings.md`][retail-store-compose-findings], in
+[cyrille-leclerc/retail-store-sample-app#7][retail-store-compose-dry-run-7]). Check these points again when you
+update the DDOT SDKs:
 
 - the Gin server span of the DDOT SDK for Go is named `GET /catalog/products`, where the upstream OpenTelemetry
   instrumentation of Gin names it `/catalog/products`;
@@ -379,7 +384,9 @@ When the application switches from the upstream OpenTelemetry SDKs, the span nam
 - the spans also carry Datadog attributes, such as `_sampling_priority_v1`, `runtime-id`, `w3c.tracestate`, and
   `internal.span.format`;
 - the DDOT SDK also activates the OpenTelemetry API spans of the libraries that the application uses, for example many
-  `internal` spans of the Kiota clients in Java: they aren't duplicates, but the services send more spans.
+  `internal` spans of the Kiota clients in Java: they aren't duplicates, but the services send more spans. About 10
+  `internal` spans per call, in the Kubernetes dry run
+  [cyrille-leclerc/retail-store-sample-app#3][retail-store-k8s-dry-run-3], with the DDOT SDK Java agent 1.69.1.
 
 When the traces also go to another backend, such as Jaeger, list its tests, queries, and dashboards that use span
 names or database attributes, and update them with the switch.
@@ -4476,6 +4483,10 @@ does not appear.
 [retail-store-compose-dry-run]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/42edb388e3af3125f004ffa014d6c092f9c0591a/src/app/otel-collector-config.yml
 [retail-store-k8s-dry-run]: https://github.com/cyrille-leclerc/retail-store-sample-app/pull/1
 [retail-store-k8s-dry-run-2]: https://github.com/cyrille-leclerc/retail-store-sample-app/pull/2
+[retail-store-k8s-dry-run-3]: https://github.com/cyrille-leclerc/retail-store-sample-app/pull/3
+[retail-store-compose-dry-run-7]: https://github.com/cyrille-leclerc/retail-store-sample-app/pull/7
+[retail-store-compose-findings]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/zz-migration-debug-output/skill-findings.md
+[retail-store-assert-traces]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/src/e2e/scripts/assert-traces.sh
 [storedog-k8s-dry-run-2]: https://github.com/cyrille-leclerc/storedog/pull/2
 [dd-apm-skills-249]: https://github.com/datadog-labs/agent-skills/pull/249
 [dd-apm-skills-257]: https://github.com/datadog-labs/agent-skills/pull/257
