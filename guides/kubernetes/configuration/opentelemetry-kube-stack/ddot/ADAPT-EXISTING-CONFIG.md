@@ -934,6 +934,19 @@ points:
   the DDOT Collector neither reads the files again nor skips lines, as the `logsCollection` preset of the
   OpenTelemetry Collector Helm chart does with `storeCheckpoints`. The read position of a file is stored with the
   endpoint of its container: a container that restarts with another IP address is read again from the beginning.
+- **First start, when the Datadog Agent collected the logs:** the `ddot-collector-storage` volume has no read
+  positions yet, so `start_at: beginning` reads each existing log file from its start, including the lines that the
+  Datadog Agent already sent. The stored read positions only take effect after this first start: they "allow the
+  receiver to pick up where it left off in the case of a collector restart"
+  ([File Log Receiver][otel-filelog-receiver]), and `start_at` applies only to the files without one. The services
+  that you switch to the DDOT SDK don't replay: Compose recreates their containers when their `environment` changes,
+  and the new containers get new log files. For the other containers, such as the databases, cut over in this order:
+  1. Start the DDOT Collector the first time with `start_at: end`, while the Datadog Agent still collects the logs.
+  2. Once the DDOT Collector reads the logs, turn off the Datadog Agent's log collection, `DD_LOGS_ENABLED: "false"`.
+  3. Set `start_at: beginning`, and restart the DDOT Collector: it resumes the existing files from their stored read
+     positions, and reads the files of the containers created later from their start.
+
+  The lines written between steps 1 and 2 reach Datadog twice. This procedure wasn't tested in the dry run.
 - **`datadog.log.source`:** the Datadog Agent sets the `source` log tag from the image name, but the container logs
   that the DDOT Collector reads get `source:otlp_log_ingestion`, so no integration pipeline parses them. Set the
   `resource.opentelemetry.io/datadog.log.source` label on each Compose service whose logs an integration pipeline
@@ -1759,8 +1772,10 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
 
     The `install` script sets the `k8s.cluster.name` and `deployment.environment.name` entries of `resourceAttributes`
     with Helm's `--set-string`. When the values go through `envsubst` instead, name the variables, such as
-    `envsubst '$CLUSTER_NAME $ENV'`: a bare `envsubst` also replaces the OpenTelemetry Collector's
-    `${env:DD_API_KEY}` with an empty string.
+    `envsubst '$CLUSTER_NAME $ENV'`: a bare `envsubst` replaces every other `$VARIABLE` or `${VARIABLE}` of the
+    values, such as one in a shell command, with an empty string when the variable is unset. GNU `envsubst` keeps
+    the OpenTelemetry Collector's `${env:DD_API_KEY}` references, which aren't of these forms (`envsubst --help`;
+    tested with GNU gettext 1.0, 2026-12-17).
 
   Where to start:
   - **New installation:** set the attributes in both places, following the OpenTelemetry Kube Stack Helm chart's
@@ -3224,8 +3239,12 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   over OTLP. Record the verified path for each log stream. The logs link to their trace through the reserved
   `trace_id` attribute. The pod of a log is the `pod_name` tag when the Datadog Agent tails the logs, and the
   `@k8s.pod.name` attribute when the `daemon` OpenTelemetry Collector tails them. With the Docker container runtime,
-  log lines over 16 KB, such as JSON stack traces, arrive split, unparsed, and without their trace ID. Observed in the
-  Kubernetes dry runs of the `dd-apm` skills (2026-12).
+  log lines over 16 KB, such as JSON stack traces, arrive split, unparsed, and without their trace ID. Docker writes
+  a longer line as several log entries of 16 KiB, `defaultBufSize = 16 * 1024` in moby's
+  [`daemon/logger/copier.go`][moby-log-copier]. The `container` operator recombines the partial lines of the
+  `cri-o` and `containerd` formats, but not of the `docker` format, which needs a `recombine` operator
+  ([`container` operator][otel-container-operator]). Observed in the Kubernetes dry runs of the `dd-apm` skills on
+  the AWS retail store sample application ([datadog-labs/agent-skills#249][dd-apm-skills-249], 2026-12).
 
 ### S-11: Align Datadog Unified Service Tagging with the OpenTelemetry service identity
 
@@ -4485,7 +4504,10 @@ does not appear.
 [ddot-manifest]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/collector-contrib/impl/manifest.yaml
 [otel-deltatocumulative]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/deltatocumulativeprocessor
 [otel-filter-processor]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/filterprocessor
+[otel-filelog-receiver]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md
 [otel-filelog-rotation]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md#log-rotation
+[otel-container-operator]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/pkg/stanza/docs/operators/container.md
+[moby-log-copier]: https://github.com/moby/moby/blob/4482047ac39859189faa845c8227dad824b88724/daemon/logger/copier.go
 [otel-aws-sdk-autoconfigure]: https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/main/instrumentation/aws-sdk/aws-sdk-2.2/library-autoconfigure/README.md
 [otel-aws-sdk-library]: https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/main/instrumentation/aws-sdk/aws-sdk-2.2/library/README.md
 [ddot-exporter-hostname]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/otlp/components/exporter/datadogexporter/factory.go
