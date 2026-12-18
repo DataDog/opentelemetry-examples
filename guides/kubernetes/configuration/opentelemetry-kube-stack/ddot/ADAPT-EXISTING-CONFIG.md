@@ -498,8 +498,9 @@ Read the chart versions from the `--version` flags of the `helm upgrade` command
 
 In Docker, Docker Compose, Amazon ECS, and the other container environments outside Kubernetes, choose DDOT or
 upstream OpenTelemetry for the OpenTelemetry Collector and the SDK of each service as on Kubernetes, and ask the user
-when the request doesn't say ([Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component), "How to choose"). Then
-choose where the OpenTelemetry Collector runs with the same order of preference as on Kubernetes
+when the request doesn't say
+([Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component),
+"How to choose"). Then choose where the OpenTelemetry Collector runs with the same order of preference as on Kubernetes
 ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)):
 
 1. **The DDOT Collector, deployed as a service of the environment,** for example a Docker Compose service, or an Amazon
