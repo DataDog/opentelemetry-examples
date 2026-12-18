@@ -84,13 +84,13 @@ afterward, component by component:
 | Export to Datadog | Datadog exporter and Datadog connector | OTLP HTTP exporter and `span_metrics` connector |
 | Datadog Agent | Installed, unless `DD_AGENT_ENABLED=false` | None. The `install` script fails when `DD_AGENT_ENABLED=true` is set |
 
-Both values files are generated from `values.yaml.tmpl` in the parent folder of this guide. For upstream
-OpenTelemetry SDKs with the DDOT Collector, start from `DD_INSTALL_FLOW=ddot`, and point the workloads that run
-upstream OpenTelemetry SDKs at a second `Instrumentation` with the images of
-[O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource). Set
-`DD_AGENT_ENABLED=false` when no workload needs a Datadog Agent. For DDOT SDKs with an upstream OpenTelemetry
-Collector, start from `DD_INSTALL_FLOW=ddot` too, then set the image of the upstream OpenTelemetry Collector
-([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)) and replace the export with [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
+For upstream OpenTelemetry SDKs with the DDOT Collector, start from `DD_INSTALL_FLOW=ddot`, and point the workloads that
+run upstream OpenTelemetry SDKs at a second `Instrumentation` with the images of
+[O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource). Set `DD_AGENT_ENABLED=false`
+when no workload needs a Datadog Agent. For DDOT SDKs with an upstream OpenTelemetry Collector, start from
+`DD_INSTALL_FLOW=ddot` too, then set the image of the upstream OpenTelemetry Collector
+([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)) and replace the export with
+[C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
 [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling).
 
 **How to choose:**
