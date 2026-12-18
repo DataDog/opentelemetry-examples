@@ -153,7 +153,8 @@ in the report.
 OpenTelemetry Collector, marks these features as supported: distributed tracing, trace metrics, runtime metrics,
 correlated traces, metrics, and logs, span links, the infrastructure host list, Kubernetes monitoring, Cloud SIEM, and
 source code integration. It doesn't mark the following features as supported, so tell the user that the workloads
-on upstream OpenTelemetry SDKs, or the Kubernetes cluster without a Datadog Agent, don't get them:
+on upstream OpenTelemetry SDKs don't get them. With DDOT SDKs, some of them also need a Datadog Agent
+([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)):
 
 - Database Monitoring (DBM) correlation, Data Streams Monitoring (DSM), and Universal Service Monitoring (USM)
 - Continuous Profiler
@@ -5161,8 +5162,8 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   equivalent in the upstream SDKs
   ([Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component),
   [S-06](#s-06-enable-optional-datadog-features-per-workload)). Report each one that the workload used as `skipped`
-  when the user approves its loss, or as `blocked` when the user keeps it, and then keep the workload on its SDK
-  ([S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)). Never
+  when the user approves its loss. When the user keeps one, choose the DDOT SDK for that workload: keep its DDOT SDK,
+  or move it from a Datadog SDK with [S-13](#s-13-migrate-workloads-from-the-datadog-sdks), and record the choice in the report ([S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)). Never
   add a Datadog SDK or Single Step Instrumentation next to the upstream OpenTelemetry SDK to keep a feature
   ([O-05](#o-05-annotate-workloads-and-prevent-double-instrumentation)).
 
@@ -5189,7 +5190,8 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   | Trace IDs in the log lines | `DD_LOGS_INJECTION` | The keys of the upstream SDK, such as `trace_id` ([S-14](#s-14-configure-the-upstream-opentelemetry-sdks)) |
 
   The [feature compatibility table][dd-otel-compatibility-upstream] is authoritative. When the user doesn't approve a
-  loss, keep the workload on its SDK, and report the migration as `blocked`.
+  loss, choose the DDOT SDK for that workload instead: keep its DDOT SDK, or move it from a Datadog SDK with
+  [S-13](#s-13-migrate-workloads-from-the-datadog-sdks). Record the choice in the report.
 - **Requirement:** convert the configuration with the
   [environment variable mapping][dd-otel-env]:
   - `DD_SERVICE` to `OTEL_SERVICE_NAME`, and `DD_ENV`, `DD_VERSION`, and `DD_TAGS` to `deployment.environment.name`,
@@ -5244,7 +5246,8 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   connected through `tracecontext` (see the requirement below).
 - **Requirement:** keep the code that uses the OpenTelemetry API. List the code that uses the Datadog API, such as
   `dd-trace-api`, the `@Trace` annotation, or `tracer.trace()` of `ddtrace` and `dd-trace`, and the DogStatsD calls.
-  Rewrite it with the OpenTelemetry API, or keep the workload on its SDK and report the migration as `blocked`.
+  Rewrite it with the OpenTelemetry API. Until then, keep the workload on its SDK, report the move as `blocked`, and
+  offer the DDOT SDK for that workload, which runs the Datadog API code ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
 - **Requirement:** keep the traces connected during the migration. The Datadog SDKs extract and inject the
   `datadog`, `tracecontext`, and `baggage` formats by default, and the upstream SDKs `tracecontext` and `baggage`
   ([trace context propagation][dd-otel-trace-context-propagation],
@@ -5598,8 +5601,8 @@ For Kubernetes deployments, also verify:
    with `upstream/examples/default/rendered/` in the parent folder, for the `DD_INSTALL_FLOW=upstream` reference configuration.
 2. **Runtime resources:** confirm that every OpenTelemetry Collector, OpenTelemetry Operator, Datadog Operator, and Datadog Agent
    component present in the selected architecture is healthy. A deployment without a Datadog Agent and manual
-   instrumentation without an Operator are valid. Confirm that each instrumented pod has the intended DDOT SDK and
-   effective `OTEL_*` and required `DD_*` environment.
+   instrumentation without an Operator are valid. Confirm that each instrumented pod has the SDK chosen for it, DDOT
+   or upstream, and the effective `OTEL_*` environment, with the required `DD_*` variables for the DDOT SDKs only.
 
    ```sh
    kubectl get pods --namespace <collectors-namespace>
