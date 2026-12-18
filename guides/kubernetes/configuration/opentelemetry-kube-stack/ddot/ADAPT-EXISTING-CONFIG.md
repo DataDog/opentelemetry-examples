@@ -366,6 +366,13 @@ from 5.110.0, the first 5.x version with the OpenTelemetry semantic conventions 
 the workload on its current instrumentation. After the switch, check that the SDK logs its
 `DATADOG TRACER CONFIGURATION` startup line ([Verify and report](#verify-and-report)).
 
+When the workload moves from an upstream OpenTelemetry SDK to a DDOT SDK, also compare the spans of each workload
+before and after the switch: the two SDKs don't instrument the same libraries. For example, the DDOT SDK Java agent
+(`dd-java-agent` 1.70.0) creates no server spans for the JDK's built-in HTTP server, `com.sun.net.httpserver`, which
+the upstream OpenTelemetry Java agent instruments (`io.opentelemetry.java-http-server`), while it still creates
+the client spans of `HttpURLConnection` (observed on 2026-12-18). A workload whose server spans disappear after the
+switch keeps its upstream OpenTelemetry SDK until the DDOT SDK instruments its server, and OTEL-3533 lists it.
+
 When the application switches from the upstream OpenTelemetry SDKs, the span names and attributes change, also with
 `DD_TRACE_OTEL_SEMANTICS_ENABLED=true`, which covers the HTTP spans
 ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)). For example, observed with `dd-trace-go` v2.12.0 and
@@ -2312,6 +2319,25 @@ variables in the workload container instead of an `Instrumentation` custom resou
   in the OpenTelemetry Collector instead ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
   During a migration from the Datadog SDKs, check that the workloads that still run Datadog SDKs propagate
   `tracecontext` ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
+- **Go:** `dd-trace-go` v2.12.0 doesn't map `baggage` from `OTEL_PROPAGATORS`, so `spec.propagators` drops the W3C
+  baggage of Go workloads, with an `Invalid configuration: "baggage" is not supported` warning at startup. Set
+  `DD_TRACE_PROPAGATION_STYLE=tracecontext,baggage` on the Go workloads, as the Go item of
+  [S-13](#s-13-migrate-workloads-from-the-datadog-sdks) explains (reproduced again on 2026-12-18, OTEL-3536). Add it to
+  the `env` of each Go workload's container, in its workload manifest. `instrumentation.env` in `values.yaml` applies
+  to every language, and the container `env` takes precedence over the `Instrumentation`'s `spec.env`:
+
+  ```yaml
+  # Go workloads only. Workaround: dd-trace-go v2.12.0 doesn't map baggage from OTEL_PROPAGATORS (S-13, OTEL-3536).
+  # Remove it once dd-trace-go maps baggage in propagationMapping.
+  - name: DD_TRACE_PROPAGATION_STYLE
+    value: tracecontext,baggage
+  ```
+
+  When the `Instrumentation`'s `spec.env` keeps the `datadog` style for the workloads that don't propagate
+  `tracecontext`, with `DD_TRACE_PROPAGATION_STYLE=datadog,tracecontext,baggage`
+  ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)), don't add this override: the Go workloads already get
+  `baggage` from that value, and the override would drop the `datadog` style and disconnect their traces at these
+  workloads. Add the override when you remove the `datadog` style from `spec.env`.
 - **Conflicts:** if the user samples in the SDKs on purpose, keep their sampler and say so in the report: the APM trace
   metrics then only count the sampled traces.
 - **Conflicts:** the notes that the OpenTelemetry Kube Stack Helm chart prints after an installation also list the
@@ -2482,6 +2508,28 @@ environment when the SDK is installed and configured manually.
   and `opentelemetry-exporter-otlp` packages for metrics and logs, which the `ddtrace` package doesn't install, but
   its `opentelemetry` extra does, for example `ddtrace[opentelemetry]==4.17.2`. For
   logs, also choose one log path per workload ([S-10](#s-10-send-each-log-line-to-datadog-once)).
+- **Python: pin `opentelemetry-api` below 1.46 for OTLP logs.** The `opentelemetry` extra doesn't cap the
+  OpenTelemetry packages, so a new install resolves `opentelemetry-api` 1.46 or later. `ddtrace` 4.17.x and the 4.18.0
+  release candidates import `opentelemetry._logs._internal`, which `opentelemetry-api` 1.46.0 removed: the SDK logs
+  `OpenTelemetry Logs support is not available: No module named 'opentelemetry._logs._internal'.` at startup and
+  exports no logs, while traces and metrics keep working (observed with `ddtrace` 4.17.3 and 1.46.2 on 2026-12-18;
+  1.45.3 exports the logs). Pin `opentelemetry-api<1.46`, `opentelemetry-sdk<1.46`, and the
+  `opentelemetry-exporter-otlp*` packages of the same release next to `ddtrace[opentelemetry]` in the image, for
+  example in the application's `requirements.txt`:
+
+  ```text
+  ddtrace[opentelemetry]==4.17.3
+  # Workaround for dd-trace-py#22793: remove these pins once the ddtrace release includes dd-trace-py#22498
+  opentelemetry-api<1.46
+  opentelemetry-sdk<1.46
+  opentelemetry-exporter-otlp<1.46
+  ```
+
+  This is a workaround ([instructions for coding agents](#instructions-for-coding-agents), step 7): `main` fixes it with
+  [dd-trace-py#22498](https://github.com/DataDog/dd-trace-py/pull/22498), which isn't on the 4.17 and 4.18 release
+  branches ([dd-trace-py#22793](https://github.com/DataDog/dd-trace-py/issues/22793), OTEL-3532). Remove the pin once
+  the selected `ddtrace` release includes the fix. The images of the OpenTelemetry Operator's Python injection bundle
+  their own dependencies: check their startup log for the same warning.
 - **Python:** with `ddtrace` 4.17.2, OpenTelemetry logs and metrics setup runs on the first import of
   `opentelemetry`. An application using only Datadog APIs can therefore export traces while leaving OTLP
   logs inactive. When selecting SDK log export, import an OpenTelemetry API during bootstrap, before
@@ -2513,6 +2561,15 @@ environment when the SDK is installed and configured manually.
 - **Without a Datadog Agent:** the basic OTLP path from the SDK to an OpenTelemetry Collector remains available. Preserve an existing
   Datadog Agent destination while a feature still uses it, and avoid sending the same signal through both OpenTelemetry Collector and
   Datadog Agent paths.
+- **Expected warnings without a Datadog Agent:** the DDOT SDKs still try to reach a Datadog Agent on `localhost:8126` for
+  their own telemetry, diagnostics, Remote Configuration, and security data, and log the failures, for example
+  `TelemetryRouter - Got FAILURE sending telemetry request to http://localhost:8126/...` (Java), `DATADOG TRACER
+  DIAGNOSTIC - Agent not reachable at http://localhost:8126` (Python), and `DIAGNOSTICS Unable to reach agent intake:
+  Post "http://localhost:8126/v0.4/traces"` and `OTEL_LOGS_EXPORTER is not supported` (Go), and `Error discovering
+  available agent services System.Net.Http.HttpRequestException: Connection refused (127.0.0.1:8126)`, repeated with a
+  backoff, and `Error sending telemetry data` (.NET). They don't affect the OTLP export, even the Go message that names
+  the traces endpoint. Report them as expected warnings, and check the traces in Datadog (observed on 2026-12-18 with
+  `dd-java-agent` 1.70.0, `ddtrace` 4.17.3, `dd-trace-go` v2.12.0, and the .NET tracer 3.60.0; OTEL-3537 tracks them).
 
 ### S-03: Use a compatible OTLP transport
 
@@ -2527,6 +2584,28 @@ environment when the SDK is installed and configured manually.
   every signal to `http/protobuf`: the fix, [dd-trace-py#21593](https://github.com/DataDog/dd-trace-py/pull/21593), is
   merged for a coming `ddtrace` release. The OpenTelemetry Operator's Python injection already sets this variable when the
   workload doesn't.
+- **Upstream OpenTelemetry SDK for Java with autoconfiguration, without the OpenTelemetry Operator:** set
+  `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` with an HTTP endpoint too. An application that starts the upstream SDK
+  itself with `opentelemetry-sdk-extension-autoconfigure` (`AutoConfiguredOpenTelemetrySdk`) exports over `grpc` by
+  default. The upstream OpenTelemetry Java agent 2.x and the OpenTelemetry Spring Boot starter default to
+  `http/protobuf`, and need no override
+  ([OpenTelemetry Java configuration, exporters](https://opentelemetry.io/docs/languages/java/configuration/#properties-exporters):
+  the `otel.exporter.otlp.protocol` default and its footnote). Without the override, every export to an HTTP endpoint
+  fails with `Failed to export ... Server responded with gRPC status code 13` (observed with `opentelemetry-bom`
+  1.69.1 on 2026-12-18). Add it to the `env` of the application's container, in its workload manifest:
+
+  ```yaml
+  # Upstream OpenTelemetry Java SDK with autoconfiguration only: its OTLP protocol defaults to grpc
+  - name: OTEL_EXPORTER_OTLP_PROTOCOL
+    value: http/protobuf
+  ```
+- **Upstream OpenTelemetry .NET SDK built in code, without the OpenTelemetry Operator:** set the same override. An
+  application that calls `AddOtlpExporter()` from `OpenTelemetry.Extensions.Hosting` exports over `grpc` by default.
+  The upstream OpenTelemetry .NET automatic instrumentation defaults to `http/protobuf`, and needs no override
+  ([.NET automatic instrumentation configuration](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/blob/v1.20.0/docs/config.md):
+  the `OTEL_EXPORTER_OTLP_PROTOCOL` default, which "differs from the OpenTelemetry .NET SDK default value of `grpc`").
+  The DDOT SDK for .NET defaults to `http/protobuf` for every signal since 3.58.0
+  ([dd-trace-dotnet#9506](https://github.com/DataDog/dd-trace-dotnet/pull/9506)).
 - **Conflicts:** inspect signal-specific endpoint and protocol settings as well as the shared settings. Change a gRPC
   endpoint on port `4317` to HTTP on port `4318` only together with a compatible HTTP protocol. Check the current
   [OTLP export support matrix][dd-otlp-export].
@@ -2727,6 +2806,18 @@ the shared `Instrumentation` resource changes only when the user wants the featu
   [dd-trace-go#3745](https://github.com/DataDog/dd-trace-go/pull/3745). On the DogStatsD path,
   `DD_RUNTIME_METRICS_ENABLED=true` only adds the original Go metric set, such as `runtime.go.num_goroutine`
   ([runtime metrics, Go](https://docs.datadoghq.com/tracing/metrics/runtime_metrics/?tab=go)).
+- **.NET: verified over OTLP, with a misleading warning.** The .NET tracer 3.60.0 on .NET 10, with
+  `DD_RUNTIME_METRICS_ENABLED=true` and `DD_METRICS_OTEL_ENABLED=true`, sent the runtime metrics over OTLP with
+  OpenTelemetry names, such as `dotnet.gc.collections`, `dotnet.gc.pause.time`, `dotnet.thread_pool.thread.count`,
+  and `dotnet.jit.compiled_methods`, also straight to Datadog's OTLP intake with no Datadog Agent (observed on
+  2026-12-18). At startup, it logs `Both Datadog configuration DD_RUNTIME_METRICS_ENABLED and OpenTelemetry
+  configuration OTEL_METRICS_EXPORTER are set. The Datadog configuration will be used.`: the runtime metrics still go
+  over OTLP, so report this warning as expected (OTEL-3537). It also exported about 40 `msquic.*` metrics, such as
+  `msquic.connection.created`, all zero for an HTTP/1.1 application: expect these series, and check that they fit the
+  custom metrics budget before you roll out to many workloads (OTEL-3533). The upstream OpenTelemetry .NET automatic
+  instrumentation v1.20.0 exports none, and only logs one `Measurements from Instrument 'msquic.…' will be ignored`
+  warning per instrument at startup (observed on 2026-12-18), so these series are new when a workload moves from the
+  upstream SDK to the DDOT SDK for .NET.
 - **Go: the OTLP runtime metrics need an import.** `dd-trace-go` only sends the runtime metrics over OTLP when the
   application links `github.com/DataDog/dd-trace-go/v2/ddtrace/opentelemetry/metric`. The `init()` of that package
   ([`meter_provider.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/ddtrace/opentelemetry/metric/meter_provider.go)) installs the hook that
@@ -2742,8 +2833,11 @@ the shared `Instrumentation` resource changes only when the user wants the featu
   import _ "github.com/DataDog/dd-trace-go/v2/ddtrace/opentelemetry/metric"
   ```
 
-  This import is a workaround ([instructions for coding agents](#instructions-for-coding-agents), step 7), derived from
-  the source and still to verify end to end: check that `go.goroutine.count` arrives after the change.
+  This import is a workaround ([instructions for coding agents](#instructions-for-coding-agents), step 7). It's
+  verified end to end: with the import, `dd-trace-go` v2.12.0 compiled with Orchestrion v1.15.0 sent `go.goroutine.count`,
+  `go.memory.used`, `go.memory.gc.goal`, and the other `go.*` runtime metrics over OTLP, with
+  `DD_METRICS_OTEL_ENABLED=true` and without `DD_RUNTIME_METRICS_ENABLED`, and without a Datadog Agent; without it, the
+  same build sent none (2026-12-18). Check that `go.goroutine.count` arrives after the change.
   [dd-trace-go#6132](https://github.com/DataDog/dd-trace-go/issues/6132) tracks exporting the runtime metrics over OTLP
   without it. Once it's fixed, remove the import and this item, and keep the version rule of the previous item. With
   no Datadog Agent to receive DogStatsD, the import is the only delivery path: propose it, and report the runtime
@@ -2814,8 +2908,8 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     ([O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector)), the delta temporality
     ([S-04](#s-04-export-delta-metrics)), and the stable semantic conventions
     ([S-05](#s-05-use-the-stable-semantic-conventions)). The SDK's default OTLP protocol applies: only set
-    `OTEL_EXPORTER_OTLP_PROTOCOL` when the SDK requires an override, such as the DDOT SDK for Python
-    ([S-03](#s-03-use-a-compatible-otlp-transport)).
+    `OTEL_EXPORTER_OTLP_PROTOCOL` when the SDK requires an override, such as the DDOT SDK for Python or the upstream
+    OpenTelemetry SDK for Java with autoconfiguration ([S-03](#s-03-use-a-compatible-otlp-transport)).
   - **Resource attributes**, for all OpenTelemetry SDKs, following the
     [OpenTelemetry Kubernetes conventions][otel-semconv-k8s-attributes].
   - **DDOT SDK configuration**, only for the DDOT SDKs: their activation settings
@@ -4243,7 +4337,10 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     application (2026-12-16). `DD_TRACE_PROPAGATION_STYLE` supports `baggage`
     ([`textmap.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/ddtrace/tracer/textmap.go)), and takes
     precedence over `OTEL_PROPAGATORS`: for the Go workloads, set `DD_TRACE_PROPAGATION_STYLE=tracecontext,baggage`,
-    or leave both variables unset so that the default list applies. Workaround: when you update the `dd-trace-go`
+    or leave both variables unset so that the default list applies. When the `datadog` style is kept for the
+    workloads that don't propagate `tracecontext`, as the last item of this list says, its
+    `datadog,tracecontext,baggage` value already covers the Go workloads: don't override it with
+    `tracecontext,baggage` in their containers. Workaround: when you update the `dd-trace-go`
     version, check `propagationMapping`; once it maps `baggage`, remove this item and the
     `DD_TRACE_PROPAGATION_STYLE` override.
   - **Check the workloads that still run Datadog SDKs:** the traces stay connected when they use the default
