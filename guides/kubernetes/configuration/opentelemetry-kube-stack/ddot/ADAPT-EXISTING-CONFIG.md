@@ -6,11 +6,12 @@ supports applications with no instrumentation, upstream OpenTelemetry, existing 
 of these. It adapts the components already installed, and adds the missing ones, without reinstalling them with the
 [`install` script][install]. See [When to use this guide](#when-to-use-this-guide).
 
-The guide also supports a second target: upstream OpenTelemetry SDKs and the upstream OpenTelemetry Collector
-Contrib, exporting to Datadog's OTLP intake. Choose the target first, in
-[Choose the target: DDOT or upstream OpenTelemetry](#choose-the-target-ddot-or-upstream-opentelemetry). Every rule
-applies to the DDOT target unless the rule says otherwise. That section lists the rules that the upstream target
-skips or replaces.
+The guide also supports upstream OpenTelemetry components. Datadog recommends DDOT, and each DDOT component works
+with the upstream equivalents of the others: choose DDOT or upstream for the OpenTelemetry Collector and for the SDK of
+each workload, in
+[Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component).
+Every rule applies to the DDOT components unless its `Target` line says otherwise. That section lists the rules that
+each upstream choice skips or replaces.
 
 The public Datadog tracing documentation owns language-specific SDK installation and activation. This guide owns the
 migration decisions that span those SDKs: inventory the existing setup, choose one instrumentation path, move compatible
@@ -46,31 +47,66 @@ Choose the path from what already runs in the environment:
 | Applications with no instrumentation, on either kind of Kubernetes cluster | Apply [Adapt applications](#adapt-applications): it installs and activates one DDOT SDK in each application. |
 | Docker, Docker Compose, Amazon ECS, or another container environment outside Kubernetes | Apply [Adapt applications](#adapt-applications), and choose and configure the OpenTelemetry Collector with [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes), which lists the rules that apply. |
 
-### Choose the target: DDOT or upstream OpenTelemetry
+### Choose DDOT or upstream OpenTelemetry for each component
 
-Choose one target for the Kubernetes cluster before you apply any rule, and record it in the report (step 8 of
-[Instructions for coding agents](#instructions-for-coding-agents)).
+Datadog recommends DDOT: the DDOT Collector is in Public Preview, and DDOT SDKs are in Preview
+([DDOT Collector][dd-ddot-collector], [DDOT SDKs][dd-ddot-sdks]). Each DDOT component replaces its upstream
+equivalent, and works with the upstream equivalents of the others: DDOT SDKs work with the upstream OpenTelemetry
+Collector Contrib, and upstream OpenTelemetry SDKs work with the DDOT Collector. Choose each component separately,
+before you apply its rules, and record each choice in the report (step 8 of
+[Instructions for coding agents](#instructions-for-coding-agents)):
 
-| | DDOT target | Upstream OpenTelemetry target |
+| Component | Recommended | Upstream alternative | Rules |
+|---|---|---|---|
+| OpenTelemetry Collector | DDOT Collector | An upstream OpenTelemetry Collector of the user's choice. The reference configuration uses OpenTelemetry Collector Contrib (`otel/opentelemetry-collector-contrib`). The user can also build their own with the [OpenTelemetry Collector Builder (OCB)][otel-ocb], with the components of the configuration, such as the `otlp_http` exporter and the `span_metrics` connector of [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) | [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) |
+| SDK of each workload | DDOT SDK | Upstream OpenTelemetry SDK, injected with the OpenTelemetry Operator's images or installed in the image | DDOT: [S-01](#s-01-enable-the-ddot-sdks), [O-01](#o-01-use-the-ddot-sdk-images-in-the-instrumentation-custom-resource). Upstream: [S-14](#s-14-configure-the-upstream-opentelemetry-sdks), [O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource), [O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go) |
+| Export to Datadog | Follows the OpenTelemetry Collector. With the DDOT Collector: the Datadog exporter and the Datadog connector | With an upstream OpenTelemetry Collector: the OTLP HTTP exporter to Datadog's OTLP intake and the `span_metrics` connector | DDOT Collector: [C-01](#c-01-export-to-datadog-with-the-datadog-exporter), [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling). Upstream OpenTelemetry Collector: [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter), [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) |
+| Datadog Agent | Deployed next to the OpenTelemetry setup when at least one workload runs a DDOT SDK or a Datadog SDK | None | [S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent), [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors) to A-06 |
+
+One Kubernetes cluster can mix the choices: for example, the DDOT Collector, DDOT SDKs in the Java workloads, and
+upstream OpenTelemetry SDKs in the Python workloads. To give some workloads another SDK, point them at a second
+`Instrumentation` custom resource
+([O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource)).
+
+The export follows the OpenTelemetry Collector, whatever the SDKs. Each exporter goes with its own connector, which
+computes the APM trace metrics: the Datadog connector only with the Datadog exporter, and the `span_metrics` connector
+only with the OTLP HTTP exporter. The other pairings produce no APM trace metrics ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)). Change an exporter and its
+connector together.
+
+**Reference configurations.** The [`install` script][install] installs one of two combinations. Adapt the result
+afterward, component by component:
+
+| | `DD_INSTALL_FLOW=ddot` | `DD_INSTALL_FLOW=upstream` |
 |---|---|---|
-| SDKs | DDOT SDKs | Upstream OpenTelemetry SDKs, injected with the OpenTelemetry Operator's images |
-| OpenTelemetry Collector | DDOT Collector, or the upstream OpenTelemetry Collector Contrib with the same configuration | Upstream OpenTelemetry Collector Contrib |
-| Export to Datadog | Datadog exporter and Datadog connector ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter), [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)) | OTLP HTTP exporter to Datadog's OTLP intake and the `span_metrics` connector ([C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter), [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)) |
-| Datadog Agent | Recommended, as an enabler of the DDOT SDKs | None. An existing Datadog Agent stays only for the time of the migration, then goes ([Datadog Agent on the upstream target](#choose-the-target-ddot-or-upstream-opentelemetry), below) |
-| Reference values | `ddot/values.yaml` and `ddot/datadog-agent.yaml` | `upstream/values.yaml` |
-| `install` script | `DD_INSTALL_FLOW=ddot` | `DD_INSTALL_FLOW=upstream` |
+| Values | `ddot/values.yaml` and `ddot/datadog-agent.yaml` | `upstream/values.yaml` |
+| OpenTelemetry Collector | DDOT Collector | Upstream OpenTelemetry Collector Contrib |
+| SDKs | DDOT SDKs | Upstream OpenTelemetry SDKs |
+| Export to Datadog | Datadog exporter and Datadog connector | OTLP HTTP exporter and `span_metrics` connector |
+| Datadog Agent | Installed, unless `DD_AGENT_ENABLED=false` | None. The `install` script fails when `DD_AGENT_ENABLED=true` is set |
 
-Both values files are generated from `values.yaml.tmpl` in the parent folder of this guide.
+Both values files are generated from `values.yaml.tmpl` in the parent folder of this guide. For upstream
+OpenTelemetry SDKs with the DDOT Collector, start from `DD_INSTALL_FLOW=ddot`, and point the workloads that run
+upstream OpenTelemetry SDKs at a second `Instrumentation` with the images of
+[O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource). Set
+`DD_AGENT_ENABLED=false` when no workload needs a Datadog Agent. For DDOT SDKs with an upstream OpenTelemetry
+Collector, start from `DD_INSTALL_FLOW=ddot` too, then set the image of the upstream OpenTelemetry Collector
+([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)) and replace the export with [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
+[C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling).
 
 **How to choose:**
 
-- Choose the upstream target when the user asks for upstream OpenTelemetry, or when a policy of the user allows only
-  components of the OpenTelemetry project.
-- Choose the DDOT target in the other cases. It's this guide's default.
-- When the user didn't name a target and the existing setup already runs upstream OpenTelemetry, or when the user
-  says they're unsure, help them choose with the questions below. Don't choose for them in these cases.
-- Don't change the target of a running setup without the user's approval. When you move workloads from the Datadog
-  SDKs or the DDOT SDKs to the upstream OpenTelemetry SDKs, apply
+- Recommend the DDOT component for each choice, and give its status, as above. DDOT SDKs keep the Datadog features
+  listed below available without a later migration. Moving between the DDOT Collector and an upstream OpenTelemetry
+  Collector changes the image and replaces the export: the Datadog exporter and the Datadog connector with the DDOT
+  Collector, [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
+  [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) with an upstream
+  OpenTelemetry Collector ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)).
+- Choose the upstream component when the user asks for it, or when the user has an upstream-only policy. An
+  upstream-only policy applies to the OpenTelemetry Collector and to every SDK.
+- When the user didn't say, and the existing setup already runs upstream components, or when the user says they're
+  unsure, help them choose with the questions below. Recommend DDOT, but don't choose for them in these cases.
+- Don't change the choice of a running component without the user's approval. When you move workloads from the
+  Datadog SDKs or the DDOT SDKs to the upstream OpenTelemetry SDKs, apply
   [S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks).
 
 **When the user is unsure.** Inspect the existing setup first
@@ -79,41 +115,45 @@ answer's consequence. Answer the questions that the repository and the cluster a
 
 | Question | When the answer is yes |
 |---|---|
-| Is the Datadog site `app.ddog-gov.com` or `us2.ddog-gov.com`? | DDOT. Datadog's OTLP intake isn't available on these sites ([Datadog OpenTelemetry Collector setup][dd-collector-setup]) |
-| Does a policy allow only components of the OpenTelemetry project? | Upstream |
-| Do you use, or plan to use, a Datadog feature of the list below, such as the Continuous Profiler, App and API Protection, Database Monitoring correlation, or Live Debugger? | DDOT. The upstream target doesn't provide them |
-| Do you need the Kubernetes events in Datadog Event Management? | DDOT. Only the Datadog Agent sends them (OTEL-3509, [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)) |
-| Do workloads run Ruby or PHP, or nginx with the Datadog module, that you can't change in code? | DDOT. The OpenTelemetry Operator injects no upstream SDK for them ([S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)), and they keep a Datadog SDK, which needs a Datadog Agent |
-| Do you want to run no Datadog component in the cluster, such as the Datadog Agent and the Datadog Operator? | Upstream |
-| Do the workloads already run upstream OpenTelemetry SDKs, configured in code, and do you need none of the Datadog features below? | Upstream: the smallest change. DDOT also works with them ([Inspect the existing setup](#1-inspect-the-existing-setup)) |
+| Is the Datadog site `app.ddog-gov.com` or `us2.ddog-gov.com`? | DDOT Collector, with the Datadog exporter and the Datadog connector ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter), [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)). Datadog's OTLP intake isn't available on these sites ([Datadog OpenTelemetry Collector setup][dd-collector-setup]), so [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) don't apply. With an upstream OpenTelemetry Collector, use the Datadog exporter and the Datadog connector of OpenTelemetry Collector Contrib, or include them in a custom build |
+| Do you have an upstream-only policy, which allows only the components of the OpenTelemetry project? | An upstream OpenTelemetry Collector, such as OpenTelemetry Collector Contrib, exporting with [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling), and upstream OpenTelemetry SDKs |
+| Does a policy exclude the vendor components outside OpenTelemetry, such as the Datadog Agent and the Datadog Operator? | DDOT Collector and DDOT SDKs, without a Datadog Agent. The features that need a Datadog Agent stop ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)) |
+| Does a workload use, or plan to use, a Datadog feature of the list below, such as the Continuous Profiler, App and API Protection, Database Monitoring correlation, or Live Debugger? | DDOT SDK for that workload. Upstream OpenTelemetry SDKs don't provide these features. Some of them also need a Datadog Agent ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)) |
+| Do you need the Kubernetes events in Datadog Event Management? | A Datadog Agent, whatever the SDKs. Only the Datadog Agent sends them (OTEL-3509, [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)) |
+| Do workloads run Ruby or PHP, or nginx with the Datadog module, that you can't change in code? | These workloads keep a Datadog SDK: Ruby and PHP have no DDOT SDK ([DDOT SDKs][dd-ddot-sdks]), and the OpenTelemetry Operator injects no upstream OpenTelemetry SDK for them ([S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)). A Datadog SDK needs a Datadog Agent. The answer doesn't decide the SDK of the other workloads |
+| Do workloads already run upstream OpenTelemetry SDKs, configured in code? | Recommend the DDOT SDK. Keeping the upstream OpenTelemetry SDK is the smallest change, and it works with the DDOT Collector and the Datadog exporter: point it at the `daemon` OpenTelemetry Collector ([O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector)). Let the user choose for each workload |
 
 Also tell the user these differences, which no question above covers:
 
-- **Data quality on the upstream target:** the mapping of the `span_metrics` connector to the APM trace metrics isn't
-  documented by Datadog, and the logs that reach the OTLP intake get no host ([known gaps](#known-gaps)). The DDOT
-  target computes the trace metrics with the Datadog connector
+- **Data quality of the export over OTLP:** the mapping of the `span_metrics` connector to the APM trace metrics isn't
+  documented by Datadog, and the logs that reach the OTLP intake get no host ([known gaps](#known-gaps)). The Datadog
+  connector computes the trace metrics for the Datadog exporter
   ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
-- **Maturity:** the DDOT Collector is in Public Preview; the DDOT target can run the upstream OpenTelemetry Collector
-  Contrib with the same configuration instead
+- **Maturity:** the DDOT Collector is in Public Preview, and DDOT SDKs are in Preview. Switching between the DDOT
+  Collector and an upstream OpenTelemetry Collector changes the image and replaces the export with
+  [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
+  [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling), or back
   ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)).
-- **Footprint:** the DDOT target adds the Datadog Operator, the Datadog Agent DaemonSet, and the Datadog Cluster
-  Agent to the OpenTelemetry Operator and the OpenTelemetry Collectors
-  ([Changes to the Kubernetes cluster](INSTALL.md#changes-to-the-kubernetes-cluster) in `INSTALL.md`).
-- **Changing later:** both targets configure the SDKs with the standard `OTEL_*` variables and keep the application
-  code on the OpenTelemetry API. Moving from DDOT to upstream later switches the images of the `Instrumentation`
-  and removes the `DD_*` variables
+- **Footprint:** the Datadog Agent is optional. With it, the reference DDOT installation adds the Datadog Operator, the
+  Datadog Agent DaemonSet, and the Datadog Cluster Agent to the OpenTelemetry Operator and the OpenTelemetry
+  Collectors ([Changes to the Kubernetes cluster](INSTALL.md#changes-to-the-kubernetes-cluster) in `INSTALL.md`).
+- **Changing later:** each choice can change later, one workload at a time. DDOT SDKs and upstream OpenTelemetry SDKs
+  read the standard `OTEL_*` variables, and the application code stays on the OpenTelemetry API. Moving a workload
+  from a DDOT SDK to an upstream OpenTelemetry SDK switches the images of its `Instrumentation` and removes the
+  `DD_*` variables
   ([S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)).
 
-When one answer points to DDOT and another to upstream, show the conflict and let the user decide. When the answers
-point to neither, recommend DDOT, this guide's default, and say why: it keeps the Datadog features available
-without a later migration. Record the questions, the answers, and the choice in the report.
+When one answer points to DDOT and another to upstream for the same component, show the conflict and let the user
+decide. When the answers point to neither, recommend DDOT for each component, and say why: DDOT SDKs keep the Datadog
+features available without a later migration. Record the questions, the answers, and the choice for each component
+in the report.
 
-**What the upstream target doesn't provide.** Datadog's
+**What the upstream OpenTelemetry SDKs don't provide.** Datadog's
 [feature compatibility table][dd-otel-compatibility-upstream], for upstream OpenTelemetry SDKs with an upstream
 OpenTelemetry Collector, marks these features as supported: distributed tracing, trace metrics, runtime metrics,
 correlated traces, metrics, and logs, span links, the infrastructure host list, Kubernetes monitoring, Cloud SIEM, and
-source code integration. It doesn't mark the following features as supported, so tell the user that the upstream
-target doesn't provide them:
+source code integration. It doesn't mark the following features as supported, so tell the user that the workloads
+on upstream OpenTelemetry SDKs, or the Kubernetes cluster without a Datadog Agent, don't get them:
 
 - Database Monitoring (DBM) correlation, Data Streams Monitoring (DSM), and Universal Service Monitoring (USM)
 - Continuous Profiler
@@ -123,11 +163,13 @@ target doesn't provide them:
 - Live Containers, Live Processes, and Cloud Network Monitoring
 
 Datadog's OTLP intake isn't available on the `app.ddog-gov.com` and `us2.ddog-gov.com` sites
-([Datadog OpenTelemetry Collector setup][dd-collector-setup]). On these sites, report the upstream target as
-`blocked`, and ask the user how to proceed.
+([Datadog OpenTelemetry Collector setup][dd-collector-setup]). On these sites, export with the Datadog exporter and
+the Datadog connector, also from an upstream OpenTelemetry Collector. When a policy excludes them on these
+sites, report the export as `blocked`, and ask the user how to proceed.
 
-**Datadog Agent on the upstream target.** The upstream target runs no Datadog Agent. When the Kubernetes cluster
-already runs one, it stays only as a bridge, while workloads still depend on it during the migration:
+**Datadog Agent when no workload needs it.** The Datadog Agent serves the workloads that run a DDOT SDK or a Datadog
+SDK. When the user chooses upstream OpenTelemetry SDKs for every workload, no workload needs it. When the Kubernetes
+cluster already runs one, it stays only as a bridge, while workloads still depend on it during the migration:
 
 - a workload that keeps a Datadog SDK, which sends its traces only to a Datadog Agent, such as a Ruby or nginx
   workload that the OpenTelemetry Operator can't instrument
@@ -135,41 +177,43 @@ already runs one, it stays only as a bridge, while workloads still depend on it 
 - the pod logs and the Kubernetes and host metrics, until the OpenTelemetry Collectors collect them (the
   "Level 1 for APM only" conflict of [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)).
 
-The features that the upstream target doesn't provide, listed above, and the Kubernetes events (OTEL-3509) aren't a
-reason to keep the Datadog Agent: the user accepts losing them by choosing the upstream target. When the user needs
-them, the target is DDOT. Plan the removal of the Datadog Agent as the last step of the migration: migrate or report
-as `blocked` each workload that keeps a Datadog SDK, move the logs and the infrastructure metrics with
+The features that the upstream OpenTelemetry SDKs don't provide, listed above, and the Kubernetes events (OTEL-3509)
+aren't a reason to keep the Datadog Agent with upstream OpenTelemetry SDKs only: the user accepts losing them by
+choosing these SDKs. When the user needs them, keep the Datadog Agent, and a DDOT SDK in the workloads that use these
+features. Otherwise, plan the removal of the Datadog Agent as the last step of the migration: migrate or report as
+`blocked` each workload that keeps a Datadog SDK, move the logs and the infrastructure metrics with
 [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors), then prepare the removal of the
 Datadog Agent and the Datadog Operator, and report it as `blocked` for the user or the owner of the Kubernetes cluster,
 who runs it. A coding agent never removes an existing operator or its custom resource definitions
 ([Troubleshooting](INSTALL.md#troubleshooting) in `INSTALL.md`). Until then, report the Datadog Agent as `blocked` by
 the workloads that still need it.
 
-**Rules for the upstream target.** Apply this table instead of the DDOT parts of the guide:
+**Rules for the upstream choices.** Apply each row to the components that the user chose upstream, and the other
+rules to the DDOT components:
 
-| Section or rule | Upstream target |
-|---|---|
-| [Instructions for coding agents](#instructions-for-coding-agents) | Apply. Use the upstream prompt. |
-| [Install on a Kubernetes cluster without DDOT components](#install-on-a-kubernetes-cluster-without-ddot-components) | Apply, with `DD_INSTALL_FLOW=upstream`. The installation adds cert-manager when it's missing, the OpenTelemetry Operator, and the OpenTelemetry Collectors. It adds no Datadog Operator and no Datadog Agent: the `install` script fails when `DD_AGENT_ENABLED=true` is set with `DD_INSTALL_FLOW=upstream`. |
-| [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes) | Skip. That section configures the DDOT Collector and the DDOT SDKs. This guide's upstream target covers Kubernetes only, and no dry run tested it outside Kubernetes. Outside Kubernetes, tell the user, report the upstream target as `blocked`, and ask the user how to proceed. |
-| [Adapt applications](#adapt-applications) | Apply, with the upstream actions of [Inspect the existing setup](#1-inspect-the-existing-setup). [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) replaces the DDOT SDK documentation and minimum versions of [Install or reuse one SDK](#2-install-or-reuse-one-sdk). |
-| [Containers outside Kubernetes](#containers-outside-kubernetes) | Skip, as [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes): it configures the DDOT Collector and the DDOT SDKs in Docker Compose. |
-| [Target architecture](#target-architecture) | Apply its upstream paragraph. |
-| [Chart version](#chart-version), C-03, C-04, C-06, C-08 to C-13 | Apply. |
-| C-01, C-02 | Skip. [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) replace them. |
-| C-07 | Apply. The `datadog` extension is a component of the upstream OpenTelemetry Collector Contrib, and `upstream/values.yaml` keeps it. |
-| C-14 | Apply level 1, with the upstream OpenTelemetry Collector Contrib image of `opentelemetry-operator.manager.collectorImage` in `upstream/values.yaml`. Skip the fix that moves to the DDOT Collector. Levels 2 and 3 need a Datadog Agent. When the Kubernetes cluster already runs a Datadog Agent, start with the "Level 1 for APM only" conflict of C-14, which is the recommended option: the OpenTelemetry Collectors receive the OTLP of the migrated workloads, and the Datadog Agent keeps collecting the pod logs and the Kubernetes and host metrics. Then move the logs and the infrastructure metrics with A-01, as separate steps, toward the removal of the Datadog Agent ([Datadog Agent on the upstream target](#choose-the-target-ddot-or-upstream-opentelemetry)). |
-| O-01, O-02 | Skip. [O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource) replaces them. |
-| O-03 | Apply the musl annotation. Skip the DDOT SDK image version. |
-| O-04, O-05 | Apply. |
-| O-06 | Skip. [O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go) replaces it. |
-| S-01, S-02, S-06, S-07, S-09, S-12 | Skip. [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) covers the upstream SDKs. |
-| S-03, S-04, S-05, S-08 | Apply, without the `DD_*` variables. |
-| S-10 | Apply its requirements. [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) lists the logs that each upstream SDK exports. |
-| S-11 | Apply only to the workloads that keep a Datadog SDK. |
-| S-13 | Skip. [S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks) migrates in the other direction. |
-| A-01 to A-06 | Apply only while an existing Datadog Agent remains as a bridge ([Datadog Agent on the upstream target](#choose-the-target-ddot-or-upstream-opentelemetry)). In A-01, `orchestratorExplorer` and `eventCollection` have no equivalent on this target: the equivalent of `orchestratorExplorer` needs the Datadog exporter, which the upstream target doesn't use. Keep them until the Datadog Agent goes, and tell the user that the Orchestrator Explorer and the Kubernetes events stop then. |
-| [Known gaps](#known-gaps), [Verify and report](#verify-and-report) | Apply, with their upstream entries. |
+| Section or rule | Applies to | Upstream choice |
+|---|---|---|
+| [Instructions for coding agents](#instructions-for-coding-agents) | Every choice | Use the DDOT prompt, or the `dd-apm` skill, when at least one component is DDOT. Use the upstream prompt when the user chooses upstream for every component. |
+| [Install on a Kubernetes cluster without DDOT components](#install-on-a-kubernetes-cluster-without-ddot-components) | The OpenTelemetry Collector and the export | `DD_INSTALL_FLOW=upstream` installs cert-manager when it's missing, the OpenTelemetry Operator, and the upstream OpenTelemetry Collector Contrib with the export over OTLP. It adds no Datadog Operator and no Datadog Agent: the `install` script fails when `DD_AGENT_ENABLED=true` is set with `DD_INSTALL_FLOW=upstream`. For the other combinations, start from `DD_INSTALL_FLOW=ddot` (Reference configurations, above). |
+| [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes) | Workloads on upstream OpenTelemetry SDKs, and the export over OTLP | Skip. That section configures the DDOT SDKs and the Datadog exporter. This guide's upstream OpenTelemetry SDK and OTLP export rules cover Kubernetes only, and no dry run tested them outside Kubernetes. Outside Kubernetes, tell the user, report these choices as `blocked`, and ask the user how to proceed. |
+| [Adapt applications](#adapt-applications) | Workloads on upstream OpenTelemetry SDKs | Apply, with the upstream actions of [Inspect the existing setup](#1-inspect-the-existing-setup). [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) replaces the DDOT SDK documentation and minimum versions of [Install or reuse one SDK](#2-install-or-reuse-one-sdk). |
+| [Containers outside Kubernetes](#containers-outside-kubernetes) | Workloads on upstream OpenTelemetry SDKs, and the export over OTLP | Skip, as [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes): it configures the DDOT SDKs in Docker Compose. |
+| [Target architecture](#target-architecture) | The `DD_INSTALL_FLOW=upstream` reference configuration | Apply its upstream paragraph. |
+| [Chart version](#chart-version), C-03, C-04, C-06, C-08 to C-13 | Every choice | Apply. |
+| C-01, C-02 | An upstream OpenTelemetry Collector | Skip. [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) replace them, except on the `ddog-gov.com` sites. |
+| C-07 | Every choice | Apply. The `datadog` extension is a component of OpenTelemetry Collector Contrib, and `upstream/values.yaml` keeps it. Include it in a custom build. |
+| C-14 | An upstream OpenTelemetry Collector | Apply level 1, with the image of the upstream OpenTelemetry Collector: OpenTelemetry Collector Contrib, as in `opentelemetry-operator.manager.collectorImage` of `upstream/values.yaml`, or the user's own build. Skip the fix that moves to the DDOT Collector. Levels 2 and 3 run in a Datadog Agent. When the Kubernetes cluster already runs a Datadog Agent that no workload needs, start with the "Level 1 for APM only" conflict of C-14, which is the recommended option: the OpenTelemetry Collectors receive the OTLP of the migrated workloads, and the Datadog Agent keeps collecting the pod logs and the Kubernetes and host metrics. Then move the logs and the infrastructure metrics with A-01, as separate steps, toward the removal of the Datadog Agent ([Datadog Agent when no workload needs it](#choose-ddot-or-upstream-opentelemetry-for-each-component)). |
+| O-01, O-02 | Workloads on upstream OpenTelemetry SDKs | Skip. [O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource) replaces them. |
+| O-03 | Workloads on upstream OpenTelemetry SDKs | Apply the musl annotation. Skip the DDOT SDK image version. |
+| O-04, O-05 | Every choice | Apply. |
+| O-06 | Go workloads on the upstream OpenTelemetry SDK | Skip. [O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go) replaces it. |
+| S-01, S-02, S-06, S-07, S-09, S-12 | Workloads on upstream OpenTelemetry SDKs | Skip. [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) covers the upstream OpenTelemetry SDKs. |
+| S-03, S-04, S-05, S-08 | Every choice | Apply, without the `DD_*` variables in the workloads on upstream OpenTelemetry SDKs. |
+| S-10 | Every choice | Apply its requirements. [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) lists the logs that each upstream OpenTelemetry SDK exports. |
+| S-11 | Workloads on upstream OpenTelemetry SDKs | Skip. Keep the `tags.datadoghq.com/*` labels while a Datadog Agent collects the workload's logs or metrics ([S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)). |
+| S-13 | Workloads on upstream OpenTelemetry SDKs | Skip. [S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks) migrates in the other direction. |
+| A-01 to A-06 | A Datadog Agent that no workload needs | Apply only while the Datadog Agent remains as a bridge ([Datadog Agent when no workload needs it](#choose-ddot-or-upstream-opentelemetry-for-each-component)). In A-01, `orchestratorExplorer` and `eventCollection` have no equivalent with the export over OTLP: the equivalent of `orchestratorExplorer` needs the Datadog exporter. Keep them until the Datadog Agent goes, and tell the user that the Orchestrator Explorer and the Kubernetes events stop then. |
+| [Known gaps](#known-gaps), [Verify and report](#verify-and-report) | Every choice | Apply, with the upstream entries for the upstream choices. |
 
 ## Instructions for coding agents
 
@@ -177,8 +221,9 @@ Run the coding agent from the repository that owns the applications and deployme
 
 A coding agent that supports Agent Skills, such as Claude Code, Codex, or Cursor, can use the `dd-apm` skill of
 [datadog-labs/agent-skills](https://github.com/datadog-labs/agent-skills) instead. Its OpenTelemetry on Kubernetes
-sub-skills apply the DDOT target of this guide at a pinned revision, and stop for approval at the same points as the
-DDOT prompt below. For the upstream OpenTelemetry target, use the upstream prompt below instead of the skill:
+sub-skills apply this guide at a pinned revision, with DDOT for every component, and keep the OpenTelemetry
+instrumentation that the applications already have. They stop for approval at the same points as the DDOT prompt below.
+When the user chooses upstream for every component, use the upstream prompt below instead of the skill:
 
 ```sh
 npx skills add https://github.com/datadog-labs/agent-skills --skill dd-apm --full-depth -y
@@ -216,18 +261,18 @@ Without the skill, give the coding agent this prompt:
 > and list the checks that you couldn't run.
 > ```
 
-For the upstream OpenTelemetry target, give it this prompt instead:
+When the user chooses upstream for every component, give it this prompt instead:
 
 > [!TIP]
 > ```text
 > Install upstream OpenTelemetry, or adapt this repository's applications and telemetry configuration to upstream
-> OpenTelemetry exporting to Datadog, following the upstream target of
+> OpenTelemetry exporting to Datadog, following the upstream choice for every component, in
 > https://raw.githubusercontent.com/DataDog/opentelemetry-examples/main/guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/ADAPT-EXISTING-CONFIG.md
 > The guide is long: read "Instructions for coding agents" first, then only the sections and rules that apply.
 > Work in phases, and stop for my approval after each one:
 > 1. Inventory, read-only: the existing instrumentation, OpenTelemetry Collectors, Datadog Agent, and
 >    OpenTelemetry Operator, who owns each, and the service, env, and version that each workload reports today.
-> 2. Audit against the rules of the upstream target, read-only: propose the changes, and list the Datadog
+> 2. Audit against the rules for the upstream components, read-only: propose the changes, and list the Datadog
 >    features that the change loses.
 > 3. Prepare the approved changes in Git, for the repository's own review and delivery. Don't run
 >    kubectl apply, kubectl delete, helm upgrade, or restart pods without my confirmation. Approving a plan
@@ -367,7 +412,8 @@ before adapting the applications. The installation changes the whole Kubernetes 
    `INSTALL.md`, before switching the first workload. Then apply [Adapt applications](#adapt-applications) and the
    rules of the workloads, such as [O-05](#o-05-annotate-workloads-and-prevent-double-instrumentation).
 
-For the upstream OpenTelemetry target, follow the same steps with `DD_INSTALL_FLOW=upstream`, as in the
+To install the upstream reference configuration (upstream OpenTelemetry Collector Contrib, upstream OpenTelemetry
+SDKs, and no Datadog Agent), follow the same steps with `DD_INSTALL_FLOW=upstream`, as in the
 [Quickstart](../README.md#quickstart) of the parent folder's README. The installation then adds cert-manager when it's
 missing, the OpenTelemetry Operator with its custom resource definitions and admission webhook, and the OpenTelemetry
 Collectors configured with `upstream/values.yaml`. It adds no Datadog Operator and no Datadog Agent, and the `install`
@@ -497,14 +543,14 @@ Classify the application and choose its migration path:
 | Datadog instrumentation | Reuse the installed Datadog SDK when it can be converted by configuration into a DDOT SDK. See [S-13](#s-13-migrate-workloads-from-the-datadog-sdks). |
 | Mixed instrumentation | Resolve components that instrument the same libraries or both register a global `TracerProvider`, `MeterProvider`, or `LoggerProvider` for the same signal before enabling another loader. |
 
-For the upstream OpenTelemetry target, apply these actions instead:
+For the workloads that will run an upstream OpenTelemetry SDK, apply these actions instead:
 
-| Starting point | Action, upstream target |
+| Starting point | Action, upstream OpenTelemetry SDK |
 |---|---|
 | No instrumentation | Inject one upstream OpenTelemetry SDK with the OpenTelemetry Operator ([O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource)), or install it in the image ([S-14](#s-14-configure-the-upstream-opentelemetry-sdks)). For Go, see [O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go). |
 | Upstream OpenTelemetry | Keep it. Find which component creates each `TracerProvider`, `MeterProvider`, and `LoggerProvider`: application code, such as a Spring Boot starter or a `NodeSDK`, or an injected SDK. Keep one per signal ([O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource)), then point it at the `daemon` OpenTelemetry Collector ([O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector)). |
-| Datadog instrumentation or DDOT SDKs | Get the user's approval of the features that the upstream target doesn't provide, then migrate with [S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks). |
-| Mixed instrumentation | Same as the DDOT target: resolve the duplicates before enabling another loader. |
+| Datadog instrumentation or DDOT SDKs | Get the user's approval of the features that the upstream OpenTelemetry SDKs don't provide, then migrate with [S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks). |
+| Mixed instrumentation | Same as for a DDOT SDK: resolve the duplicates before enabling another loader. |
 
 Preserve explicit disables and intentional secondary exporters until the user approves a change. Prevent duplicate
 activation, such as two Java agents, two Node.js initialization hooks, a CLR profiler with another injection mechanism,
@@ -525,21 +571,21 @@ In Java, disable the upstream OpenTelemetry SDK of the application in the applic
 `otel.sdk.disabled: true` in the `application.yml` of a Spring Boot application. Don't disable it with the
 `OTEL_SDK_DISABLED` environment variable or the `otel.sdk.disabled` system property: the DDOT SDK Java agent reads
 them too, and turns itself off ([S-09](#s-09-configure-a-java-agent-bundled-in-the-container-image)). The same holds
-for the upstream OpenTelemetry Java agent of the upstream target
+for the upstream OpenTelemetry Java agent
 ([O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource)).
 
 When a deployment that isn't migrated still needs the upstream OpenTelemetry SDK that the application starts in its
 code, for example a Docker Compose setup, keep it, and start it only when no DDOT SDK is loaded. For example, the
 DDOT SDK for Node.js sets `global._ddtrace` when it loads. Gate the creation of the upstream instrumentations too, not
-only the start of the SDK: in Node.js, they patch the modules as soon as they're created. For the upstream target,
-gate them on the upstream SDK that the OpenTelemetry Operator injects
+only the start of the SDK: in Node.js, they patch the modules as soon as they're created. For a workload on an
+upstream OpenTelemetry SDK, gate them on the upstream SDK that the OpenTelemetry Operator injects
 ([O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource)): the `global._ddtrace`
 check doesn't detect it.
 
 ### 2. Install or reuse one SDK
 
-For the upstream OpenTelemetry target, apply [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) instead of
-this step's DDOT SDK documentation and minimum versions. The rest of this step applies to the DDOT target.
+For the workloads on an upstream OpenTelemetry SDK, apply [S-14](#s-14-configure-the-upstream-opentelemetry-sdks)
+instead of this step's DDOT SDK documentation and minimum versions. The rest of this step applies to the DDOT SDKs.
 
 Use the public setup documentation below only to install and activate the selected SDK. Use the
 [OTLP export support matrix][dd-otlp-export] to configure its transport. We recommend deploying a Datadog Agent
@@ -1492,7 +1538,8 @@ After the changes in this guide:
   as Live Debugger, Dynamic Instrumentation, Remote Configuration of head sampling, or Feature Flag Management. It
   doesn't collect the Kubernetes telemetry or instrument the applications, so its overlapping features are disabled.
 
-For the upstream OpenTelemetry target, the reference configuration is `upstream/values.yaml`:
+With the upstream OpenTelemetry Collector Contrib and upstream OpenTelemetry SDKs, the reference configuration is
+`upstream/values.yaml`:
 
 - **OpenTelemetry Collectors** run the upstream OpenTelemetry Collector Contrib image, with the same `daemon` and
   `cluster` roles. They export to Datadog's OTLP intake
@@ -1550,6 +1597,8 @@ rollout of the OpenTelemetry Collector pods. Check these behaviors again when th
 
 ### C-01: Export to Datadog with the Datadog exporter
 
+- **Target:** the DDOT Collector. An upstream OpenTelemetry Collector exports with [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) instead, except on the
+  `app.ddog-gov.com` and `us2.ddog-gov.com` sites, which have no OTLP intake.
 - **Requirement:** a `datadog` exporter, with the API key and site read from a Kubernetes Secret.
 - **Fix:**
 
@@ -1581,6 +1630,8 @@ rollout of the OpenTelemetry Collector pods. Check these behaviors again when th
 
 ### C-02: Compute APM trace metrics with the Datadog connector, before any sampling
 
+- **Target:** the DDOT Collector, with the Datadog exporter of C-01. An upstream OpenTelemetry Collector computes the
+  APM trace metrics with [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) instead, except on the `ddog-gov.com` sites.
 - **Requirement:** the traces received from the applications go through the `datadog` connector, which computes the APM
   trace metrics, then to a second traces pipeline that exports them. The connector also feeds the `metrics` pipeline.
 - **Why:** the connector must see 100% of the traces for the APM metrics (requests, errors, latency) to be accurate.
@@ -1629,22 +1680,22 @@ rollout of the OpenTelemetry Collector pods. Check these behaviors again when th
 
   | Connector | Exporter to Datadog | Result |
   |---|---|---|
-  | `datadog` connector | `datadog` exporter | APM trace metrics (`trace.*`), included in APM. This guide's target |
-  | `span_metrics` connector | OTLP HTTP exporter, to `https://otlp.<DD_SITE>` | APM trace metrics (`trace.*`), included in APM |
+  | `datadog` connector | `datadog` exporter | APM trace metrics (`trace.*`), included in APM. With the DDOT Collector (C-01, this rule) |
+  | `span_metrics` connector | OTLP HTTP exporter, to `https://otlp.<DD_SITE>` | APM trace metrics (`trace.*`), included in APM. With an upstream OpenTelemetry Collector (C-15, C-16) |
   | `span_metrics` connector | `datadog` exporter | **Never:** the span metrics (`traces.span.metrics.*`) are charged as custom metrics, and no APM trace metrics are produced |
   | `datadog` connector | OTLP HTTP exporter | **Never:** no APM trace metrics, because only the `datadog` exporter handles the connector's output |
 
 - **Conflicts:** when the existing configuration has a `span_metrics` connector, check where its metrics go:
   - **To Datadog through the `datadog` exporter:** remove that path, because it bills custom metrics and doesn't feed
-    APM. The `datadog` connector of this rule replaces it. Before removing it, list the dashboards and monitors that
-    query `traces.span.metrics.*` and tell the user: they move to the `trace.*` metrics.
-  - **To Datadog through the OTLP HTTP exporter:** it already produces the APM trace metrics. Replace it with the
-    `datadog` connector of this rule, and remove its metrics export to Datadog. Keep it only when the user's policy
-    allows only generic upstream OpenTelemetry Collector Contrib exporters: then skip this rule, keep the dimensions of
-    Datadog's [span metrics connector
-    configuration](https://docs.datadoghq.com/opentelemetry/setup/collector_exporter/#span-metrics-connector), and watch
-    the cardinality of `db.statement` and `db.query.text`, which can hold raw SQL queries. Never run both connectors on
-    the same spans, because the trace metrics would be counted twice. Tell the user which option you chose.
+    APM. With the DDOT Collector, the `datadog` connector of this rule replaces it. With an upstream OpenTelemetry
+    Collector, export the connector's metrics with the OTLP HTTP exporter instead ([C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)). Before the change, list
+    the dashboards and monitors that query `traces.span.metrics.*` and tell the user: they move to the `trace.*`
+    metrics.
+  - **To Datadog through the OTLP HTTP exporter:** it already produces the APM trace metrics. With an upstream
+    OpenTelemetry Collector, keep it, and apply [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) instead of this rule. With the DDOT Collector, replace it with
+    the `datadog` connector of this rule and the `datadog` exporter, in the same change (step 4 of the fix of
+    [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)). Never run both connectors on the same spans, because the trace metrics would be counted twice. Tell the
+    user which option you chose.
   - **To another observability backend only**, for example through a Prometheus exporter: keep it.
 - **Conflicts:** remove the `compute_stats=true` header from an OTLP HTTP exporter that sends the traces to Datadog
   once the `datadog` connector computes the trace metrics, or they're counted twice.
@@ -2342,8 +2393,9 @@ outside Kubernetes: see
      configuration does. Deploy it preferably with the OpenTelemetry Kube Stack Helm chart, otherwise with an
      `OpenTelemetryCollector` resource of the OpenTelemetry Operator, otherwise with the
      [OpenTelemetry Collector Helm chart][otel-collector-chart], otherwise with your own deployment mechanism. When
-     the DDOT Collector can't be used, the upstream OpenTelemetry Collector Contrib, with the same configuration, is
-     the solution. With the OpenTelemetry Kube Stack Helm chart, this level deploys the OpenTelemetry Operator, with
+     the DDOT Collector can't be used, an upstream OpenTelemetry Collector, deployed the same way, is the solution:
+     OpenTelemetry Collector Contrib, or a build of the user's own with the
+     [OpenTelemetry Collector Builder (OCB)][otel-ocb]. It exports with [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) instead of C-01 and C-02. With the OpenTelemetry Kube Stack Helm chart, this level deploys the OpenTelemetry Operator, with
      its custom resource definitions and its admission webhook, which needs [cert-manager][cert-manager] when it isn't
      installed already, and the DDOT Collectors from the chart's values. It also needs a `datadog-secret` Secret with
      the Datadog API key in their namespace ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter)). Tell the user
@@ -2365,8 +2417,10 @@ outside Kubernetes: see
     ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)). Levels 1 and 2 can use it, but
     level 3 can't.
 - **Fix, to move existing OpenTelemetry Collectors to the DDOT Collector at level 1:** when the OpenTelemetry
-  Collectors run the upstream OpenTelemetry Collector Contrib image, keep their deployment and their configuration,
-  and change the following:
+  Collectors run an upstream OpenTelemetry Collector image, such as OpenTelemetry Collector Contrib or a custom build,
+  keep their deployment and their configuration, and change the following. First check that the DDOT Collector ships
+  every component of their configuration, in its [component manifest][ddot-manifest]: a custom build can have
+  components that the DDOT Collector doesn't ship.
   1. **The image.** Take the DDOT Collector's repository and tag from [`values.yaml`][values]. With the OpenTelemetry
      Kube Stack Helm chart, set `opentelemetry-operator.manager.collectorImage`, which the OpenTelemetry Operator
      uses for every `OpenTelemetryCollector` that doesn't set its own image. With `OpenTelemetryCollector`
@@ -2408,9 +2462,10 @@ outside Kubernetes: see
      kubectl rollout status deployment/<helm-release-name>-cluster-collector --namespace <namespace>
      ```
 
-  The DDOT Collector is in Public Preview. Moving back to the upstream OpenTelemetry Collector Contrib image takes
-  reverting steps 1 and 2: the Datadog exporter, the Datadog connector, and the rest of the configuration are also
-  components of the upstream OpenTelemetry Collector Contrib.
+  The DDOT Collector is in Public Preview. Moving back to an upstream OpenTelemetry Collector reverts steps 1 and 2,
+  and replaces the Datadog exporter and the Datadog connector with [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling), in the same change. The
+  Datadog exporter and the Datadog connector are also components of OpenTelemetry Collector Contrib, so they keep
+  working there until the user approves that replacement (conflicts of C-15).
 - **Conflicts:**
   - When the user already runs one of these setups, keep it, and report the level it corresponds to and its limits,
     instead of migrating it without the user's approval.
@@ -2503,11 +2558,22 @@ outside Kubernetes: see
 
 ### C-15: Export to Datadog's OTLP intake with the OTLP HTTP exporter
 
-- **Target:** upstream OpenTelemetry only. It replaces [C-01](#c-01-export-to-datadog-with-the-datadog-exporter).
+- **Target:** an upstream OpenTelemetry Collector
+  ([Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component)).
+  It replaces [C-01](#c-01-export-to-datadog-with-the-datadog-exporter). The DDOT Collector exports with the
+  Datadog exporter of C-01.
+- **Recommendation:** with an upstream OpenTelemetry Collector, export to Datadog's OTLP intake with the
+  `otlp_http` exporter. Datadog recommends it for the OpenTelemetry Collectors that you manage yourself
+  ([Datadog OpenTelemetry Collector setup][dd-collector-setup]). On the `app.ddog-gov.com` and `us2.ddog-gov.com`
+  sites, which have no OTLP intake, keep the Datadog exporter and the Datadog connector instead (C-01, C-02).
 - **Requirement:** an `otlp_http` exporter to `https://otlp.<DD_SITE>`, with the API key in its `dd-api-key` header,
   read from a Kubernetes Secret, and the `dd-otel-metric-config` header. Every pipeline that exports to Datadog uses
-  it. Datadog recommends this exporter for the OpenTelemetry Collectors that you manage yourself
-  ([Datadog OpenTelemetry Collector setup][dd-collector-setup]).
+  it.
+- **Requirement: pair it with the `span_metrics` connector, never with the Datadog connector.** The `span_metrics`
+  connector computes the APM trace metrics for this exporter
+  ([C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)). The Datadog
+  connector only works with the Datadog exporter: through the OTLP HTTP exporter, its output produces no APM trace
+  metrics (the connector and exporter table of [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
 - **Fix:** from `defaultCRConfig.env` and `defaultCRConfig.config.exporters.otlp_http` in `upstream/values.yaml`:
 
   ```yaml
@@ -2544,9 +2610,9 @@ outside Kubernetes: see
     5.1 MiB for metrics and for logs. The intake answers HTTP 413 to a larger payload: reduce the sizes then.
   - The traces intake accepts OTLP over HTTP only, with Protobuf or JSON. Don't export to it with the gRPC `otlp`
     exporter.
-  - The intake requires the `otlp_http` exporter of OpenTelemetry Collector Contrib v0.154.0 or later. Take the
-    image of the reference configuration from `opentelemetry-operator.manager.collectorImage` in
-    `upstream/values.yaml`.
+  - The intake requires the `otlp_http` exporter of OpenTelemetry Collector Contrib v0.154.0 or later, or that
+    version of the component in a custom build. Take the image of the reference configuration from
+    `opentelemetry-operator.manager.collectorImage` in `upstream/values.yaml`.
 - **Requirement:** the metrics reach the intake with delta temporality. The intake accepts cumulative monotonic sums
   and cumulative histograms, then drops them
   ([OTLP metrics intake][dd-otlp-intake-metrics]). Keep `cumulative_to_delta` in every metrics pipeline
@@ -2557,20 +2623,26 @@ outside Kubernetes: see
   ([hostname mapping][dd-hostname-mapping]). Keep the `resource_detection` and `k8s_attributes` processors, and
   `k8s.node.name` ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs),
   [hostname tagging over OTLP][dd-otlp-hostname-tagging]).
-- **Conflicts:** when the existing configuration exports to Datadog with the Datadog exporter and the Datadog connector,
-  it already meets the upstream target: both are components of the upstream OpenTelemetry Collector Contrib, and
-  Datadog doesn't require existing configurations to move ([Datadog exporter][dd-datadog-exporter]). Keep them, apply
-  C-01 and C-02 instead of C-15 and C-16, and tell the user. Move to this rule only with the user's approval, and then
-  replace the Datadog exporter and connector: with both paths, every signal and every APM trace metric reaches Datadog
-  twice. While a Datadog Agent runs on the same nodes, set `host_metadata.enabled: false` on the kept `datadog`
-  exporter of the `daemon` OpenTelemetry Collector: otherwise, it reports the node as a second host, next to the
-  Datadog Agent's (`examples/export-to-datadog-jaeger-and-prometheus/values.yaml`).
+- **Conflicts:** when an upstream OpenTelemetry Collector already exports to Datadog with the Datadog exporter and
+  the Datadog connector, it produces the APM trace metrics: both are components of OpenTelemetry Collector Contrib,
+  and Datadog doesn't require existing configurations to move
+  ([Datadog exporter][dd-datadog-exporter]). Recommend this rule and C-16 to the user. Until the user approves, keep
+  the pair, apply C-01 and C-02, and report it. With the user's approval, replace the exporter and its connector in
+  the same change: with both pairs, every signal and every APM trace metric reaches Datadog twice, and with one
+  component of each pair, no APM trace metrics are produced. While a Datadog Agent runs on the same nodes, set
+  `host_metadata.enabled: false` on a kept `datadog` exporter of the `daemon` OpenTelemetry Collector: otherwise, it
+  reports the node as a second host, next to the Datadog Agent's
+  (`examples/export-to-datadog-jaeger-and-prometheus/values.yaml`).
+- **Conflicts:** when the OpenTelemetry Collectors move to the DDOT Collector, replace this exporter and the
+  `span_metrics` connector with the Datadog exporter and the Datadog connector (step 4 of the fix of
+  [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)).
 - **Conflicts:** keep the user's other exporters next to it, for example to export to another observability backend
   too.
 
 ### C-16: Compute APM trace metrics with the span metrics connector, before any sampling
 
-- **Target:** upstream OpenTelemetry only. It replaces
+- **Target:** an upstream OpenTelemetry Collector, with the OTLP HTTP exporter of
+  [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter). It replaces
   [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling).
 - **Requirement:** the traces received from the applications go to a `forward` connector and to the `span_metrics`
   connector. A second traces pipeline receives from `forward` and exports the traces. A `metrics/span_metrics`
@@ -2789,8 +2861,9 @@ variables in the workload container instead of an `Instrumentation` custom resou
 - **Conflicts:** if the user samples in the SDKs on purpose, keep their sampler and say so in the report: the APM trace
   metrics then only count the sampled traces.
 - **Conflicts:** replace an `always_on` sampler with `parentbased_always_on`. Both keep every trace that starts in
-  the workload, and `parentbased_always_on` also follows the sampling decision of the caller. On the upstream target,
-  when the caller keeps a Datadog SDK, that decision lowers the trace metrics: apply the sampling conflict of
+  the workload, and `parentbased_always_on` also follows the sampling decision of the caller. With the `span_metrics`
+  connector of an upstream OpenTelemetry Collector, when the caller keeps a Datadog SDK, that decision lowers
+  the trace metrics: apply the sampling conflict of
   [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling).
 - **Conflicts:** the notes that the OpenTelemetry Kube Stack Helm chart prints after an installation also list the
   OTLP endpoint of the `cluster` OpenTelemetry Collector for the SDKs configured manually. Use the `daemon`
@@ -2908,7 +2981,7 @@ when enabling DDOT.
 
 ### O-07: Use the upstream OpenTelemetry images in the `Instrumentation` custom resource
 
-- **Target:** upstream OpenTelemetry only. It replaces
+- **Target:** the workloads that run an upstream OpenTelemetry SDK injected by the OpenTelemetry Operator. It replaces
   [O-01](#o-01-use-the-ddot-sdk-images-in-the-instrumentation-custom-resource) and
   [O-02](#o-02-configure-the-net-clr-profiler).
 - **Requirement:** the `Instrumentation` custom resource uses the OpenTelemetry Operator's auto-instrumentation images.
@@ -3048,7 +3121,7 @@ when enabling DDOT.
 
 ### O-08: Instrument Go applications with the OpenTelemetry SDK for Go
 
-- **Target:** upstream OpenTelemetry only. It replaces
+- **Target:** the Go workloads on the upstream OpenTelemetry SDK. It replaces
   [O-06](#o-06-instrument-go-applications-at-compile-time).
 - **Requirement:** Go applications that already use the [OpenTelemetry SDK for Go][otel-go] keep it. Configure it from
   the standard environment variables, as in
@@ -4986,7 +5059,7 @@ the Datadog log integration pipelines, see `datadog.log.source` in
 
 ### S-14: Configure the upstream OpenTelemetry SDKs
 
-- **Target:** upstream OpenTelemetry only. It replaces [S-01](#s-01-enable-the-ddot-sdks),
+- **Target:** the workloads that run an upstream OpenTelemetry SDK. It replaces [S-01](#s-01-enable-the-ddot-sdks),
   [S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent),
   [S-06](#s-06-enable-optional-datadog-features-per-workload), and
   [S-07](#s-07-enable-runtime-metrics-where-supported), and the DDOT SDK documentation of
@@ -5086,7 +5159,7 @@ the Datadog log integration pipelines, see `datadog.log.source` in
     `MeterProvider`.
 - **Conflicts:** the Datadog features of [S-06](#s-06-enable-optional-datadog-features-per-workload) have no
   equivalent in the upstream SDKs
-  ([Choose the target](#choose-the-target-ddot-or-upstream-opentelemetry),
+  ([Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component),
   [S-06](#s-06-enable-optional-datadog-features-per-workload)). Report each one that the workload used as `skipped`
   when the user approves its loss, or as `blocked` when the user keeps it, and then keep the workload on its SDK
   ([S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)). Never
@@ -5095,14 +5168,14 @@ the Datadog log integration pipelines, see `datadog.log.source` in
 
 ### S-15: Migrate workloads from the Datadog SDKs or the DDOT SDKs to the upstream OpenTelemetry SDKs
 
-- **Target:** upstream OpenTelemetry only. It migrates in the opposite direction of
+- **Target:** the workloads that move to an upstream OpenTelemetry SDK. It migrates in the opposite direction of
   [S-13](#s-13-migrate-workloads-from-the-datadog-sdks).
 - **Requirement: get the user's approval of what the workload loses, before removing anything.** For each workload,
   list the Datadog features it uses, from its effective environment and from Datadog. A workload injected with a
   DDOT SDK image runs a Datadog SDK, whose features the `Instrumentation` resource's `env` enables (Detection of
   [O-01](#o-01-use-the-ddot-sdk-images-in-the-instrumentation-custom-resource)):
 
-  | Feature | Datadog SDK and DDOT SDK setting | Upstream target |
+  | Feature | Datadog SDK and DDOT SDK setting | Upstream OpenTelemetry SDK |
   |---|---|---|
   | Continuous Profiler | `DD_PROFILING_ENABLED` | No equivalent |
   | App and API Protection | `DD_APPSEC_ENABLED` | No equivalent |
@@ -5130,8 +5203,9 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   - `DD_*` variables set in the image, such as `DD_GIT_REPOSITORY_URL` and `DD_GIT_COMMIT_SHA` in the `ENV` of a
     Dockerfile, stay in the container when the manifests remove theirs. Only the Datadog SDK reads them, so they have
     no effect once it's removed. Report their removal as `blocked` for the owner of the image (step 8 of
-    [Instructions for coding agents](#instructions-for-coding-agents)), and keep them out of the upstream target's
-    verification of `DD_*` variables.
+    [Instructions for coding agents](#instructions-for-coding-agents)), and keep them out of the verification of
+    `DD_*` variables for the workloads on upstream OpenTelemetry SDKs (step 7 of
+    [Verify and report](#verify-and-report)).
 - **Requirement:** remove the Datadog SDK's activation, and keep one SDK per process
   ([O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource)):
   - **DDOT SDKs injected by the OpenTelemetry Operator:** switch the images of the `Instrumentation`
@@ -5166,7 +5240,7 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   another team, or the user doesn't approve it now, keep the workload on its Datadog SDK for the time of the
   migration, with [S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity), and
   report its migration as `blocked`, with the change needed. The Datadog Agent then stays as a bridge for it
-  ([Datadog Agent on the upstream target](#choose-the-target-ddot-or-upstream-opentelemetry)), and the traces stay
+  ([Datadog Agent when no workload needs it](#choose-ddot-or-upstream-opentelemetry-for-each-component)), and the traces stay
   connected through `tracecontext` (see the requirement below).
 - **Requirement:** keep the code that uses the OpenTelemetry API. List the code that uses the Datadog API, such as
   `dd-trace-api`, the `@Trace` annotation, or `tracer.trace()` of `ddtrace` and `dd-trace`, and the DogStatsD calls.
@@ -5411,7 +5485,8 @@ Report these as `blocked` when the user's setup depends on them:
   `invalid bpf_context access off=328 size=8` ([datadog-agent#57314][dd-agent-57314]). Use x86_64 nodes or an older
   arm64 kernel.
 
-For the upstream OpenTelemetry target:
+With an upstream OpenTelemetry Collector exporting to Datadog's OTLP intake
+([C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter), [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)):
 
 - **Trace metrics from the `span_metrics` connector:** the Datadog documentation doesn't describe how Datadog turns
   the connector's metrics into the `trace.*` metrics, or which operation names they get
@@ -5497,12 +5572,14 @@ Verify all of the following:
    ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)): for example, as many `http.client.request` spans as
    `okhttp.request` spans in a Java service means that an upstream OpenTelemetry library and the DDOT SDK Java agent
    both instrument OkHttp ([Inspect the existing setup](#1-inspect-the-existing-setup)).
-7. **Upstream OpenTelemetry target:** the Datadog SDK startup line `DATADOG TRACER CONFIGURATION` doesn't exist.
+7. **Workloads on an upstream OpenTelemetry SDK:** the Datadog SDK startup line `DATADOG TRACER CONFIGURATION` doesn't exist.
    Prove the activation with the SDK's own startup log or diagnostics, for example the version line of the upstream OpenTelemetry Java agent,
    or `OTEL_LOG_LEVEL=debug` for Node.js. Check that each process has one SDK, as
    [O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource) describes, that its
-   effective environment has no `DD_*` variable, and that each service has APM trace metrics
-   ([C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)).
+   effective environment has no `DD_*` variable, and that each service has APM trace metrics, from the Datadog
+   connector ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)) or from the
+   `span_metrics` connector ([C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)),
+   depending on the OpenTelemetry Collector.
 8. **Idempotence:** run the coding agent against the adapted repository again. It must report the setup as satisfied
    without changing dependencies, activation, global `TracerProvider`, `MeterProvider`, or `LoggerProvider`
    registration, exporter configuration, or deployment configuration.
@@ -5518,7 +5595,7 @@ For Kubernetes deployments, also verify:
 
 1. **Rendered configuration:** run `helm template` with the deployment values, or
    `kubectl apply --dry-run=server`. Compare the result with [`examples/default/rendered/`][examples-rendered], or
-   with `upstream/examples/default/rendered/` in the parent folder for the upstream OpenTelemetry target.
+   with `upstream/examples/default/rendered/` in the parent folder, for the `DD_INSTALL_FLOW=upstream` reference configuration.
 2. **Runtime resources:** confirm that every OpenTelemetry Collector, OpenTelemetry Operator, Datadog Operator, and Datadog Agent
    component present in the selected architecture is healthy. A deployment without a Datadog Agent and manual
    instrumentation without an Operator are valid. Confirm that each instrumented pod has the intended DDOT SDK and
@@ -5673,6 +5750,7 @@ does not appear.
 [dd-k8s-tags]: https://docs.datadoghq.com/containers/kubernetes/tag/
 [otel-collector-chart]: https://github.com/open-telemetry/opentelemetry-helm-charts/tree/main/charts/opentelemetry-collector
 [otel-operator-chart]: https://github.com/open-telemetry/opentelemetry-helm-charts/tree/main/charts/opentelemetry-operator
+[otel-ocb]: https://opentelemetry.io/docs/collector/extend/ocb/
 [otel-k8sattributes-rbac]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/k8sattributesprocessor#role-based-access-control
 [otel-k8sattributes-annotations]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/processor/k8sattributesprocessor/README.md#configuring-recommended-resource-attributes
 [dd-infraattributes]: https://github.com/DataDog/datadog-agent/blob/main/comp/otelcol/otlp/components/processor/infraattributesprocessor/README.md
