@@ -65,8 +65,8 @@ To export to another observability backend in addition to Datadog, or to modify 
 [Customize the installation](INSTALL.md#customize-the-installation).
 
 Already running an OpenTelemetry Collector, the OpenTelemetry Operator, OpenTelemetry SDKs, or a Datadog Agent? See
-[Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md) to adapt them instead of reinstalling. The guide
-is written so that coding agents can follow it too.
+[Install or adapt OpenTelemetry for Datadog with a coding agent](ADAPT-EXISTING-CONFIG.md) to adapt them instead of
+reinstalling. The guide is written so that coding agents can follow it too.
 
 ### Instrument Kubernetes workloads with DDOT SDKs
 
