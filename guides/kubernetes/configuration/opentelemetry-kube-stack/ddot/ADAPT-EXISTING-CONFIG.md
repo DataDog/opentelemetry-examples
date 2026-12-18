@@ -230,7 +230,7 @@ rules to the DDOT components:
 
 | Section or rule | Applies to | Upstream choice |
 |---|---|---|
-| [Instructions for coding agents](#instructions-for-coding-agents) | Every choice | Use the `dd-apm` skill when the user chooses DDOT for every component: it applies DDOT to every component. For a mix, use the DDOT prompt, and give it the upstream choices. When every component is upstream, use the upstream prompt. |
+| [Instructions for coding agents](#instructions-for-coding-agents) | Every choice | Use the `dd-apm` skill when the user chooses DDOT for every component: it applies DDOT to every component. For any other choice, a mix or upstream for every component, use the prompt of this section, and give it the upstream choices. |
 | [Install on a Kubernetes cluster without DDOT components](#install-on-a-kubernetes-cluster-without-ddot-components) | The OpenTelemetry Collector and the export | `DD_INSTALL_FLOW=upstream` installs cert-manager when it's missing, the OpenTelemetry Operator, and the upstream OpenTelemetry Collector Contrib with the export over OTLP. It adds no Datadog Operator and no Datadog Agent: the `install` script fails when `DD_AGENT_ENABLED=true` is set with `DD_INSTALL_FLOW=upstream`. For the other combinations, start from `DD_INSTALL_FLOW=ddot` (Reference configurations, above). |
 | [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes) | Workloads on upstream OpenTelemetry SDKs, and the export over OTLP | Skip. That section configures the DDOT SDKs and the Datadog exporter. This guide's upstream OpenTelemetry SDK and OTLP export rules cover Kubernetes only, and no dry run tested them outside Kubernetes. Outside Kubernetes, tell the user, report these choices as `blocked`, and ask the user how to proceed. |
 | [Adapt applications](#adapt-applications) | Workloads on upstream OpenTelemetry SDKs | Apply, with the upstream actions of [Inspect the existing setup](#1-inspect-the-existing-setup). [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) replaces the DDOT SDK documentation and minimum versions of [Install or reuse one SDK](#2-install-or-reuse-one-sdk). |
@@ -260,8 +260,8 @@ Run the coding agent from the repository that owns the applications and deployme
 A coding agent that supports Agent Skills, such as Claude Code, Codex, or Cursor, can use the `dd-apm` skill of
 [datadog-labs/agent-skills](https://github.com/datadog-labs/agent-skills) instead. Its OpenTelemetry on Kubernetes
 sub-skills apply this guide at a pinned revision, with DDOT for every component, and keep the OpenTelemetry
-instrumentation that the applications already have. They stop for approval at the same points as the DDOT prompt below.
-When the user chooses upstream for every component, use the upstream prompt below instead of the skill:
+instrumentation that the applications already have. They stop for approval at the same points as the prompt below.
+When the user chooses upstream for any component, use the prompt below instead of the skill. To install the skill:
 
 ```sh
 npx skills add https://github.com/datadog-labs/agent-skills --skill dd-apm --full-depth -y
@@ -287,45 +287,19 @@ Without the skill, give the coding agent this prompt:
 >    OpenTelemetry Operator, who owns each, the service, env, and version that each workload reports today,
 >    and any policy that limits the versions of these components, such as an upstream-only policy, and which
 >    components it covers.
-> 2. Audit against the rules, read-only: propose the changes, and give the status of each DDOT component
->    that you recommend.
+> 2. Audit against the rules, read-only: propose the changes, give the status of each DDOT component that you
+>    recommend, and list the Datadog features that each upstream choice loses.
 > 3. Prepare the approved changes in Git, for the repository's own review and delivery. Don't run
 >    kubectl apply, kubectl delete, helm upgrade, or restart pods without my confirmation. Approving a plan
 >    or a dry run doesn't approve a change to the cluster.
 > 4. Roll out one workload at a time, after checking that the OTLP endpoint answers, and verify each enabled
 >    signal through the OpenTelemetry Collector and in Datadog.
 > Prefer OpenTelemetry APIs and standard configuration. Activate each DDOT SDK with all the settings of S-01.
+> Give each workload on an upstream OpenTelemetry SDK one SDK only (O-07) and no DD_* variable (S-14).
 > Preserve the OpenTelemetry instrumentation, explicit disables, and secondary exporters, and report conflicts
 > before changing them. Never delete an existing operator or its custom resource definitions.
 > Never ask me to paste the Datadog API key, and never write it to files, command lines, or logs: reference a
 > Kubernetes Secret.
-> Report each rule as applied, already satisfied, skipped, or blocked, with the owner of each blocked change,
-> and list the checks that you couldn't run.
-> ```
-
-When the user chooses upstream for every component, give it this prompt instead:
-
-> [!TIP]
-> ```text
-> Install upstream OpenTelemetry, or adapt this repository's applications and telemetry configuration to upstream
-> OpenTelemetry exporting to Datadog, following the upstream choice for every component, in
-> https://raw.githubusercontent.com/DataDog/opentelemetry-examples/main/guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/ADAPT-EXISTING-CONFIG.md
-> The guide is long: read "Instructions for coding agents" first, then only the sections and rules that apply.
-> Work in phases, and stop for my approval after each one:
-> 1. Inventory, read-only: the existing instrumentation, OpenTelemetry Collectors, Datadog Agent, and
->    OpenTelemetry Operator, who owns each, and the service, env, and version that each workload reports today.
-> 2. Audit against the rules for the upstream components, read-only: propose the changes, and list the Datadog
->    features that the change loses.
-> 3. Prepare the approved changes in Git, for the repository's own review and delivery. Don't run
->    kubectl apply, kubectl delete, helm upgrade, or restart pods without my confirmation. Approving a plan
->    or a dry run doesn't approve a change to the cluster.
-> 4. Roll out one workload at a time, after checking that the OTLP endpoint answers, and verify each enabled
->    signal through the OpenTelemetry Collector and in Datadog.
-> Prefer OpenTelemetry APIs and standard configuration. Give each process one upstream OpenTelemetry SDK (O-07)
-> and no DD_* variable (S-14). Preserve the OpenTelemetry instrumentation, explicit disables, and secondary
-> exporters, and report conflicts before changing them. Never delete an existing operator or its custom resource
-> definitions. Never ask me to paste the Datadog API key, and never write it to files, command lines, or logs:
-> reference a Kubernetes Secret.
 > Report each rule as applied, already satisfied, skipped, or blocked, with the owner of each blocked change,
 > and list the checks that you couldn't run.
 > ```
