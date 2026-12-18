@@ -23,7 +23,8 @@ See [What this deploys](README.md#what-this-deploys) for the architecture, and
 (not recommended).
 
 Already running an OpenTelemetry Collector, the OpenTelemetry Operator, OpenTelemetry SDKs, or a Datadog Agent? See
-[Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md) to adapt them instead of reinstalling.
+[Install or adapt OpenTelemetry for Datadog with a coding agent](ADAPT-EXISTING-CONFIG.md) to adapt them instead of
+reinstalling.
 
 Contents:
 
@@ -185,7 +186,8 @@ Dynamic Instrumentation, Remote Configuration of head sampling, or Feature Flag 
 
 This section instruments applications that have no instrumentation yet. When an application already uses an
 OpenTelemetry SDK started in its code, a Datadog SDK, or a Java agent bundled in its image, follow
-[Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md) instead, to prevent double instrumentation.
+[Install or adapt OpenTelemetry for Datadog with a coding agent](ADAPT-EXISTING-CONFIG.md) instead, to prevent double
+instrumentation.
 
 Add the annotation for your application's language to its pod template, along with the service name and log source
 annotations and the `admission.datadoghq.com/enabled` label, for example for Java:
@@ -491,8 +493,9 @@ On `K8S_CLUSTER_TYPE=other`, `ddot/install` set the Kubernetes cluster name to `
   the Kubernetes cluster already runs an operator that the script didn't install. If you installed it with the
   deprecated `ddot/install` script, see
   [Upgrade an installation of the deprecated `ddot/install` script](#upgrade-an-installation-of-the-deprecated-ddotinstall-script).
-  Otherwise, adapt the existing setup instead ([Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md)),
-  or remove the operator yourself once nothing else depends on it. A coding agent never removes an existing operator.
+  Otherwise, adapt the existing setup instead
+  ([Install or adapt OpenTelemetry for Datadog with a coding agent](ADAPT-EXISTING-CONFIG.md)), or remove the
+  operator yourself once nothing else depends on it. A coding agent never removes an existing operator.
 
 ## Uninstalling
 

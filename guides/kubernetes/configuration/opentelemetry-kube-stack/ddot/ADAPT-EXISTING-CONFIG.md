@@ -1,10 +1,10 @@
-# Install or adapt DDOT with a coding agent
+# Install or adapt OpenTelemetry for Datadog with a coding agent
 
-Use this guide, alone or with a coding agent, to install DDOT or to adapt existing application instrumentation and
-Kubernetes telemetry infrastructure to DDOT. It
-supports applications with no instrumentation, upstream OpenTelemetry, existing Datadog instrumentation, or a mixture
-of these. It adapts the components already installed, and adds the missing ones, without reinstalling them with the
-[`install` script][install]. See [When to use this guide](#when-to-use-this-guide).
+Use this guide, alone or with a coding agent, to install OpenTelemetry for Datadog or to adapt existing application
+instrumentation and Kubernetes telemetry infrastructure to it, with DDOT components, as Datadog recommends, or upstream
+OpenTelemetry components. It supports applications with no instrumentation, upstream OpenTelemetry, existing Datadog
+instrumentation, or a mixture of these. It adapts the components already installed, and adds the missing ones, without
+reinstalling them with the [`install` script][install]. See [When to use this guide](#when-to-use-this-guide).
 
 The guide also supports upstream OpenTelemetry components. Datadog recommends DDOT, and each DDOT component works
 with the upstream equivalents of the others: choose DDOT or upstream for the OpenTelemetry Collector and for the SDK of
@@ -276,12 +276,16 @@ Without the skill, give the coding agent this prompt:
 
 > [!TIP]
 > ```text
-> Install DDOT, or adapt this repository's applications and telemetry configuration to DDOT, following
+> Install OpenTelemetry for Datadog, or adapt this repository's applications and telemetry configuration to it,
+> with DDOT components where my policies allow them, as Datadog recommends, and upstream OpenTelemetry
+> components elsewhere, following
 > https://raw.githubusercontent.com/DataDog/opentelemetry-examples/main/guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/ADAPT-EXISTING-CONFIG.md
 > The guide is long: read "Instructions for coding agents" first, then only the sections and rules that apply.
 > Work in phases, and stop for my approval after each one:
 > 1. Inventory, read-only: the existing instrumentation, OpenTelemetry Collectors, Datadog Agent, and
->    OpenTelemetry Operator, who owns each, and the service, env, and version that each workload reports today.
+>    OpenTelemetry Operator, who owns each, the service, env, and version that each workload reports today,
+>    and any policy that limits the versions of these components, such as an upstream-only policy, and which
+>    components it covers.
 > 2. Audit against the rules, read-only: propose the changes, and give the status of each DDOT component
 >    that you recommend.
 > 3. Prepare the approved changes in Git, for the repository's own review and delivery. Don't run
