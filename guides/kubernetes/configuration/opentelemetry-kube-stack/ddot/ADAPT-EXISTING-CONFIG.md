@@ -496,13 +496,16 @@ Read the chart versions from the `--version` flags of the `helm upgrade` command
 
 ### Run the OpenTelemetry Collector outside Kubernetes
 
-In Docker, Docker Compose, Amazon ECS, and the other container environments outside Kubernetes, choose the
-OpenTelemetry Collector with the same order of preference as on Kubernetes
+In Docker, Docker Compose, Amazon ECS, and the other container environments outside Kubernetes, choose DDOT or
+upstream OpenTelemetry for the OpenTelemetry Collector and the SDK of each service as on Kubernetes, and ask the user
+when the request doesn't say ([Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component), "How to choose"). Then
+choose where the OpenTelemetry Collector runs with the same order of preference as on Kubernetes
 ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)):
 
 1. **The DDOT Collector, deployed as a service of the environment,** for example a Docker Compose service, or an Amazon
-   ECS task or sidecar container. When the DDOT Collector can't be used, an upstream OpenTelemetry Collector, such as
-   OpenTelemetry Collector Contrib or an [OCB][otel-ocb] build, is the solution. It exports with
+   ECS task or sidecar container. When the user or a policy chooses upstream, or when the DDOT Collector can't be
+   used, an upstream OpenTelemetry Collector, such as OpenTelemetry Collector Contrib or an [OCB][otel-ocb] build, is
+   the solution. It exports with
    [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
    [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling), which this guide covers
    on Kubernetes only. Take the image repository and tag of the DDOT Collector from
@@ -821,7 +824,9 @@ the image, see [S-09](#s-09-configure-a-java-agent-bundled-in-the-container-imag
 ## Containers outside Kubernetes
 
 These instructions apply the rules that
-[Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes) selects.
+[Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes) selects,
+after the choice of DDOT or upstream OpenTelemetry for each component
+([Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component)).
 The service identity, the endpoints, and the DDOT Collector service apply to Docker, Docker Compose, Amazon ECS,
 and the other container environments outside Kubernetes, with Docker Compose examples. The other subsections are
 specific to Docker Compose.
