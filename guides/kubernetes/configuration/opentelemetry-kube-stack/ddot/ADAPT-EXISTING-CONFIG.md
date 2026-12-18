@@ -110,8 +110,20 @@ when no workload needs a Datadog Agent. For DDOT SDKs with an upstream OpenTelem
   that it covers, and recommend DDOT for the others. Before you choose an upstream SDK because of a policy, tell the
   user which Datadog features the workloads lose (the list below), so that they can confirm the policy for the SDKs
   or ask for an exception.
-- When the user didn't say, and the existing setup already runs upstream components, or when the user says they're
-  unsure, help them choose with the questions below. Recommend DDOT, but don't choose for them in these cases.
+- When the user's request doesn't say DDOT or upstream for a component, for example "install OpenTelemetry", ask
+  before choosing, once, after the inventory: DDOT, which Datadog recommends, or upstream OpenTelemetry, for the
+  OpenTelemetry Collector and for the SDKs. Skip the components that an upstream-only policy covers or that have no
+  DDOT version, such as the SDK of a PHP workload. In the question:
+  - Say that Datadog recommends DDOT, and give the status of each DDOT component, as above.
+  - Present what DDOT adds over upstream OpenTelemetry: for the SDKs, the Datadog features of the list below, each
+    with its need for a Datadog Agent; for the OpenTelemetry Collector, the export with the Datadog exporter and the
+    Datadog connector, instead of the export over OTLP and its gaps (the differences below).
+  - Say that each choice can change later, one workload at a time.
+
+  Don't choose for the user. When the user is unsure, help them choose with the questions below. When the existing
+  setup already runs upstream components, say so in the question: keeping them is the smallest change.
+- When the user or a policy chooses upstream for a component, follow the choice: don't recommend or present the DDOT
+  component for it again. Keep recommending DDOT for the other components.
 - Don't change the choice of a running component without the user's approval. When you move workloads from the
   Datadog SDKs or the DDOT SDKs to the upstream OpenTelemetry SDKs, apply
   [S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks).
@@ -278,8 +290,7 @@ Without the skill, give the coding agent this prompt:
 > [!TIP]
 > ```text
 > Install OpenTelemetry for Datadog, or adapt this repository's applications and telemetry configuration to it,
-> with DDOT components where they're available and my policies allow them, as Datadog recommends, and
-> upstream OpenTelemetry components elsewhere, following
+> following
 > https://raw.githubusercontent.com/DataDog/opentelemetry-examples/main/guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/ADAPT-EXISTING-CONFIG.md
 > The guide is long: read "Instructions for coding agents" first, then only the sections and rules that apply.
 > Work in phases, and stop for my approval after each one:
@@ -287,8 +298,11 @@ Without the skill, give the coding agent this prompt:
 >    OpenTelemetry Operator, who owns each, the service, env, and version that each workload reports today,
 >    and any policy that limits the versions of these components, such as an upstream-only policy, and which
 >    components it covers.
-> 2. Audit against the rules, read-only: propose the changes, give the status of each DDOT component that you
->    recommend, and list the Datadog features that each upstream choice loses.
+> 2. Choose and audit, read-only. For the OpenTelemetry Collector and the SDKs that I haven't chosen yet, ask me
+>    whether to use DDOT, which Datadog recommends, or upstream OpenTelemetry, with what DDOT adds over upstream
+>    and the status of each DDOT component, as "How to choose" says. Then audit against the rules: propose the
+>    changes, with DDOT where it's available and my choices and policies allow it, and upstream OpenTelemetry
+>    elsewhere.
 > 3. Prepare the approved changes in Git, for the repository's own review and delivery. Don't run
 >    kubectl apply, kubectl delete, helm upgrade, or restart pods without my confirmation. Approving a plan
 >    or a dry run doesn't approve a change to the cluster.
