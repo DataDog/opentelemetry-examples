@@ -2319,10 +2319,10 @@ variables in the workload container instead of an `Instrumentation` custom resou
   in the OpenTelemetry Collector instead ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
   During a migration from the Datadog SDKs, check that the workloads that still run Datadog SDKs propagate
   `tracecontext` ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
-- **Go:** the DDOT SDK for Go doesn't support the `baggage` propagator. With `OTEL_PROPAGATORS=tracecontext,baggage`,
-  `dd-trace-go` v2.12.0 logs `Invalid configuration: "baggage" is not supported. This propagation style will be
-  ignored.` at startup, then propagates `tracecontext` only: W3C baggage stops at Go workloads. Keep the shared
-  `spec.propagators`, and expect the warning on Go workloads (observed on 2026-12-18; OTEL-3533 tracks it).
+- **Go:** `dd-trace-go` v2.12.0 doesn't map `baggage` from `OTEL_PROPAGATORS`, so `spec.propagators` drops the W3C
+  baggage of Go workloads, with an `Invalid configuration: "baggage" is not supported` warning at startup. Set
+  `DD_TRACE_PROPAGATION_STYLE=tracecontext,baggage` on the Go workloads, as the Go item of
+  [S-13](#s-13-migrate-workloads-from-the-datadog-sdks) explains (reproduced again on 2026-12-18, OTEL-3536).
 - **Conflicts:** if the user samples in the SDKs on purpose, keep their sampler and say so in the report: the APM trace
   metrics then only count the sampled traces.
 - **Conflicts:** the notes that the OpenTelemetry Kube Stack Helm chart prints after an installation also list the
