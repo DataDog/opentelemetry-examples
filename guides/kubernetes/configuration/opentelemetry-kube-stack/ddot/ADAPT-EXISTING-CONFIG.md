@@ -2332,6 +2332,12 @@ variables in the workload container instead of an `Instrumentation` custom resou
   - name: DD_TRACE_PROPAGATION_STYLE
     value: tracecontext,baggage
   ```
+
+  When the `Instrumentation`'s `spec.env` keeps the `datadog` style for the workloads that don't propagate
+  `tracecontext`, with `DD_TRACE_PROPAGATION_STYLE=datadog,tracecontext,baggage`
+  ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)), don't add this override: the Go workloads already get
+  `baggage` from that value, and the override would drop the `datadog` style and disconnect their traces at these
+  workloads. Add the override when you remove the `datadog` style from `spec.env`.
 - **Conflicts:** if the user samples in the SDKs on purpose, keep their sampler and say so in the report: the APM trace
   metrics then only count the sampled traces.
 - **Conflicts:** the notes that the OpenTelemetry Kube Stack Helm chart prints after an installation also list the
@@ -4328,7 +4334,10 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     application (2026-12-16). `DD_TRACE_PROPAGATION_STYLE` supports `baggage`
     ([`textmap.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/ddtrace/tracer/textmap.go)), and takes
     precedence over `OTEL_PROPAGATORS`: for the Go workloads, set `DD_TRACE_PROPAGATION_STYLE=tracecontext,baggage`,
-    or leave both variables unset so that the default list applies. Workaround: when you update the `dd-trace-go`
+    or leave both variables unset so that the default list applies. When the `datadog` style is kept for the
+    workloads that don't propagate `tracecontext`, as the last item of this list says, its
+    `datadog,tracecontext,baggage` value already covers the Go workloads: don't override it with
+    `tracecontext,baggage` in their containers. Workaround: when you update the `dd-trace-go`
     version, check `propagationMapping`; once it maps `baggage`, remove this item and the
     `DD_TRACE_PROPAGATION_STYLE` override.
   - **Check the workloads that still run Datadog SDKs:** the traces stay connected when they use the default
