@@ -2593,6 +2593,13 @@ environment when the SDK is installed and configured manually.
   - name: OTEL_EXPORTER_OTLP_PROTOCOL
     value: http/protobuf
   ```
+- **Upstream OpenTelemetry .NET SDK built in code, without the OpenTelemetry Operator:** set the same override. An
+  application that calls `AddOtlpExporter()` from `OpenTelemetry.Extensions.Hosting` exports over `grpc` by default.
+  The upstream OpenTelemetry .NET automatic instrumentation defaults to `http/protobuf`, and needs no override
+  ([.NET automatic instrumentation configuration](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/blob/v1.20.0/docs/config.md):
+  the `OTEL_EXPORTER_OTLP_PROTOCOL` default, which "differs from the OpenTelemetry .NET SDK default value of `grpc`").
+  The DDOT SDK for .NET defaults to `http/protobuf` for every signal since 3.58.0
+  ([dd-trace-dotnet#9506](https://github.com/DataDog/dd-trace-dotnet/pull/9506)).
 - **Conflicts:** inspect signal-specific endpoint and protocol settings as well as the shared settings. Change a gRPC
   endpoint on port `4317` to HTTP on port `4318` only together with a compatible HTTP protocol. Check the current
   [OTLP export support matrix][dd-otlp-export].
