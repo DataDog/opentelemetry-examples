@@ -63,10 +63,13 @@ before you apply its rules, and record each choice in the report (step 8 of
 | Export to Datadog | Follows the OpenTelemetry Collector. With the DDOT Collector: the Datadog exporter and the Datadog connector | With an upstream OpenTelemetry Collector: the OTLP HTTP exporter to Datadog's OTLP intake and the `span_metrics` connector | DDOT Collector: [C-01](#c-01-export-to-datadog-with-the-datadog-exporter), [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling). Upstream OpenTelemetry Collector: [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter), [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) |
 | Datadog Agent | Deployed next to the OpenTelemetry setup when at least one workload runs a DDOT SDK or a Datadog SDK, or when the user needs the Kubernetes events or a Datadog Agent feature, such as Universal Service Monitoring | None | [S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent), [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors) to A-06 |
 
-One Kubernetes cluster can mix the choices: for example, the DDOT Collector, DDOT SDKs in the Java workloads, and
-upstream OpenTelemetry SDKs in the Python workloads. To give some workloads another SDK, point them at a second
-`Instrumentation` custom resource
-([O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource)).
+One Kubernetes cluster can mix the choices. Typically, the workloads run DDOT SDKs in the languages that have one, such
+as Java, .NET, Node.js, and Python, and upstream OpenTelemetry SDKs in the languages that don't, such as PHP or Rust,
+all with the DDOT Collector. In a language that has both, such as Python, point the workloads that need the other SDK at
+a second `Instrumentation` custom resource
+([O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource)). Install the upstream
+OpenTelemetry SDK in the image for the languages that the OpenTelemetry Operator doesn't inject, such as PHP and Rust
+([S-14](#s-14-configure-the-upstream-opentelemetry-sdks)).
 
 The export follows the OpenTelemetry Collector, whatever the SDKs. Each exporter goes with its own connector, which
 computes the APM trace metrics: the Datadog connector only with the Datadog exporter, and the `span_metrics` connector
@@ -120,7 +123,7 @@ answer's consequence. Answer the questions that the repository and the cluster a
 | Does a policy exclude the vendor components outside OpenTelemetry, such as the Datadog Agent and the Datadog Operator? | DDOT Collector and DDOT SDKs, without a Datadog Agent. The DDOT SDK features that use Remote Configuration, the Continuous Profiler, and Data Streams Monitoring stop. App and API Protection, Code Security IAST, and SQL query-level Database Monitoring correlation keep working, because their data travels in the traces ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)) |
 | Does a workload use, or plan to use, a Datadog feature of the list below, such as the Continuous Profiler, App and API Protection, Database Monitoring correlation, or Live Debugger? | DDOT SDK for that workload. Upstream OpenTelemetry SDKs don't provide these features. Some of them also need a Datadog Agent ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)) |
 | Do you need the Kubernetes events in Datadog Event Management? | A Datadog Agent, whatever the SDKs. Only the Datadog Agent sends them (OTEL-3509, [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)) |
-| Do workloads run Ruby or PHP, or nginx with the Datadog module, that you can't change in code? | These workloads keep a Datadog SDK: Ruby and PHP have no DDOT SDK ([DDOT SDKs][dd-ddot-sdks]), and the OpenTelemetry Operator injects no upstream OpenTelemetry SDK for them ([S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)). A Datadog SDK needs a Datadog Agent. The answer doesn't decide the SDK of the other workloads |
+| Do workloads run a language that has no DDOT SDK, such as PHP, Ruby, or Rust? | Mix the SDKs: DDOT SDKs for the languages that have one, Java, .NET, Node.js, Python, and Go ([DDOT SDKs][dd-ddot-sdks]), and the upstream OpenTelemetry SDK for the others, such as [PHP](https://opentelemetry.io/docs/zero-code/php/), [Ruby](https://opentelemetry.io/docs/languages/ruby/), or [Rust](https://opentelemetry.io/docs/languages/rust/). The OpenTelemetry Operator injects no upstream OpenTelemetry SDK for these languages: install it in the image ([S-14](#s-14-configure-the-upstream-opentelemetry-sdks), [S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)). A workload that keeps a Datadog SDK instead, for example because its code or image can't change now, or nginx with the Datadog module, needs a Datadog Agent. The answer doesn't decide the SDK of the other workloads |
 | Do workloads already run upstream OpenTelemetry SDKs, configured in code? | Recommend the DDOT SDK. Keeping the upstream OpenTelemetry SDK is the smallest change, and it works with the DDOT Collector and the Datadog exporter: point it at the `daemon` OpenTelemetry Collector ([O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector)). Let the user choose for each workload |
 
 Also tell the user these differences, which no question above covers:
@@ -5114,8 +5117,12 @@ the Datadog log integration pipelines, see `datadog.log.source` in
 - **Install the SDK in the image,** when the OpenTelemetry Operator can't inject it, from the OpenTelemetry
   zero-code documentation: [upstream OpenTelemetry Java agent](https://opentelemetry.io/docs/zero-code/java/agent/),
   [Node.js](https://opentelemetry.io/docs/zero-code/js/), [Python](https://opentelemetry.io/docs/zero-code/python/),
-  [.NET](https://opentelemetry.io/docs/zero-code/dotnet/), and [Go](https://opentelemetry.io/docs/zero-code/go/)
-  ([O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go)). Pin the version, as for the images of
+  [.NET](https://opentelemetry.io/docs/zero-code/dotnet/), [Go](https://opentelemetry.io/docs/zero-code/go/)
+  ([O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go)), and
+  [PHP](https://opentelemetry.io/docs/zero-code/php/). The OpenTelemetry Operator injects none of the languages that
+  have no DDOT SDK: install the SDK in the image for PHP, and add it in the application code for
+  [Ruby](https://opentelemetry.io/docs/languages/ruby/) and [Rust](https://opentelemetry.io/docs/languages/rust/),
+  which have no zero-code instrumentation in the OpenTelemetry documentation. Pin the version, as for the images of
   [O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource).
 - **Signals that each SDK exports by default.** With the images of
   [O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource), the SDKs export
