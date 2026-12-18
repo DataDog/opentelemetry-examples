@@ -3,8 +3,9 @@
 Use this guide, alone or with a coding agent, to install OpenTelemetry for Datadog or to adapt existing application
 instrumentation and Kubernetes telemetry infrastructure to it, with DDOT components where they're available, as Datadog
 recommends, and upstream OpenTelemetry components elsewhere. It supports applications with no instrumentation, upstream
-OpenTelemetry, existing Datadog instrumentation, or a mixture of these. It adapts the components already installed, and adds the missing ones, without
-reinstalling them with the [`install` script][install]. See [When to use this guide](#when-to-use-this-guide).
+OpenTelemetry, existing Datadog instrumentation, or a mixture of these. It adapts the components already installed,
+and adds the missing ones, without reinstalling them with the [`install` script][install]. See
+[When to use this guide](#when-to-use-this-guide).
 
 The guide also supports upstream OpenTelemetry components. Datadog recommends DDOT, and each DDOT component works
 with the upstream equivalents of the others: choose DDOT or upstream for the OpenTelemetry Collector and for the SDK of
