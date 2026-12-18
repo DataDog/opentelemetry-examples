@@ -1672,7 +1672,8 @@ rollout of the OpenTelemetry Collector pods. Check these behaviors again when th
   Collector and the bundled DDOT Collector. The Datadog SDKs that export traces over OTLP don't get the sampling rates
   of the Datadog Agent, which come in its responses to the traces sent to port 8126, and can keep all the traces
   ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)): add the sampling processors here when the ingested volume
-  must stay limited.
+  must stay limited. Whether the connector scales the trace metrics for a sampling decision made by a Datadog SDK at the
+  root of the trace isn't verified ([known gaps](#known-gaps)).
 - **Conflicts:** remove `traces.span_name_as_resource_name: true` from an existing `datadog` connector configuration.
   With it, the connector names the trace metrics of the spans that have no `operation.name` attribute after their span
   name, while Datadog shows these spans with operation names such as `http.server.request`. The trace metrics and the
@@ -2870,11 +2871,13 @@ variables in the workload container instead of an `Instrumentation` custom resou
   `tracecontext` ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
 - **Conflicts:** if the user samples in the SDKs on purpose, keep their sampler and say so in the report: the APM trace
   metrics then only count the sampled traces.
-- **Conflicts:** replace an `always_on` sampler with `parentbased_always_on`. Both keep every trace that starts in
-  the workload, and `parentbased_always_on` also follows the sampling decision of the caller. With the `span_metrics`
-  connector of an upstream OpenTelemetry Collector, when the caller keeps a Datadog SDK, that decision lowers
-  the trace metrics: apply the sampling conflict of
-  [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling).
+- **Conflicts:** replace an `always_on` sampler with `parentbased_always_on`. Both keep every trace that starts in the
+  workload, and `parentbased_always_on` also follows the sampling decision of the caller. With the `span_metrics`
+  connector of an upstream OpenTelemetry Collector, when the caller keeps a Datadog SDK, that decision lowers the trace
+  metrics: apply the sampling conflict of
+  [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling). With the Datadog
+  connector of the DDOT Collector, the effect of that decision on the trace metrics isn't verified ([known
+  gaps](#known-gaps)).
 - **Conflicts:** the notes that the OpenTelemetry Kube Stack Helm chart prints after an installation also list the
   OTLP endpoint of the `cluster` OpenTelemetry Collector for the SDKs configured manually. Use the `daemon`
   OpenTelemetry Collector endpoint for every workload, as this rule requires
@@ -5257,13 +5260,13 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   `dd-trace-api`, the `@Trace` annotation, or `tracer.trace()` of `ddtrace` and `dd-trace`, and the DogStatsD calls.
   Rewrite it with the OpenTelemetry API. Until then, keep the workload on its SDK, report the move as `blocked`, and
   offer the DDOT SDK for that workload, which runs the Datadog API code ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
-- **Requirement:** keep the traces connected during the migration. The Datadog SDKs extract and inject the
-  `datadog`, `tracecontext`, and `baggage` formats by default, and the upstream SDKs `tracecontext` and `baggage`
-  ([trace context propagation][dd-otel-trace-context-propagation],
-  [SDK environment variables][otel-sdk-env-vars]). Check that no workload that still runs a Datadog SDK limits
-  `DD_TRACE_PROPAGATION_STYLE` to `datadog`. When a workload that keeps a Datadog SDK calls a migrated workload, also
-  apply the sampling conflict of
-  [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling).
+- **Requirement:** keep the traces connected during the migration. The Datadog SDKs extract and inject the `datadog`,
+  `tracecontext`, and `baggage` formats by default, and the upstream SDKs `tracecontext` and `baggage` ([trace context
+  propagation][dd-otel-trace-context-propagation], [SDK environment variables][otel-sdk-env-vars]). Check that no
+  workload that still runs a Datadog SDK limits `DD_TRACE_PROPAGATION_STYLE` to `datadog`. When a workload that keeps a
+  Datadog SDK calls a migrated workload, also apply the sampling conflict of
+  [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling), or, with the DDOT
+  Collector, check the trace metrics as the [known gaps](#known-gaps) say.
 - **Check what changes for each workload, and tell the user before switching it:**
   - **Operation names and trace metrics:** the upstream SDKs don't set the Datadog operation names, so Datadog derives
     them from the OpenTelemetry semantic conventions. For example, `trace.servlet.request.hits` of a Java service
@@ -5470,6 +5473,17 @@ in the pods ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
 
 Report these as `blocked` when the user's setup depends on them:
 
+- **Trace metrics behind a Datadog SDK root, with the Datadog connector:** when a workload that keeps a Datadog SDK
+  starts a trace and calls a workload that exports to the DDOT Collector, the called workload follows the root's
+  sampling decision with `parentbased_always_on` ([O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector)),
+  and the Datadog connector only sees the spans of the kept traces.
+  [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling) says that the connector scales
+  the trace metrics back up with the sampling probability in the W3C `tracestate`. Whether it does so for a decision
+  made by a Datadog SDK isn't verified: the Datadog SDKs write their decision in the `dd=` entry of `tracestate`. With
+  the `span_metrics` connector, the trace metrics are too low in this case
+  ([C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)). Compare the hits of
+  each called workload with its trace metrics before the migration, over the same traffic, and report them as `untested`
+  until they match.
 - **App & API Protection with the DDOT SDK for Go:** App & API Protection data of the DDOT SDK for Go isn't sent to
   Datadog (OTEL-3411).
 - **OpenTelemetry API in Go compiled with Orchestrion:** spans created with the OpenTelemetry API aren't bridged to the
