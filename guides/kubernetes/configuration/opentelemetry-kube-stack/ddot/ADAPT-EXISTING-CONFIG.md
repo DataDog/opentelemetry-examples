@@ -369,7 +369,7 @@ the workload on its current instrumentation. After the switch, check that the SD
 When the workload moves from an upstream OpenTelemetry SDK to a DDOT SDK, also compare the spans of each workload
 before and after the switch: the two SDKs don't instrument the same libraries. For example, the DDOT SDK Java agent
 (`dd-java-agent` 1.70.0) creates no server spans for the JDK's built-in HTTP server, `com.sun.net.httpserver`, which
-the upstream OpenTelemetry SDK Java agent instruments (`io.opentelemetry.java-http-server`), while it still creates
+the upstream OpenTelemetry Java agent instruments (`io.opentelemetry.java-http-server`), while it still creates
 the client spans of `HttpURLConnection` (observed on 2026-12-18). A workload whose server spans disappear after the
 switch keeps its upstream OpenTelemetry SDK until the DDOT SDK instruments its server, and OTEL-3533 lists it.
 
@@ -2322,7 +2322,16 @@ variables in the workload container instead of an `Instrumentation` custom resou
 - **Go:** `dd-trace-go` v2.12.0 doesn't map `baggage` from `OTEL_PROPAGATORS`, so `spec.propagators` drops the W3C
   baggage of Go workloads, with an `Invalid configuration: "baggage" is not supported` warning at startup. Set
   `DD_TRACE_PROPAGATION_STYLE=tracecontext,baggage` on the Go workloads, as the Go item of
-  [S-13](#s-13-migrate-workloads-from-the-datadog-sdks) explains (reproduced again on 2026-12-18, OTEL-3536).
+  [S-13](#s-13-migrate-workloads-from-the-datadog-sdks) explains (reproduced again on 2026-12-18, OTEL-3536). Add it to
+  the `env` of each Go workload's container, in its workload manifest. `instrumentation.env` in `values.yaml` applies
+  to every language, and the container `env` takes precedence over the `Instrumentation`'s `spec.env`:
+
+  ```yaml
+  # Go workloads only. Workaround: dd-trace-go v2.12.0 doesn't map baggage from OTEL_PROPAGATORS (S-13, OTEL-3536).
+  # Remove it once dd-trace-go maps baggage in propagationMapping.
+  - name: DD_TRACE_PROPAGATION_STYLE
+    value: tracecontext,baggage
+  ```
 - **Conflicts:** if the user samples in the SDKs on purpose, keep their sampler and say so in the report: the APM trace
   metrics then only count the sampled traces.
 - **Conflicts:** the notes that the OpenTelemetry Kube Stack Helm chart prints after an installation also list the
@@ -2499,8 +2508,18 @@ environment when the SDK is installed and configured manually.
   `OpenTelemetry Logs support is not available: No module named 'opentelemetry._logs._internal'.` at startup and
   exports no logs, while traces and metrics keep working (observed with `ddtrace` 4.17.3 and 1.46.2 on 2026-12-18;
   1.45.3 exports the logs). Pin `opentelemetry-api<1.46`, `opentelemetry-sdk<1.46`, and the
-  `opentelemetry-exporter-otlp*` packages of the same release next to `ddtrace[opentelemetry]` in the image. This is
-  a workaround ([instructions for coding agents](#instructions-for-coding-agents), step 7): `main` fixes it with
+  `opentelemetry-exporter-otlp*` packages of the same release next to `ddtrace[opentelemetry]` in the image, for
+  example in the application's `requirements.txt`:
+
+  ```text
+  ddtrace[opentelemetry]==4.17.3
+  # Workaround for dd-trace-py#22793: remove these pins once the ddtrace release includes dd-trace-py#22498
+  opentelemetry-api<1.46
+  opentelemetry-sdk<1.46
+  opentelemetry-exporter-otlp<1.46
+  ```
+
+  This is a workaround ([instructions for coding agents](#instructions-for-coding-agents), step 7): `main` fixes it with
   [dd-trace-py#22498](https://github.com/DataDog/dd-trace-py/pull/22498), which isn't on the 4.17 and 4.18 release
   branches ([dd-trace-py#22793](https://github.com/DataDog/dd-trace-py/issues/22793), OTEL-3532). Remove the pin once
   the selected `ddtrace` release includes the fix. The images of the OpenTelemetry Operator's Python injection bundle
@@ -2541,8 +2560,8 @@ environment when the SDK is installed and configured manually.
   `TelemetryRouter - Got FAILURE sending telemetry request to http://localhost:8126/...` (Java), `DATADOG TRACER
   DIAGNOSTIC - Agent not reachable at http://localhost:8126` (Python), and `DIAGNOSTICS Unable to reach agent intake:
   Post "http://localhost:8126/v0.4/traces"` and `OTEL_LOGS_EXPORTER is not supported` (Go). They don't affect the
-  OTLP export, even the Go message that names the traces endpoint: report them as expected, not as export errors, and
-  check the traces in Datadog instead (observed on 2026-12-18 with `dd-java-agent` 1.70.0, `ddtrace` 4.17.3, and
+  OTLP export, even the Go message that names the traces endpoint. Report them as expected warnings, and check the
+  traces in Datadog (observed on 2026-12-18 with `dd-java-agent` 1.70.0, `ddtrace` 4.17.3, and
   `dd-trace-go` v2.12.0; OTEL-3533 tracks them).
 
 ### S-03: Use a compatible OTLP transport
@@ -2561,9 +2580,18 @@ environment when the SDK is installed and configured manually.
 - **Upstream OpenTelemetry SDK for Java with autoconfiguration, without the OpenTelemetry Operator:** set
   `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` with an HTTP endpoint too. An application that starts the upstream SDK
   itself with `opentelemetry-sdk-extension-autoconfigure` (`AutoConfiguredOpenTelemetrySdk`) exports over `grpc` by
-  default, unlike the upstream OpenTelemetry SDK Java agent and the OpenTelemetry Spring Boot starter, which default to
-  `http/protobuf`. Every export to an HTTP endpoint then fails, with `Failed to export ... Server responded with gRPC
-  status code 13` (observed with `opentelemetry-bom` 1.69.1 on 2026-12-18).
+  default. The upstream OpenTelemetry Java agent 2.x and the OpenTelemetry Spring Boot starter default to
+  `http/protobuf`, and need no override
+  ([OpenTelemetry Java configuration, exporters](https://opentelemetry.io/docs/languages/java/configuration/#properties-exporters):
+  the `otel.exporter.otlp.protocol` default and its footnote). Without the override, every export to an HTTP endpoint
+  fails with `Failed to export ... Server responded with gRPC status code 13` (observed with `opentelemetry-bom`
+  1.69.1 on 2026-12-18). Add it to the `env` of the application's container, in its workload manifest:
+
+  ```yaml
+  # Upstream OpenTelemetry Java SDK with autoconfiguration only: its OTLP protocol defaults to grpc
+  - name: OTEL_EXPORTER_OTLP_PROTOCOL
+    value: http/protobuf
+  ```
 - **Conflicts:** inspect signal-specific endpoint and protocol settings as well as the shared settings. Change a gRPC
   endpoint on port `4317` to HTTP on port `4318` only together with a compatible HTTP protocol. Check the current
   [OTLP export support matrix][dd-otlp-export].
