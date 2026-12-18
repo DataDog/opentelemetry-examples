@@ -2559,10 +2559,11 @@ environment when the SDK is installed and configured manually.
   their own telemetry, diagnostics, Remote Configuration, and security data, and log the failures, for example
   `TelemetryRouter - Got FAILURE sending telemetry request to http://localhost:8126/...` (Java), `DATADOG TRACER
   DIAGNOSTIC - Agent not reachable at http://localhost:8126` (Python), and `DIAGNOSTICS Unable to reach agent intake:
-  Post "http://localhost:8126/v0.4/traces"` and `OTEL_LOGS_EXPORTER is not supported` (Go). They don't affect the
-  OTLP export, even the Go message that names the traces endpoint. Report them as expected warnings, and check the
-  traces in Datadog (observed on 2026-12-18 with `dd-java-agent` 1.70.0, `ddtrace` 4.17.3, and
-  `dd-trace-go` v2.12.0; OTEL-3533 tracks them).
+  Post "http://localhost:8126/v0.4/traces"` and `OTEL_LOGS_EXPORTER is not supported` (Go), and `Error discovering
+  available agent services System.Net.Http.HttpRequestException: Connection refused (127.0.0.1:8126)`, repeated with a
+  backoff, and `Error sending telemetry data` (.NET). They don't affect the OTLP export, even the Go message that names
+  the traces endpoint. Report them as expected warnings, and check the traces in Datadog (observed on 2026-12-18 with
+  `dd-java-agent` 1.70.0, `ddtrace` 4.17.3, `dd-trace-go` v2.12.0, and the .NET tracer 3.60.0; OTEL-3537 tracks them).
 
 ### S-03: Use a compatible OTLP transport
 
@@ -2792,6 +2793,15 @@ the shared `Instrumentation` resource changes only when the user wants the featu
   [dd-trace-go#3745](https://github.com/DataDog/dd-trace-go/pull/3745). On the DogStatsD path,
   `DD_RUNTIME_METRICS_ENABLED=true` only adds the original Go metric set, such as `runtime.go.num_goroutine`
   ([runtime metrics, Go](https://docs.datadoghq.com/tracing/metrics/runtime_metrics/?tab=go)).
+- **.NET: verified over OTLP, with a misleading warning.** The .NET tracer 3.60.0 on .NET 10, with
+  `DD_RUNTIME_METRICS_ENABLED=true` and `DD_METRICS_OTEL_ENABLED=true`, sent the runtime metrics over OTLP with
+  OpenTelemetry names, such as `dotnet.gc.collections`, `dotnet.gc.pause.time`, `dotnet.thread_pool.thread.count`,
+  and `dotnet.jit.compiled_methods`, also straight to Datadog's OTLP intake with no Datadog Agent (observed on
+  2026-12-18). At startup, it logs `Both Datadog configuration DD_RUNTIME_METRICS_ENABLED and OpenTelemetry
+  configuration OTEL_METRICS_EXPORTER are set. The Datadog configuration will be used.`: the runtime metrics still go
+  over OTLP, so report this warning as expected (OTEL-3537). It also exported about 40 `msquic.*` metrics, such as
+  `msquic.connection.created`, all zero for an HTTP/1.1 application: expect these series, and check that they fit the
+  custom metrics budget before you roll out to many workloads (OTEL-3533).
 - **Go: the OTLP runtime metrics need an import.** `dd-trace-go` only sends the runtime metrics over OTLP when the
   application links `github.com/DataDog/dd-trace-go/v2/ddtrace/opentelemetry/metric`. The `init()` of that package
   ([`meter_provider.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/ddtrace/opentelemetry/metric/meter_provider.go)) installs the hook that
