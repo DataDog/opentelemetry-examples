@@ -198,6 +198,12 @@ Agent ([Datadog integrations][dd-integrations]), Universal Service Monitoring, C
 events, or a DDOT SDK feature in a workload. Keep an existing Datadog Agent, and install one when there's none, as
 [`datadog-agent.yaml`][dd-agent-yaml] does: the `DD_INSTALL_FLOW=upstream` reference configuration installs none.
 
+Make this recommendation without pressure. An upstream-only policy that covers the OpenTelemetry Collector likely
+excludes the Datadog Agent too: ask whether it does before recommending it, and don't recommend it when it does.
+Otherwise, recommend it once, with its reason, and let the user decide. Say that the traces, metrics, and logs flow
+without it. When the user declines, don't repeat the recommendation, and don't make it a condition of the other steps:
+the setup without a Datadog Agent is fully supported.
+
 When the user or a policy excludes the Datadog Agent, an existing one stays only as a bridge, while workloads still
 depend on it during the migration:
 
