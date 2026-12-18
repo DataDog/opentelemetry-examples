@@ -2814,7 +2814,10 @@ the shared `Instrumentation` resource changes only when the user wants the featu
   configuration OTEL_METRICS_EXPORTER are set. The Datadog configuration will be used.`: the runtime metrics still go
   over OTLP, so report this warning as expected (OTEL-3537). It also exported about 40 `msquic.*` metrics, such as
   `msquic.connection.created`, all zero for an HTTP/1.1 application: expect these series, and check that they fit the
-  custom metrics budget before you roll out to many workloads (OTEL-3533).
+  custom metrics budget before you roll out to many workloads (OTEL-3533). The upstream OpenTelemetry .NET automatic
+  instrumentation v1.20.0 exports none, and only logs one `Measurements from Instrument 'msquic.…' will be ignored`
+  warning per instrument at startup (observed on 2026-12-18), so these series are new when a workload moves from the
+  upstream SDK to the DDOT SDK for .NET.
 - **Go: the OTLP runtime metrics need an import.** `dd-trace-go` only sends the runtime metrics over OTLP when the
   application links `github.com/DataDog/dd-trace-go/v2/ddtrace/opentelemetry/metric`. The `init()` of that package
   ([`meter_provider.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/ddtrace/opentelemetry/metric/meter_provider.go)) installs the hook that
