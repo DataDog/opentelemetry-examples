@@ -1,9 +1,9 @@
 # Install or adapt OpenTelemetry for Datadog with a coding agent
 
 Use this guide, alone or with a coding agent, to install OpenTelemetry for Datadog or to adapt existing application
-instrumentation and Kubernetes telemetry infrastructure to it, with DDOT components, as Datadog recommends, or upstream
-OpenTelemetry components. It supports applications with no instrumentation, upstream OpenTelemetry, existing Datadog
-instrumentation, or a mixture of these. It adapts the components already installed, and adds the missing ones, without
+instrumentation and Kubernetes telemetry infrastructure to it, with DDOT components where they're available, as Datadog
+recommends, and upstream OpenTelemetry components elsewhere. It supports applications with no instrumentation, upstream
+OpenTelemetry, existing Datadog instrumentation, or a mixture of these. It adapts the components already installed, and adds the missing ones, without
 reinstalling them with the [`install` script][install]. See [When to use this guide](#when-to-use-this-guide).
 
 The guide also supports upstream OpenTelemetry components. Datadog recommends DDOT, and each DDOT component works
@@ -277,8 +277,8 @@ Without the skill, give the coding agent this prompt:
 > [!TIP]
 > ```text
 > Install OpenTelemetry for Datadog, or adapt this repository's applications and telemetry configuration to it,
-> with DDOT components where my policies allow them, as Datadog recommends, and upstream OpenTelemetry
-> components elsewhere, following
+> with DDOT components where they're available and my policies allow them, as Datadog recommends, and
+> upstream OpenTelemetry components elsewhere, following
 > https://raw.githubusercontent.com/DataDog/opentelemetry-examples/main/guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/ADAPT-EXISTING-CONFIG.md
 > The guide is long: read "Instructions for coding agents" first, then only the sections and rules that apply.
 > Work in phases, and stop for my approval after each one:
