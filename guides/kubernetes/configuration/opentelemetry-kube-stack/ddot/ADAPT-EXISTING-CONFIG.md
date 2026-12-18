@@ -159,14 +159,25 @@ in the report.
 OpenTelemetry Collector, marks these features as supported: distributed tracing, trace metrics, runtime metrics,
 correlated traces, metrics, and logs, span links, the infrastructure host list, Kubernetes monitoring, Cloud SIEM, and
 source code integration. It doesn't mark the following features as supported, so tell the user that the workloads
-on upstream OpenTelemetry SDKs don't get them. With DDOT SDKs, some of them also need a Datadog Agent
-([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)):
+on upstream OpenTelemetry SDKs don't get them. With DDOT SDKs, each one works without a Datadog Agent or needs one
+([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)), as marked:
 
-- Database Monitoring (DBM) correlation, and Data Streams Monitoring (DSM)
-- Continuous Profiler
-- App and API Protection, and Code Security
-- Live Debugger, Dynamic Instrumentation, and Feature Flags
-- Remote Configuration of head sampling, and of the OpenTelemetry Collector
+- Database Monitoring (DBM) correlation, at the SQL query level: works without a Datadog Agent, because its data
+  travels in the traces.
+- Data Streams Monitoring (DSM): needs a Datadog Agent.
+- Continuous Profiler: needs a Datadog Agent.
+- App and API Protection: detection with the rules built into the DDOT SDK works without a Datadog Agent. Blocking
+  works without one only with a ruleset file that the user maintains (`DD_APPSEC_RULES`). Rule updates, the IP and
+  user blocking lists, and turning it on from Datadog need Remote Configuration, which needs a Datadog Agent.
+- Code Security: IAST works without a Datadog Agent. Runtime SCA works without one only with `DD_API_KEY` set in each
+  workload: the DDOT SDK then sends the dependency inventory to Datadog directly.
+- Live Debugger and Dynamic Instrumentation: need a Datadog Agent, for Remote Configuration.
+- Feature Flags: needs a Datadog Agent, for Remote Configuration. Not verified yet.
+- Remote Configuration of head sampling: needs a Datadog Agent.
+
+The table also marks Remote Configuration of the OpenTelemetry Collector as unsupported. It's a feature of the
+OpenTelemetry Collector, which doesn't depend on the SDKs or on a Datadog Agent: see Fleet Automation in
+[C-07](#c-07-report-the-opentelemetry-collectors-to-fleet-automation-with-the-datadog-extension).
 
 The table also leaves out Universal Service Monitoring (USM), Live Containers, Live Processes, and Cloud Network
 Monitoring. The Datadog Agent collects them, whatever the SDKs: they need a Datadog Agent, and no DDOT SDK.
