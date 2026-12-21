@@ -60,7 +60,7 @@ before you apply its rules, and record each choice in the report (step 8 of
 | Component | Recommended | Upstream alternative | Rules |
 |---|---|---|---|
 | OpenTelemetry Collector | DDOT Collector | An upstream OpenTelemetry Collector of the user's choice. The reference configuration uses OpenTelemetry Collector Contrib (`otel/opentelemetry-collector-contrib`). The user can also build their own with the [OpenTelemetry Collector Builder (OCB)][otel-ocb], with the components of the configuration, such as the `otlp_http` exporter and the `span_metrics` connector of [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling) | [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) |
-| SDK of each workload | DDOT SDK | Upstream OpenTelemetry SDK, injected with the OpenTelemetry Operator's images or installed in the image | DDOT: [S-01](#s-01-enable-the-ddot-sdks), [O-01](#o-01-use-the-ddot-sdk-images-in-the-instrumentation-custom-resource). Upstream: [S-14](#s-14-configure-the-upstream-opentelemetry-sdks), [O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource), [O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go) |
+| SDK of each workload | DDOT SDK | Upstream OpenTelemetry SDK, injected with the OpenTelemetry Operator's images or installed in the image. Suggest a Datadog Agent next to it, as the Datadog Agent row says | DDOT: [S-01](#s-01-enable-the-ddot-sdks), [O-01](#o-01-use-the-ddot-sdk-images-in-the-instrumentation-custom-resource). Upstream: [S-14](#s-14-configure-the-upstream-opentelemetry-sdks), [O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource), [O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go) |
 | Export to Datadog | Follows the OpenTelemetry Collector. With the DDOT Collector: the Datadog exporter and the Datadog connector | With an upstream OpenTelemetry Collector: the OTLP HTTP exporter to Datadog's OTLP intake and the `span_metrics` connector | DDOT Collector: [C-01](#c-01-export-to-datadog-with-the-datadog-exporter), [C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling). Upstream OpenTelemetry Collector: [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter), [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling) |
 | Datadog Agent | Deployed next to the OpenTelemetry setup, whatever the other choices. It's needed when a workload runs a DDOT SDK feature that uses it or a Datadog SDK, or when the user needs the Kubernetes events or a Datadog Agent feature, such as Universal Service Monitoring | None, when the user or a policy excludes it | [S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent), [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors) to A-06 |
 
@@ -89,12 +89,13 @@ afterward, component by component:
 | OpenTelemetry Collector | DDOT Collector | Upstream OpenTelemetry Collector Contrib |
 | SDKs | DDOT SDKs | Upstream OpenTelemetry SDKs |
 | Export to Datadog | Datadog exporter and Datadog connector | OTLP HTTP exporter and `span_metrics` connector |
-| Datadog Agent | Installed, unless `DD_AGENT_ENABLED=false` | None. The `install` script fails when `DD_AGENT_ENABLED=true` is set |
+| Datadog Agent | Installed, unless `DD_AGENT_ENABLED=false` | Not installed by the `install` script, which fails when `DD_AGENT_ENABLED=true` is set. Recommended: install one afterward, with the Datadog Operator and `ddot/datadog-agent.yaml` ([Install on a Kubernetes cluster without DDOT components](#install-on-a-kubernetes-cluster-without-ddot-components)) |
 
 For upstream OpenTelemetry SDKs with the DDOT Collector, start from `DD_INSTALL_FLOW=ddot`, and point the workloads that
 run upstream OpenTelemetry SDKs at a second `Instrumentation` with the images of
-[O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource). Set `DD_AGENT_ENABLED=false`
-when no workload needs a Datadog Agent. For DDOT SDKs with an upstream OpenTelemetry Collector, start from
+[O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource). Keep the Datadog Agent
+that `DD_INSTALL_FLOW=ddot` installs, even when no workload needs it, as recommended in "Datadog Agent when no workload
+needs it" below. Set `DD_AGENT_ENABLED=false` only when the user or a policy excludes it. For DDOT SDKs with an upstream OpenTelemetry Collector, start from
 `DD_INSTALL_FLOW=ddot` too, then set the image of the upstream OpenTelemetry Collector
 ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)) and replace the export with
 [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
@@ -212,13 +213,16 @@ sites, report the export as `blocked`, and ask the user how to proceed.
 
 **Datadog Agent when no workload needs it.** The Datadog Agent serves the workloads that run a DDOT SDK or a Datadog
 SDK. When the user chooses upstream OpenTelemetry SDKs for every workload, or uses no DDOT SDK feature that needs it, no
-workload needs it. Recommend a Datadog Agent next to the OpenTelemetry setup anyway, with the features that the
+workload needs it. Recommend a Datadog Agent next to the OpenTelemetry instrumentation anyway, also when the user
+chooses the upstream OpenTelemetry SDKs, with the features that the
 OpenTelemetry Collectors already collect turned off
 ([A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)): the user can then turn on the Datadog
 features that need it without a new installation, such as the many infrastructure monitoring integrations of the Datadog
 Agent ([Datadog integrations][dd-integrations]), Universal Service Monitoring, Cloud Network Monitoring, the Kubernetes
 events, or a DDOT SDK feature in a workload. Keep an existing Datadog Agent, and install one when there's none, as
-[`datadog-agent.yaml`][dd-agent-yaml] does: the `DD_INSTALL_FLOW=upstream` reference configuration installs none.
+[`datadog-agent.yaml`][dd-agent-yaml] does: the `DD_INSTALL_FLOW=upstream` reference configuration installs none, so
+add one with the Datadog Operator steps of
+[Install on a Kubernetes cluster without DDOT components](#install-on-a-kubernetes-cluster-without-ddot-components).
 
 Make this recommendation without pressure. An upstream-only policy that covers the OpenTelemetry Collector likely
 excludes the Datadog Agent too: ask whether it does before recommending it, and don't recommend it when it does.
@@ -460,6 +464,57 @@ script fails when `DD_AGENT_ENABLED=true` is set with `DD_INSTALL_FLOW=upstream`
 existing installation from one flow to the other: change its Helm values instead, or have the user remove the previous
 installation first. A coding agent never removes an existing operator.
 
+**Datadog Agent next to the upstream OpenTelemetry SDKs.** When the user chooses the upstream OpenTelemetry SDKs,
+suggest installing a Datadog Agent next to the OpenTelemetry instrumentation, once and without pressure, as described in
+"Datadog Agent when no workload needs it" of
+[Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component):
+the traces, metrics, and logs flow without it, and with it the user can turn on Datadog Agent features later without a
+new installation, such as the infrastructure integrations, Universal Service Monitoring, Cloud Network Monitoring, and
+the Kubernetes events (OTEL-3509). Skip the suggestion when the user or a policy excludes the Datadog Agent, and when the
+Kubernetes cluster already runs one. When the user accepts, install the Datadog Operator and the `DatadogAgent` custom
+resource of `ddot/datadog-agent.yaml` after the upstream installation, as in the last step of
+[Install without the `install` script](INSTALL.md#install-without-the-install-script) in `INSTALL.md`. The
+`DatadogAgent` custom resource turns off the Datadog Agent features that the OpenTelemetry Collectors of
+`upstream/values.yaml` already collect: the logs, the Kubernetes state metrics, the cluster checks, the Orchestrator
+Explorer, and the processes ([A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)). It turns
+on `dynamicInstrumentation`, which only serves the Live Debugger of the DDOT SDK for Go: remove it when no workload runs
+a DDOT SDK for Go. Run these commands from the `opentelemetry-kube-stack` folder of a clone of this repository:
+
+```sh
+# The DatadogAgent custom resource only references a Secret in its own namespace: copy datadog-secret into the
+# datadog namespace, with the jq command above when the source Secret exists, or create it from DD_API_KEY in the
+# user's shell. Source: the "Install without the install script" section of ddot/INSTALL.md.
+kubectl create namespace datadog --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic datadog-secret --namespace datadog \
+  --from-literal="api-key=$DD_API_KEY" --from-literal="dd-site=$DD_SITE" \
+  --dry-run=client -o yaml | kubectl apply -f -
+
+helm repo add datadog https://helm.datadoghq.com
+helm repo update
+# K8S_CLUSTER_NAME: the cluster name of <overlay>.yaml, or empty on EKS, GKE, and AKS, where the Datadog Agent detects it
+OPERATOR_HELM_ARGS=(--set apiKeyExistingSecret=datadog-secret --set-string site="$DD_SITE")
+if [[ -n "$K8S_CLUSTER_NAME" ]]; then
+  OPERATOR_HELM_ARGS+=(--set-string clusterName="$K8S_CLUSTER_NAME")
+fi
+helm upgrade --install datadog-operator datadog/datadog-operator \
+  --version <Datadog Operator chart version of the install script> \
+  --namespace datadog "${OPERATOR_HELM_ARGS[@]}" --wait --timeout 5m
+
+# DEPLOYMENT_ENVIRONMENT_NAME: the deployment.environment.name of <overlay>.yaml (C-11), set as the env tag
+GLOBAL_JSON="\"site\":\"$DD_SITE\",\"tags\":[\"env:$DEPLOYMENT_ENVIRONMENT_NAME\"]"
+if [[ -n "$K8S_CLUSTER_NAME" ]]; then
+  GLOBAL_JSON+=",\"clusterName\":\"$K8S_CLUSTER_NAME\""
+fi
+kubectl patch --local -f ddot/datadog-agent.yaml --type merge \
+  -p "{\"spec\":{\"global\":{$GLOBAL_JSON}}}" -o yaml \
+  | kubectl apply --namespace datadog -f -
+```
+
+Read the Datadog Operator chart version from the `--version` flag of the `helm upgrade` command of `datadog-operator`
+in the [`install`][install-script] script: `2.33.0` on 2026-12-21. The `env` tag in `spec.global.tags` and the
+Datadog Operator flags come from the same script, which also adds provenance labels
+([Changes to the Kubernetes cluster](INSTALL.md#changes-to-the-kubernetes-cluster) in `INSTALL.md`).
+
 The `install` script reads the Datadog API key from `DD_API_KEY` and creates the `datadog-secret` Secret
 ([Changes to the Kubernetes cluster](INSTALL.md#changes-to-the-kubernetes-cluster) in `INSTALL.md`). When the
 Kubernetes cluster already has a Secret with the Datadog API key, for example the Secret of an existing Datadog Agent,
@@ -472,8 +527,9 @@ don't decode it to set `DD_API_KEY`. Copy the Secret without decoding it, with t
   from the step after the creation of `datadog-secret`, with `ddot/values.yaml`, the Datadog Operator, and the
   Datadog Agent.
 - **`DD_INSTALL_FLOW=upstream`:** copy the Secret into the `opentelemetry-operator-system` namespace, and install
-  with `upstream/values.yaml` in place of `ddot/values.yaml`, without the Datadog Operator and the Datadog Agent, as
-  the rest of the commands below do.
+  with `upstream/values.yaml` in place of `ddot/values.yaml`, as the rest of the commands below do. When the user
+  accepts the Datadog Agent of "Datadog Agent next to the upstream OpenTelemetry SDKs" above, also copy the Secret into
+  the `datadog` namespace, in place of the `kubectl create secret` command of that paragraph.
 
 ```sh
 # The OpenTelemetry Collectors read the keys api-key and dd-site of datadog-secret in their namespace
@@ -1589,7 +1645,7 @@ Go package of `file_log`, so a check of the OTLP log copies ([S-10](#s-10-send-e
 
 ## Target architecture
 
-![Deployment architecture: the OpenTelemetry Kube Stack deploys the DDOT SDKs, OpenTelemetry Collectors, and host profiler, next to a Datadog Agent acting as an enabler of the DDOT SDKs][architecture]
+![Deployment architecture: the OpenTelemetry Kube Stack Helm chart deploys the DDOT SDKs, the OpenTelemetry Collectors, and the DDOT Full-Host Profiler, next to a Datadog Agent acting as an enabler of the DDOT SDKs][architecture]
 
 After the changes in this guide:
 
@@ -1741,12 +1797,12 @@ rollout of the OpenTelemetry Collector pods. Check these behaviors again when th
   root of the trace isn't verified ([known gaps](#known-gaps)).
 - **Conflicts:** remove `traces.span_name_as_resource_name: true` from an existing `datadog` connector configuration.
   With it, the connector names the RED metrics of the spans that have no `operation.name` attribute after their span
-  name, while Datadog shows these spans with operation names such as `http.server.request`. The RED metrics and the
+  name, while Datadog shows these spans with Datadog APM operation names such as `http.server.request`. The RED metrics and the
   spans then don't match, and the number of RED metric names grows with the URL paths and the database queries. For
   example, through the DDOT Collector bundled in Datadog Agent 7.86.0: `trace.GET_v1_shipping_modes.hits` for a Go
   HTTP server, `trace.GET_coupons.hits` for Django, and
   `trace.SELECT_MigrationId_ProductVersion_FROM_EFMigrationsHistory_ORDER_BY_MigrationId.hits` for a .NET database
-  query. Without it, the RED metrics have the operation names, such as `trace.http.server.request.hits`. The DDOT
+  query. Without it, the RED metrics have the Datadog APM operation names, such as `trace.http.server.request.hits`. The DDOT
   SDK Java agent sets `operation.name`, so the setting only affects the other DDOT SDKs and the upstream OpenTelemetry
   SDKs.
 - **Pair each connector with its exporter.** Every metrics pipeline that receives from the `datadog` connector must
@@ -1794,7 +1850,7 @@ rollout of the OpenTelemetry Collector pods. Check these behaviors again when th
   |--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
   | `service.name`                                                                                                                                                                                                                       | `service` tag, needed for any correlation                                                             | OpenTelemetry Operator and `k8s_attributes`, following the [OpenTelemetry Kubernetes conventions][otel-semconv-k8s-attributes]: annotations, labels, workload names      |
   | `service.namespace`                                                                                                                                                                                                                  | Groups the services of an application. Strongly recommended, not required                             | OpenTelemetry Operator and `k8s_attributes`, following the [OpenTelemetry Kubernetes conventions][otel-semconv-k8s-attributes]: annotations, Kubernetes namespace        |
-  | `deployment.environment.name`                                                                                                                                                                                                        | `env` tag                                                                                             | OpenTelemetry Operator and `resourceAttributes` of the kube-stack chart ([C-11](#c-11-set-the-deployment-environment)): annotations, OpenTelemetry Collector pipeline             |
+  | `deployment.environment.name`                                                                                                                                                                                                        | `env` tag                                                                                             | OpenTelemetry Operator and `resourceAttributes` of the OpenTelemetry Kube Stack Helm chart ([C-11](#c-11-set-the-deployment-environment)): annotations, OpenTelemetry Collector pipeline             |
   | `service.version`                                                                                                                                                                                                                    | `version` tag                                                                                         | OpenTelemetry Operator and `k8s_attributes`, following the [OpenTelemetry Kubernetes conventions][otel-semconv-k8s-attributes]: annotations, labels, container image tag |
   | `container.id`                                                                                                                                                                                                                       | Links spans to the container metrics: without it, APM doesn't show the container metrics of a service | `k8s_attributes`: the `kubernetesAttributes` preset of the OpenTelemetry Kube Stack Helm chart extracts it since version 0.27.4 ([Chart version](#chart-version)). The SDK's container resource detector also sets it |
   | `host.name`                                                                                                                                                                                                                          | Links to the host metrics                                                                             | `resource/hostname`, from `k8s.node.name`                                                                                                                                |
@@ -2826,7 +2882,7 @@ outside Kubernetes: see
         exporters: [otlp_http]
   ```
 
-  Keep all the dimensions: Datadog derives the host tags, the peer services, and the operation and resource names
+  Keep all the dimensions: Datadog derives the host tags, the peer services, and the Datadog APM operation names and resources
   from them ([span metrics connector][dd-span-metrics-connector]). `db.statement` and `db.query.text` can hold raw
   SQL queries: when an SDK doesn't sanitize them, each distinct query adds series to the APM RED metrics and a Datadog
   APM resource. After the rollout, count the series of each service, for example with the `trace.*` metrics of its
@@ -2885,10 +2941,10 @@ outside Kubernetes: see
     connector for Datadog, such as `span_metrics/datadog`, with the dimensions above.
 - **Verify:** after the first traces arrive, query the RED metrics of each migrated service, for example
   `sum:trace.http.server.request.hits{env:<env>} by {service}.as_count()`, and open its service page in Datadog APM.
-  Datadog names these metrics after the operation names it derives from the OpenTelemetry semantic conventions, such
+  Datadog names these metrics after the Datadog APM operation names it derives from the OpenTelemetry semantic conventions, such
   as `trace.http.server.request.hits` for HTTP server spans. Observed on 2026-12-14 with upstream OpenTelemetry Collector Contrib 0.166.0,
   the upstream SDKs of Java, Node.js, Python, and Go, and `datadoghq.eu`, in two dry runs. The spans of kind
-  `INTERNAL` got the operation name `Internal`. The Datadog documentation doesn't describe this mapping
+  `INTERNAL` got the Datadog APM operation name `Internal`. The Datadog documentation doesn't describe this mapping
   ([known gaps](#known-gaps)). Compare the hits with the RED metrics of the workload before the migration, over
   the same traffic: a lower count after the migration is the sign of the sampling conflict above.
 
@@ -4801,38 +4857,38 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
 
 - **Requirement:** when the workloads already run Datadog SDKs, move them to the DDOT SDKs one workload at a
   time, and check what changes for each workload:
-  - **Operation names:** in Java, the APM operation names, for example `servlet.request`, and the service-level RED
+  - **Operation names:** in Java, the Datadog APM operation names, for example `servlet.request`, and the service-level RED
     metrics based on them, such as `trace.servlet.request.hits`, stay the same, so the monitors and dashboards based on
-    them keep working. The DDOT SDK Java agent exports the Datadog operation name in the `operation.name` attribute of
-    the OTLP spans, which Datadog uses as the operation name. This also holds with `DD_TRACE_OTEL_SEMANTICS_ENABLED=true`
-    of [S-01](#s-01-enable-the-ddot-sdks), which only changes the resource names and the HTTP tags (see below):
+    them keep working. The DDOT SDK Java agent exports the Datadog APM operation name in the `operation.name` attribute of
+    the OTLP spans, which Datadog uses as the Datadog APM operation name. This also holds with `DD_TRACE_OTEL_SEMANTICS_ENABLED=true`
+    of [S-01](#s-01-enable-the-ddot-sdks), which only changes the Datadog APM resources and the HTTP tags (see below):
     observed with `dd-java-agent` 1.69.1, through the DDOT Collector 7.86.0, on Kubernetes and in Docker Compose
     (2026-12-14), with `servlet.request`, `spring.handler`, `netty.request`, `okhttp.request`, `aws.http`,
-    `postgresql.query`, and `amqp.command` ([retail store dry run snapshot][retail-store-compose-apm]). In Python and Node.js, some HTTP spans take OpenTelemetry
-    operation names instead, and so do their RED metrics. For example, with `ddtrace` 4.17.2 and `dd-trace` 6.23.0:
+    `postgresql.query`, and `amqp.command` ([retail store dry run snapshot][retail-store-compose-apm]). In Python and Node.js, some HTTP spans take Datadog APM operation
+    names derived from the OpenTelemetry semantic conventions instead, and so do their RED metrics. For example, with `ddtrace` 4.17.2 and `dd-trace` 6.23.0:
     - Python: the `flask.request` spans become `http.server.request`, and `trace.flask.request.hits` becomes
       `trace.http.server.request.hits`. The PostgreSQL spans of `psycopg`, `postgres.query` with the Datadog SDK,
-      become `postgresql.query`, the operation name that the DDOT SDK Java agent already uses, observed with `ddtrace`
+      become `postgresql.query`, the Datadog APM operation name that the DDOT SDK Java agent already uses, observed with `ddtrace`
       4.17.2;
     - Node.js: part of the `web.request` and `http.request` spans become `http.server.request`,
       `http.client.request`, and `client.request`. The Redis spans, `redis.command` with the `redis` span type with the
-      Datadog SDK, also become `client.request`, with the `http` span type and the command as resource name, such as
+      Datadog SDK, also become `client.request`, with the `http` span type and the command as Datadog APM resource, such as
       `GET`, observed with `dd-trace` 6.21.0. The MongoDB spans keep `mongodb.query` and the `mongodb` span type.
       In a Next.js application, each request has two server spans, from the `http` and `next` integrations:
       `web.request` and `next.request` with the Datadog SDK. Both become `http.server.request`, so
       `trace.http.server.request.hits` counts each request twice, where `trace.web.request.hits` and
       `trace.next.request.hits` each counted it once. Observed with `dd-trace` 6.23.0 and Next.js. To count the
-      requests, filter the RED metric on the resource names of one of the two spans;
+      requests, filter the RED metric on the Datadog APM resources of one of the two spans;
     - Python and Node.js: the internal spans of the frameworks, such as the Django middleware spans
       (`django.middleware`), the Flask spans other than `flask.request` (`flask.dispatch_request`,
       `flask.preprocess_request`, `flask.process_response`, ...), the Express middleware spans
       (`express.middleware`), and the GraphQL `parse`, `validate`, and resolver spans, get the `Internal` operation
-      name, with their resource names unchanged. Observed with `ddtrace` 4.17.2 and `dd-trace` 6.21.0, through the
+      name, with their Datadog APM resources unchanged. Observed with `ddtrace` 4.17.2 and `dd-trace` 6.21.0, through the
       DDOT Collector bundled in Datadog Agent 7.86.0, and for Flask through the DDOT Collector 7.86.0 deployed as a
       DaemonSet;
     - .NET: the spans of the process integration, `command_execution` with the Datadog SDK, which the tracer creates
-      for `Process.Start` with the `internal` span kind, also get the `Internal` operation name, with the command as
-      their resource name, such as `/bin/bash`. Observed with the .NET tracer 3.59.0, through the same DDOT Collector.
+      for `Process.Start` with the `internal` span kind, also get the `Internal` Datadog APM operation name, with the command as
+      their Datadog APM resource, such as `/bin/bash`. Observed with the .NET tracer 3.59.0, through the same DDOT Collector.
       The ASP.NET Core spans, `aspnet_core.request` with the Datadog SDK, become `http.server.request`, and
       `trace.aspnet_core.request.hits` becomes `trace.http.server.request.hits`;
     - Go: the HTTP server spans of `net/http`, `http.request` with the Datadog SDK, become `http.server.request`, and
@@ -4840,14 +4896,14 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
       the same DDOT Collector.
 
     In an application with services in several languages, the HTTP server spans of the same application then have
-    different operation names, and their RED metrics too: for example, `trace.servlet.request.hits` and
+    different Datadog APM operation names, and their RED metrics too: for example, `trace.servlet.request.hits` and
     `trace.netty.request.hits` for the Java services, and `trace.http.server.request.hits` for the Go, Node.js, Python,
-    and .NET services. A dashboard or a monitor that covers all the services needs the metrics of each operation name,
+    and .NET services. A dashboard or a monitor that covers all the services needs the metrics of each Datadog APM operation name,
     or the service page of each service. Observed with the retail store sample application on Kubernetes and in Docker
     Compose (2026-12-14), with `dd-java-agent` 1.69.1, `dd-trace` 6.23.0, and the upstream OpenTelemetry SDK for Go
-    ([retail store dry run snapshot][retail-store-compose-apm], which lists the operation names and the RED metrics
+    ([retail store dry run snapshot][retail-store-compose-apm], which lists the Datadog APM operation names and the RED metrics
     of each service, and compares them with the Kubernetes dry runs). When you update the `dd-java-agent` version,
-    check the operation names of a Java service in Datadog APM, and update this item.
+    check the Datadog APM operation names of a Java service, and update this item.
 
     In Java, with `dd-java-agent` 1.69.1 and `DD_TRACE_OTEL_SEMANTICS_ENABLED=true`, the `spring.handler` spans have
     the `server` span kind, under the `servlet.request` server span: each request of a Spring MVC application has two
@@ -4868,25 +4924,25 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     ([C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)).
 
     OTEL-3496 tracks these changes, their impacts, and the options
-    to keep the Datadog operation names. Until then, before switching a workload in another language than Java, list
+    to keep the Datadog APM operation names. Until then, before switching a workload in another language than Java, list
     the monitors, SLOs, and dashboards that use its RED metrics or filter on `operation_name`, and update them with
-    the resource names below. The service name must also
+    the Datadog APM resources below. The service name must also
     stay the same: take `service.name` from the existing `DD_SERVICE` or `tags.datadoghq.com/service` value, or from
     the service name in effect today
     ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)). Otherwise, the
     migrated workload appears as a new APM service.
-  - **Resource names and HTTP tags:** with the OpenTelemetry semantic conventions of
+  - **Datadog APM resources and HTTP tags:** with the OpenTelemetry semantic conventions of
     [S-01](#s-01-enable-the-ddot-sdks), `DD_TRACE_OTEL_SEMANTICS_ENABLED=true`, some
-    resource names and the HTTP tags change:
+    Datadog APM resources and the HTTP tags change:
 
-    The operation name and resource name come from different compatibility paths. The DDOT SDK preserves the Datadog
-    operation name in the `operation.name` OTLP attribute. The resource name follows the OpenTelemetry HTTP semantic
+    The Datadog APM operation name and the Datadog APM resource come from different compatibility paths. The DDOT SDK
+    preserves the Datadog APM operation name in the `operation.name` OTLP attribute. The Datadog APM resource follows the OpenTelemetry HTTP semantic
     conventions. Server spans can use the framework route template, but HTTP client spans normally have no route
     template and therefore fall back to the method unless a path mapping is configured. This avoids using raw,
     high-cardinality, or sensitive URL paths. The change happens in the SDK before export, not in the OpenTelemetry
     Collector.
 
-    | Span                                             | Resource name with the Datadog SDK                     | Resource name with the DDOT SDK                                  |
+    | Span                                             | Datadog APM resource with the Datadog SDK | Datadog APM resource with the DDOT SDK |
     |--------------------------------------------------|--------------------------------------------------------|------------------------------------------------------------------|
     | HTTP server, with a route of the framework       | `GET /users/{id}`                                      | `GET /users/{id}`, unchanged                                     |
     | HTTP server, without a route                     | From the URL, for example `GET /users/?`, or `404`     | The method only, for example `GET`                               |
@@ -4896,9 +4952,9 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     The HTTP tags follow the OpenTelemetry semantic conventions, for example for the URL and the method, and the
     spans with an error status get `error.type`. Before the switch, list the monitors, SLOs, and dashboards of the
     service that filter on `resource_name` or on the HTTP tags, then, for each of them:
-    - **update it** to the new resource names and tags;
-    - **or, for the HTTP client spans, keep a path in the resource name** with
-      `DD_TRACE_HTTP_CLIENT_PATH_RESOURCE_NAME_MAPPING`, which maps the request paths to resource names, for example
+    - **update it** to the new Datadog APM resources and tags;
+    - **or, for the HTTP client spans, keep a path in the Datadog APM resource** with
+      `DD_TRACE_HTTP_CLIENT_PATH_RESOURCE_NAME_MAPPING`, which maps the request paths to Datadog APM resources, for example
       `/users/*:/users/?` gives `GET /users/?`
       ([Java tracer configuration][dd-java-config]).
 
@@ -4908,8 +4964,8 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     `GlobalTracer`, `Datadog::Tracing` in Ruby, and patches of the internals of the SDK, such as a replacement of the
     `finish` method of the spans of `dd-trace` in Node.js to rewrite their tags. These spans and tags go through the
     DDOT SDK too. In Java, with `dd-java-agent` 1.69.1, the spans of the OpenTracing API, such as
-    `GlobalTracer.get().buildSpan(...)`, and of `@Trace` are exported over OTLP with their Datadog operation and
-    resource names, and in the same trace as the instrumented spans. A service set on a span with
+    `GlobalTracer.get().buildSpan(...)`, and of `@Trace` are exported over OTLP with their Datadog APM operation names and
+    Datadog APM resources, and in the same trace as the instrumented spans. A service set on a span with
     `setTag(DDTags.SERVICE_NAME, ...)` stays the service of that span, with the workload's service as its
     `base_service`, as with the Datadog SDK. In Node.js, with `dd-trace` 6.21.0, a replacement of the `finish` method
     of `dd-trace/packages/dd-trace/src/opentracing/span.js` still runs with the DDOT SDK, and still finds the
@@ -4956,7 +5012,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
       retained by these rules may now be dropped.
 
     The rules match the span names of the Datadog SDK, such as `django.view.get`, while Datadog can show the kept
-    spans under other operation names, such as `Internal`.
+    spans under other Datadog APM operation names, such as `Internal`.
     Before the switch, record the ingested spans of the service, for example with the
     `datadog.estimated_usage.apm.ingested_spans` metric, and compare them after the switch of the canary workload.
     To choose a sampling rate, read the keep rate of each service that starts traces, before the switch: the share
@@ -5028,7 +5084,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
       [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) stops their injection;
     - without a Datadog Agent, report the profiler as `blocked`. The DDOT Full-Host Profiler is the alternative: it
       profiles the CPU usage of every process of the node with eBPF, without memory or lock profiling, and this
-      guide's `install` script deploys it with `DD_HOST_PROFILER_ENABLED=true` ([host profiler][host-profiler]).
+      guide's `install` script deploys it with `DD_HOST_PROFILER_ENABLED=true` ([Full-Host Profiler][host-profiler]).
   - **Trace and log correlation:** keep `DD_LOGS_INJECTION=true` in the DDOT SDKs, the same way as with the Datadog
     SDKs, so that the log lines carry the trace and span IDs, and check that the logs still link to the traces after
     the migration, whichever log path the workload uses ([S-10](#s-10-send-each-log-line-to-datadog-once)). In
@@ -5164,7 +5220,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
 - **Verify:** for each migrated workload, compare its APM service before and after the migration: the same `service`
   and `env` tags as the values recorded before the switch
   ([S-11](#s-11-align-datadog-unified-service-tagging-with-the-opentelemetry-service-identity)), a `version` tag, the
-  same operation names, or the expected OpenTelemetry ones in Python and Node.js, and connected traces with the
+  same Datadog APM operation names, or the expected OpenTelemetry ones in Python and Node.js, and connected traces with the
   workloads it calls and the ones that call it.
 
 FIXME document the other enrichments that the Datadog Agent adds to the pod logs it collects, and that the logs tailed
@@ -5408,14 +5464,14 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling), or, with the DDOT
   Collector, check the RED metrics as the [known gaps](#known-gaps) say.
 - **Check what changes for each workload, and tell the user before switching it:**
-  - **Operation names and RED metrics:** the upstream SDKs don't set the Datadog operation names, so Datadog derives
+  - **Operation names and RED metrics:** the upstream SDKs don't set the Datadog APM operation names, so Datadog derives
     them from the OpenTelemetry semantic conventions. For example, `trace.servlet.request.hits` of a Java service
     becomes `trace.http.server.request.hits`. From a DDOT SDK, the change hits mainly Java: the DDOT SDK Java agent
-    keeps the Datadog operation names, while the DDOT SDKs for Python and Node.js already use OpenTelemetry names for
+    keeps the Datadog APM operation names, while the DDOT SDKs for Python and Node.js already use OpenTelemetry names for
     part of their spans ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)). List the monitors, SLOs, and
     dashboards that use the workload's RED metrics or filter on `operation_name`, as in S-13.
-  - **Resource names:** the upstream instrumentation of a framework can miss the route that the Datadog integration
-    put in the resource name. Observed on 2026-12-14 with Next.js and the Node.js image 0.84.1: the resources
+  - **Datadog APM resources:** the upstream instrumentation of a framework can miss the route that the Datadog integration
+    put in the Datadog APM resource. Observed on 2026-12-14 with Next.js and the Node.js image 0.84.1: the resources
     `GET /products` and `GET /api/products` of the Datadog SDK became one resource `GET`, because the HTTP server
     spans had no `http.route`. The upstream OpenTelemetry Java agent and the Python image kept the routes, such as `GET /ads`. Compare the
     resources of each service before and after the switch, and list the monitors and dashboards that filter on
@@ -5427,7 +5483,7 @@ the Datadog log integration pipelines, see `datadog.log.source` in
 - **Fix: roll out one workload at a time,** with a second `Instrumentation`
   ([O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource)).
 - **Verify:** for each migrated workload, compare its APM service before and after the migration: the same `service`
-  and `env`, a `version`, the expected operation names, connected traces with the workloads it calls and the ones that
+  and `env`, a `version`, the expected Datadog APM operation names, connected traces with the workloads it calls and the ones that
   call it, and its logs once, linked to their traces.
 
 ## Datadog Agent and Datadog Operator rules
@@ -5655,7 +5711,7 @@ With an upstream OpenTelemetry Collector exporting to Datadog's OTLP intake
 ([C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter), [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)):
 
 - **RED metrics from the `span_metrics` connector:** the Datadog documentation doesn't describe how Datadog turns
-  the connector's metrics into the `trace.*` metrics, or which operation names they get
+  the connector's metrics into the `trace.*` metrics, or which Datadog APM operation names they get
   ([C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)). They were observed
   in two dry runs on 2026-12-14, with the names of the semantic conventions, such as
   `trace.http.server.request.hits`. Query the RED metrics of each migrated service, and report them as `untested`
@@ -5801,7 +5857,7 @@ A blocked or untested signal is not a pass. Limit the final claim to the recorde
 operating system, architecture, deployment type, and signals. See [TROUBLESHOOTING.md][troubleshooting] when telemetry
 does not appear.
 
-[install]: ./INSTALL.md
+[install]: ../install
 [install-script]: ../install
 [host-profiler]: ./README.md#host-profiler-optional
 [values]: ./values.yaml

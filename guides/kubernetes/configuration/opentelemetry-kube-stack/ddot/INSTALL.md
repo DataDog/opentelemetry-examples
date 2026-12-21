@@ -4,7 +4,7 @@ The `install` script, the recommended way to install, sets up OpenTelemetry-base
 monitoring for Datadog in one go. It installs:
 
 - the [OpenTelemetry Kube Stack][chart]: the OpenTelemetry Operator, the `cluster` and `daemon` OpenTelemetry
-  Collectors, and the optional host profiler, which collect the Kubernetes and application telemetry. The OpenTelemetry
+  Collectors, and the optional DDOT Full-Host Profiler, which collect the Kubernetes and application telemetry. The OpenTelemetry
   Operator also deploys an `Instrumentation` custom resource, an instrumentation configuration that instruments
   annotated Kubernetes workloads with the DDOT SDKs, Datadog's version of the OpenTelemetry APM SDKs;
 - [cert-manager][cm], if not already installed, for the OpenTelemetry Operator's admission webhook;
@@ -16,7 +16,7 @@ monitoring for Datadog in one go. It installs:
   Collectors can collect. Otherwise, the Datadog Agent neither collects the Kubernetes telemetry nor instruments the
   applications: the OpenTelemetry collectors and the OpenTelemetry Operator do.
 
-![Deployment architecture: the OpenTelemetry Kube Stack deploys the DDOT SDKs, OpenTelemetry Collectors, and host profiler, next to a Datadog Agent acting as an enabler of the DDOT SDKs](assets/deployment-architecture-diagram_k8s_ddot-with-dd-agent.svg.png)
+![Deployment architecture: the OpenTelemetry Kube Stack Helm chart deploys the DDOT SDKs, the OpenTelemetry Collectors, and the DDOT Full-Host Profiler, next to a Datadog Agent acting as an enabler of the DDOT SDKs](assets/deployment-architecture-diagram_k8s_ddot-with-dd-agent.svg.png)
 
 See [What this deploys](README.md#what-this-deploys) for the architecture, and
 [Install without the `install` script](#install-without-the-install-script) to perform the same installation manually
@@ -64,7 +64,7 @@ From Datadog:
 
 On the Kubernetes cluster:
 
-- Linux nodes with kernel >= 5.10 and Kubernetes >= 1.30, only if you enable the optional eBPF host profiler.
+- Linux nodes with kernel >= 5.10 and Kubernetes >= 1.30, only if you enable the optional DDOT Full-Host Profiler, which uses eBPF.
 - On platforms other than EKS, GKE, and AKS, a Kubernetes cluster name that follows the
   [Kubernetes cluster name constraints](README.md#kubernetes-cluster-name-constraints) (lowercase letters, digits, `-`
   and `.`).
