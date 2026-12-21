@@ -791,15 +791,34 @@ instrumentation:
     endpoint: http://opentelemetry-kube-stack-daemon-collector.opentelemetry-operator-system.svc.cluster.local:4318
   sampler:
     type: parentbased_always_on
+  # The env of each language turns off the host resource detector of its upstream OpenTelemetry SDK. In a container,
+  # it sets host.name to the pod's hostname, which Datadog would show as a host. The OpenTelemetry Collectors set the
+  # host attributes instead (k8s.node.name, and the resource_detection processor). Keep these detectors for workloads
+  # that run directly on a host. The Python SDK has no host detector by default. The DDOT SDKs don't set host.name in
+  # containers.
   dotnet:
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-dotnet:1.20.0
+    env:
+      # Every resource detector is on by default, including HOST:
+      # https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/blob/v1.20.0/docs/config.md
+      - name: OTEL_DOTNET_AUTO_HOST_RESOURCE_DETECTOR_ENABLED
+        value: "false"
   java:
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2.34.0
+    env:
+      # https://opentelemetry.io/docs/languages/java/configuration/#properties-resource
+      - name: OTEL_JAVA_DISABLED_RESOURCE_PROVIDERS
+        value: io.opentelemetry.instrumentation.resources.HostResourceProvider
   nodejs:
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-nodejs:0.84.1
-    # Upstream Node.js auto-instrumentation 0.78.0 defaults trace export to gRPC; this endpoint uses OTLP/HTTP.
     env:
+      # Upstream Node.js auto-instrumentation 0.78.0 defaults trace export to gRPC; this endpoint uses OTLP/HTTP.
       - name: OTEL_EXPORTER_OTLP_TRACES_PROTOCOL
         value: http/protobuf
+      # The default list has every detector. This list drops host and os, and ends with env, so that
+      # OTEL_RESOURCE_ATTRIBUTES takes precedence:
+      # https://github.com/open-telemetry/opentelemetry-js-contrib/blob/auto-instrumentations-node-v0.84.1/packages/auto-instrumentations-node/README.md
+      - name: OTEL_NODE_RESOURCE_DETECTORS
+        value: container,process,serviceinstance,env
   python:
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.67b1
