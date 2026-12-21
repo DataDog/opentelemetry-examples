@@ -1013,10 +1013,16 @@ instrumentation:
     endpoint: http://opentelemetry-kube-stack-daemon-collector.opentelemetry-operator-system.svc.cluster.local:4318
   sampler:
     type: parentbased_always_on
-{{- if .DDOT}}
+  # W3C Trace Context and W3C Baggage only (O-04 in ddot/ADAPT-EXISTING-CONFIG.md). This list is the default of the
+  # OpenTelemetry SDKs (https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/), and a
+  # subset of the OpenTelemetry Kube Stack Helm chart's default, which also has b3, b3multi, jaeger, xray, and
+  # ottrace (`instrumentation.propagators` in the chart's values.yaml, chart 0.29.0). The chart always writes
+  # `spec.propagators`, and the OpenTelemetry Operator injects it as OTEL_PROPAGATORS, so this key replaces the
+  # chart's list. Check the chart's default when you upgrade the chart.
   propagators:
     - tracecontext
     - baggage
+{{- if .DDOT}}
   dotnet:
     # image: otel/autoinstrumentation-dotnet:1.20.0
     image: datadog/dd-otel-autoinstrumentation-dotnet:3.59.0-preview
