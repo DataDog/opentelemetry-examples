@@ -185,9 +185,15 @@ on upstream OpenTelemetry SDKs don't get them. With DDOT SDKs, each one works wi
 - Continuous Profiler: needs a Datadog Agent.
 - App and API Protection: detection with the rules built into the DDOT SDK works without a Datadog Agent. Blocking
   works without one only with a ruleset file that the user maintains (`DD_APPSEC_RULES`). Rule updates, the IP and
-  user blocking lists, and turning it on from Datadog need Remote Configuration, which needs a Datadog Agent.
+  user blocking lists, and turning it on from Datadog need Remote Configuration, which needs a Datadog Agent. Source:
+  [`AppSecConfigServiceImpl.java`][dd-trace-java-appsec-config] in the DDOT SDK for Java, which stops subscribing to
+  the Remote Configuration products of App and API Protection when `DD_APPSEC_RULES` is set. Only the DDOT SDK for
+  Java was checked: for the other languages, report blocking without a Datadog Agent as `untested`.
 - Code Security: IAST works without a Datadog Agent. Runtime SCA works without one only with `DD_API_KEY` set in each
-  workload: the DDOT SDK then sends the dependency inventory to Datadog directly.
+  workload: the DDOT SDK then sends the dependency inventory to Datadog's telemetry intake directly. Source:
+  [`TelemetryRouter.java`][dd-trace-java-telemetry-router] in the DDOT SDK for Java, which falls back to the telemetry
+  intake when no Datadog Agent answers and an API key is set. Only the DDOT SDK for Java was checked: for the other
+  languages, report Runtime SCA without a Datadog Agent as `untested`.
 - Live Debugger and Dynamic Instrumentation: need a Datadog Agent, for Remote Configuration.
 - Feature Flags: needs a Datadog Agent, for Remote Configuration. Not verified yet.
 - Remote Configuration of head sampling: needs a Datadog Agent.
@@ -5242,7 +5248,9 @@ the Datadog log integration pipelines, see `datadog.log.source` in
 
   The [feature compatibility table][dd-otel-compatibility-upstream] is authoritative. When the user doesn't approve a
   loss, choose the DDOT SDK for that workload instead: keep its DDOT SDK, or move it from a Datadog SDK with
-  [S-13](#s-13-migrate-workloads-from-the-datadog-sdks). Record the choice in the report.
+  [S-13](#s-13-migrate-workloads-from-the-datadog-sdks). A workload in a language that has no DDOT SDK, such as Ruby
+  or PHP, keeps its Datadog SDK instead, with the Datadog Agent that it needs: report its move to the upstream
+  OpenTelemetry SDK as `blocked`. Record the choice in the report.
 - **Requirement:** convert the configuration with the
   [environment variable mapping][dd-otel-env]:
   - `DD_SERVICE` to `OTEL_SERVICE_NAME`, and `DD_ENV`, `DD_VERSION`, and `DD_TAGS` to `deployment.environment.name`,
@@ -5812,6 +5820,8 @@ does not appear.
 [dd-container-discovery]: https://docs.datadoghq.com/containers/guide/container-discovery-management/
 [dd-apm-usage-metrics]: https://docs.datadoghq.com/tracing/trace_pipeline/metrics/#ingested-spans-volume
 [dd-trace-metrics]: https://docs.datadoghq.com/tracing/metrics/metrics_namespace/
+[dd-trace-java-appsec-config]: https://github.com/DataDog/dd-trace-java/blob/master/dd-java-agent/appsec/src/main/java/com/datadog/appsec/config/AppSecConfigServiceImpl.java
+[dd-trace-java-telemetry-router]: https://github.com/DataDog/dd-trace-java/blob/master/telemetry/src/main/java/datadog/telemetry/TelemetryRouter.java
 [dd-ingestion-controls]: https://docs.datadoghq.com/tracing/trace_pipeline/ingestion_controls/#traffic-breakdown
 [dd-k8s-tags]: https://docs.datadoghq.com/containers/kubernetes/tag/
 [otel-collector-chart]: https://github.com/open-telemetry/opentelemetry-helm-charts/tree/main/charts/opentelemetry-collector
