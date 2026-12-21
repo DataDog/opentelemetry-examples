@@ -3447,20 +3447,22 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     container `env`, which takes precedence over the `Instrumentation`
     ([S-06](#s-06-enable-optional-datadog-features-per-workload)): see the table below. Keep log injection,
     `DD_LOGS_INJECTION=true`, so that the log lines carry the trace and span IDs, and prefer JSON logs. Log injection
-    stays on with `DD_LOGS_OTEL_ENABLED=true` in every SDK of the table below. For Node.js, Python, and Ruby, this
-    requires these SDK versions or later:
+    stays on with `DD_LOGS_OTEL_ENABLED=true` in the DDOT SDKs for Java, .NET, and Go, in the Datadog SDK for PHP, and
+    in these SDK versions or later:
 
     | SDK | Minimum version | Source |
     |-----|-----------------|--------|
     | DDOT SDK for Node.js | `dd-trace` 5.139.0 or 6.28.0 | [dd-trace-js#11714][dd-trace-js-11714] |
-    | DDOT SDK for Python | Pending: expected in `ddtrace` 4.19.0, not released yet | [dd-trace-py#22523][dd-trace-py-22523] |
     | Datadog SDK for Ruby | `datadog` 2.50.0 | [dd-trace-rb#6807][dd-trace-rb-6807], [release notes][dd-trace-rb-2-50-0] |
 
     Earlier versions of these SDKs turn off log injection when `DD_LOGS_OTEL_ENABLED=true`: upgrade the SDK, or set
-    `DD_LOGS_OTEL_ENABLED=false` for the workloads whose logs are tailed. Until a pending release ships, keep
-    `DD_LOGS_OTEL_ENABLED=false` for the tailed workloads of that SDK. When it ships, replace "Pending: expected in"
-    with the released version, checked in the release notes. Remove this sentence once these versions are the oldest
-    that this guide supports.
+    `DD_LOGS_OTEL_ENABLED=false` for the workloads whose logs are tailed. Remove this sentence once these versions are
+    the oldest that this guide supports.
+
+    The released versions of the DDOT SDK for Python also turn off log injection when `DD_LOGS_OTEL_ENABLED=true`. Keep
+    `DD_LOGS_OTEL_ENABLED=false` for its tailed workloads, which the table below already requires to avoid duplicate
+    logs. [dd-trace-py#22523][dd-trace-py-22523] keeps log injection on: once a `ddtrace` release includes it, add
+    Python to the table above, with that version, checked in the release notes.
   - **Export the logs over OTLP.** The log records carry the trace context and the resource attributes of the SDK,
     without parsing. Only the log events of the logging libraries that the SDK supports are exported. Exclude the
     container's log files from `file_log`, with a pattern of the form
@@ -4306,7 +4308,8 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   - **Trace and log correlation:** keep `DD_LOGS_INJECTION=true` in the DDOT SDKs, the same way as with the Datadog
     SDKs, so that the log lines carry the trace and span IDs, and check that the logs still link to the traces after
     the migration, whichever log path the workload uses ([S-10](#s-10-send-each-log-line-to-datadog-once)).
-    `DD_LOGS_OTEL_ENABLED=true` keeps log injection on from the Node.js, Python, and Ruby SDK versions listed in S-10.
+    `DD_LOGS_OTEL_ENABLED=true` keeps log injection on from the Node.js and Ruby SDK versions listed in S-10. The
+    released versions of the DDOT SDK for Python turn it off: keep `DD_LOGS_OTEL_ENABLED=false` for its tailed workloads.
   - **Infrastructure telemetry,** when the OpenTelemetry Collectors replace the Datadog Agent's collection
     ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) level 1, with
     [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)): the Kubernetes metrics and the pod
