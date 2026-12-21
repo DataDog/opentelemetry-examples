@@ -152,7 +152,7 @@ kubectl get datadogagent --namespace datadog
 
 Expect a `cluster` OpenTelemetry Collector pod, one `daemon` OpenTelemetry Collector pod per node (plus one 
 `host-profiler` pod per node when enabled), and one Datadog Agent pod per node next to the Datadog Operator and Cluster
-Agent.
+Agent. The status of the `DatadogAgent` can show `Progressing` for a few minutes after its pods are ready.
 
 ### Verify in Datadog
 
@@ -170,6 +170,10 @@ detected on EKS, GKE, and AKS):
   pipelines: accepted, refused, and sent telemetry, queue sizes, and resource usage. Check that the OpenTelemetry
   Collectors receive and export telemetry without refused or failed data.
 - The Kubernetes cluster also shows up in Datadog's Kubernetes views.
+- A point of the `k8s.node.cpu.usage` metric with `kube_cluster_name:<cluster name>`, after the installation time,
+  proves that the OpenTelemetry Collectors export to Datadog. Without one, look for `403` or export errors in the logs
+  of the OpenTelemetry Collectors: a `403` means that the API key is wrong, or belongs to another Datadog site than
+  `DD_SITE`.
 
 ## 5. Instrument your applications
 
@@ -296,6 +300,11 @@ spec:
 The `install` script accepts one optional argument: a local values file merged on top of the `ddot/values.yaml` file of
 the OpenTelemetry Kube Stack Helm chart. See
 [Use an overlay values file](#use-an-overlay-values-file-for-the-opentelemetry-kube-stack-helm-chart).
+
+The script records its options in a ConfigMap, and refuses to change `DD_INSTALL_FLOW` of an existing installation,
+for example from `upstream` to `ddot`: `DD_INSTALL_FLOW=ddot is incompatible with the existing upstream installation`.
+To move an installation to the other flow, change its Helm values instead, or remove the previous installation
+first.
 
 ## Customize the installation
 
@@ -439,6 +448,34 @@ cluster installed with `ddot/install`:
 
 The `ddot/install` script of the `main` branch does both, then runs the `install` script.
 
+Releases of the `install` script before v0.1.1 disabled the collection of the Kubernetes events in the `DatadogAgent`
+(`eventCollection.collectKubernetesEvents: false`). Since v0.1.1, [`datadog-agent.yaml`](datadog-agent.yaml) enables
+it: Datadog Event Management doesn't handle the events of the OpenTelemetry Collectors
+([A-01](ADAPT-EXISTING-CONFIG.md#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)). On an
+installation made with an earlier release, enable it: run the `install` script of v0.1.1 or later, which applies
+`datadog-agent.yaml` again, or set `spec.features.eventCollection.collectKubernetesEvents` to `true` in the `datadog`
+`DatadogAgent` of the `datadog` namespace:
+
+```yaml
+# ddot/datadog-agent.yaml
+kind: "DatadogAgent"
+apiVersion: "datadoghq.com/v2alpha1"
+metadata:
+  name: "datadog"
+  namespace: "datadog"
+spec:
+  features:
+    eventCollection:
+      collectKubernetesEvents: true
+```
+
+With a `DatadogAgent` that you don't manage from a file, the same change as a patch:
+
+```shell
+kubectl patch datadogagent datadog -n datadog --type merge \
+  -p '{"spec":{"features":{"eventCollection":{"collectKubernetesEvents":true}}}}'
+```
+
 On `K8S_CLUSTER_TYPE=other`, `ddot/install` set the Kubernetes cluster name to `unknown-k8s-cluster` when
 `K8S_CLUSTER_NAME` was unset. The `install` script leaves it unset: set `K8S_CLUSTER_NAME` to keep the same name.
 
@@ -454,7 +491,8 @@ On `K8S_CLUSTER_TYPE=other`, `ddot/install` set the Kubernetes cluster name to `
   the Kubernetes cluster already runs an operator that the script didn't install. If you installed it with the
   deprecated `ddot/install` script, see
   [Upgrade an installation of the deprecated `ddot/install` script](#upgrade-an-installation-of-the-deprecated-ddotinstall-script).
-  Otherwise, remove it, or adapt the existing setup instead ([Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md)).
+  Otherwise, adapt the existing setup instead ([Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md)),
+  or remove the operator yourself once nothing else depends on it. A coding agent never removes an existing operator.
 
 ## Uninstalling
 
