@@ -1708,7 +1708,7 @@ rollout of the OpenTelemetry Collector pods. Check these behaviors again when th
 
 - **Conflicts:** move any existing `tail_sampling` or `probabilistic_sampler` processor from the `traces` pipeline to
   `traces/sampling`. Exporters to other observability backends can stay in the `traces` pipeline.
-- **Conflicts:** when the SDKs sample the traces, the connector only sees the sampled ones. It scales the APM trace
+- **Conflicts:** when the SDKs sample the traces, the connector only sees the sampled ones. It scales the APM RED
   metrics back up with the sampling probability in the W3C `tracestate` from Datadog Agent 7.82.0, for the DDOT
   Collector and the bundled DDOT Collector. The Datadog SDKs that export traces over OTLP don't get the sampling rates
   of the Datadog Agent, which come in its responses to the traces sent to port 8126, and can keep all the traces
@@ -2624,7 +2624,7 @@ outside Kubernetes: see
 - **Requirement: pair it with the `span_metrics` connector, never with the Datadog connector.** The `span_metrics`
   connector computes the APM RED metrics for this exporter
   ([C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)). The Datadog
-  connector only works with the Datadog exporter: through the OTLP HTTP exporter, its output produces no APM trace
+  connector only works with the Datadog exporter: through the OTLP HTTP exporter, its output produces no APM RED
   metrics (the connector and exporter table of [C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)).
 - **Fix:** from `defaultCRConfig.env` and `defaultCRConfig.config.exporters.otlp_http` in `upstream/values.yaml`:
 
@@ -2910,11 +2910,11 @@ variables in the workload container instead of an `Instrumentation` custom resou
   in the OpenTelemetry Collector instead ([C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)).
   During a migration from the Datadog SDKs, check that the workloads that still run Datadog SDKs propagate
   `tracecontext` ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
-- **Conflicts:** if the user samples in the SDKs on purpose, keep their sampler and say so in the report: the APM trace
+- **Conflicts:** if the user samples in the SDKs on purpose, keep their sampler and say so in the report: the APM RED
   metrics then only count the sampled traces.
 - **Conflicts:** replace an `always_on` sampler with `parentbased_always_on`. Both keep every trace that starts in the
   workload, and `parentbased_always_on` also follows the sampling decision of the caller. With the `span_metrics`
-  connector of an upstream OpenTelemetry Collector, when the caller keeps a Datadog SDK, that decision lowers the trace
+  connector of an upstream OpenTelemetry Collector, when the caller keeps a Datadog SDK, that decision lowers the RED
   metrics: apply the sampling conflict of
   [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling). With the Datadog
   connector of the DDOT Collector, the effect of that decision on the RED metrics isn't verified ([known
@@ -2982,7 +2982,7 @@ variables in the workload container instead of an `Instrumentation` custom resou
   is upgraded and shared-endpoint trace delivery is verified.
 - **Orchestrion integrations:** `orchestrion pin` imports `github.com/DataDog/dd-trace-go/orchestrion/all/v2` in
   `orchestrion.tool.go`, which instruments every supported library. With a web framework, both `net/http` and the
-  framework then create a server span for each request, for example `net/http` and `gin-gonic/gin`, and the APM trace
+  framework then create a server span for each request, for example `net/http` and `gin-gonic/gin`, and the APM RED
   metrics count each request twice. Import only the integrations the application needs, next to
   `github.com/DataDog/dd-trace-go/v2/orchestrion` and `github.com/DataDog/dd-trace-go/v2/ddtrace/tracer`, such as
   `github.com/DataDog/dd-trace-go/contrib/gin-gonic/gin/v2` and `github.com/DataDog/dd-trace-go/contrib/database/sql/v2`,
@@ -4581,7 +4581,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
 - **The APM settings of the Datadog Agent:** the `DD_APM_*` settings of the Datadog Agent configure the Datadog Agent's
   trace agent that receives the traces of the Datadog SDKs on port 8126, for example `DD_APM_IGNORE_RESOURCES`,
   `DD_APM_COMPUTE_STATS_BY_SPAN_KIND`, `DD_APM_PEER_TAGS_AGGREGATION`, and `DD_APM_PEER_TAGS`. The OTLP traces of the
-  DDOT SDKs go through the OpenTelemetry Collector pipeline instead: the `datadog` connector computes their trace
+  DDOT SDKs go through the OpenTelemetry Collector pipeline instead: the `datadog` connector computes their RED
   metrics, and the `datadog` exporter sends them. Carry the settings in effect over to these components, here and in
   the DDOT Collector of [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) level 1, so that
   the migrated workloads keep the same RED metrics and the same ignored resources:
