@@ -59,9 +59,9 @@ before you apply its rules, and record each choice in the report (step 8 of
 
 | Component | Recommended | Upstream alternative | Rules |
 |---|---|---|---|
-| OpenTelemetry Collector | DDOT Collector | An upstream OpenTelemetry Collector of the user's choice. The reference configuration uses OpenTelemetry Collector Contrib (`otel/opentelemetry-collector-contrib`). The user can also build their own with the [OpenTelemetry Collector Builder (OCB)][otel-ocb], with the components of the configuration, such as the `otlp_http` exporter and the `span_metrics` connector of [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) | [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) |
+| OpenTelemetry Collector | DDOT Collector | An upstream OpenTelemetry Collector of the user's choice. The reference configuration uses OpenTelemetry Collector Contrib (`otel/opentelemetry-collector-contrib`). The user can also build their own with the [OpenTelemetry Collector Builder (OCB)][otel-ocb], with the components of the configuration, such as the `otlp_http` exporter and the `span_metrics` connector of [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling) | [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) |
 | SDK of each workload | DDOT SDK | Upstream OpenTelemetry SDK, injected with the OpenTelemetry Operator's images or installed in the image | DDOT: [S-01](#s-01-enable-the-ddot-sdks), [O-01](#o-01-use-the-ddot-sdk-images-in-the-instrumentation-custom-resource). Upstream: [S-14](#s-14-configure-the-upstream-opentelemetry-sdks), [O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource), [O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go) |
-| Export to Datadog | Follows the OpenTelemetry Collector. With the DDOT Collector: the Datadog exporter and the Datadog connector | With an upstream OpenTelemetry Collector: the OTLP HTTP exporter to Datadog's OTLP intake and the `span_metrics` connector | DDOT Collector: [C-01](#c-01-export-to-datadog-with-the-datadog-exporter), [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling). Upstream OpenTelemetry Collector: [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter), [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) |
+| Export to Datadog | Follows the OpenTelemetry Collector. With the DDOT Collector: the Datadog exporter and the Datadog connector | With an upstream OpenTelemetry Collector: the OTLP HTTP exporter to Datadog's OTLP intake and the `span_metrics` connector | DDOT Collector: [C-01](#c-01-export-to-datadog-with-the-datadog-exporter), [C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling). Upstream OpenTelemetry Collector: [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter), [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling) |
 | Datadog Agent | Deployed next to the OpenTelemetry setup, whatever the other choices. It's needed when a workload runs a DDOT SDK feature that uses it or a Datadog SDK, or when the user needs the Kubernetes events or a Datadog Agent feature, such as Universal Service Monitoring | None, when the user or a policy excludes it | [S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent), [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors) to A-06 |
 
 One Kubernetes cluster can mix the choices. Typically, the workloads run DDOT SDKs in the languages that have one, such
@@ -73,8 +73,11 @@ OpenTelemetry SDK in the image for the languages that the OpenTelemetry Operator
 ([S-14](#s-14-configure-the-upstream-opentelemetry-sdks)).
 
 The export follows the OpenTelemetry Collector, whatever the SDKs. Each exporter goes with its own connector, which
-computes the APM trace metrics: the Datadog connector only with the Datadog exporter, and the `span_metrics` connector
-only with the OTLP HTTP exporter. The other pairings produce no APM trace metrics ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)). Change an exporter and its
+computes the APM RED metrics: the request rate, error rate, and duration of each service and operation. The Datadog
+documentation calls them [trace metrics][dd-trace-metrics], and their names start with `trace.`. Use the Datadog
+connector only with the Datadog exporter, and the `span_metrics` connector only with the OTLP HTTP exporter. The other
+pairings produce no APM RED metrics
+([C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)). Change an exporter and its
 connector together.
 
 **Reference configurations.** The [`install` script][install] installs one of two combinations. Adapt the result
@@ -95,7 +98,7 @@ when no workload needs a Datadog Agent. For DDOT SDKs with an upstream OpenTelem
 `DD_INSTALL_FLOW=ddot` too, then set the image of the upstream OpenTelemetry Collector
 ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)) and replace the export with
 [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
-[C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling).
+[C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling).
 
 **How to choose:**
 
@@ -103,7 +106,7 @@ when no workload needs a Datadog Agent. For DDOT SDKs with an upstream OpenTelem
   listed below available without a later migration. Moving between the DDOT Collector and an upstream OpenTelemetry
   Collector changes the image and replaces the export: the Datadog exporter and the Datadog connector with the DDOT
   Collector, [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
-  [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) with an upstream
+  [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling) with an upstream
   OpenTelemetry Collector ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)).
 - Choose the upstream component when the user asks for it, or when an upstream-only policy of the user covers it. A
   policy can cover the SDKs only, the OpenTelemetry Collector only, or both: choose upstream only for the components
@@ -134,8 +137,8 @@ answer's consequence. Answer the questions that the repository and the cluster a
 
 | Question | When the answer is yes |
 |---|---|
-| Is the Datadog site `app.ddog-gov.com` or `us2.ddog-gov.com`? | DDOT Collector, with the Datadog exporter and the Datadog connector ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter), [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)). Datadog's OTLP intake isn't available on these sites ([Datadog OpenTelemetry Collector setup][dd-collector-setup]), so [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) don't apply. With an upstream OpenTelemetry Collector, use the Datadog exporter and the Datadog connector of OpenTelemetry Collector Contrib, or include them in a custom build |
-| Do you have an upstream-only policy, which allows only the versions of the OpenTelemetry components that the OpenTelemetry project produces, and excludes the versions that vendors produce, such as DDOT? | Ask which components the policy covers: the SDKs, the OpenTelemetry Collector, or both. Choose upstream only for the components that it covers, and recommend DDOT for the others: DDOT SDKs with an upstream OpenTelemetry Collector, or upstream OpenTelemetry SDKs with the DDOT Collector. For the OpenTelemetry Collector: an upstream OpenTelemetry Collector, such as OpenTelemetry Collector Contrib, exporting with [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling). For the SDKs: upstream OpenTelemetry SDKs, after telling the user which Datadog features the workloads lose (the list below) |
+| Is the Datadog site `app.ddog-gov.com` or `us2.ddog-gov.com`? | DDOT Collector, with the Datadog exporter and the Datadog connector ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter), [C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)). Datadog's OTLP intake isn't available on these sites ([Datadog OpenTelemetry Collector setup][dd-collector-setup]), so [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling) don't apply. With an upstream OpenTelemetry Collector, use the Datadog exporter and the Datadog connector of OpenTelemetry Collector Contrib, or include them in a custom build |
+| Do you have an upstream-only policy, which allows only the versions of the OpenTelemetry components that the OpenTelemetry project produces, and excludes the versions that vendors produce, such as DDOT? | Ask which components the policy covers: the SDKs, the OpenTelemetry Collector, or both. Choose upstream only for the components that it covers, and recommend DDOT for the others: DDOT SDKs with an upstream OpenTelemetry Collector, or upstream OpenTelemetry SDKs with the DDOT Collector. For the OpenTelemetry Collector: an upstream OpenTelemetry Collector, such as OpenTelemetry Collector Contrib, exporting with [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling). For the SDKs: upstream OpenTelemetry SDKs, after telling the user which Datadog features the workloads lose (the list below) |
 | Does a policy exclude the vendor components outside OpenTelemetry, such as the Datadog Agent and the Datadog Operator? | DDOT Collector and DDOT SDKs, without a Datadog Agent. The DDOT SDK features that use Remote Configuration, the Continuous Profiler, and Data Streams Monitoring stop. App and API Protection, Code Security IAST, and SQL query-level Database Monitoring correlation keep working, because their data travels in the traces ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)) |
 | Does a workload use, or plan to use, a Datadog feature of the list below, such as the Continuous Profiler, App and API Protection, Database Monitoring correlation, or Live Debugger? | DDOT SDK for that workload. Upstream OpenTelemetry SDKs don't provide these features. Some of them also need a Datadog Agent ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)) |
 | Do you need the Kubernetes events in Datadog Event Management? | A Datadog Agent, whatever the SDKs. Only the Datadog Agent sends them (OTEL-3509, [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)) |
@@ -144,14 +147,14 @@ answer's consequence. Answer the questions that the repository and the cluster a
 
 Also tell the user these differences, which no question above covers:
 
-- **Data quality of the export over OTLP:** the mapping of the `span_metrics` connector to the APM trace metrics isn't
+- **Data quality of the export over OTLP:** the mapping of the `span_metrics` connector to the APM RED metrics isn't
   documented by Datadog, and the logs that reach the OTLP intake get no host ([known gaps](#known-gaps)). The Datadog
-  connector computes the trace metrics for the Datadog exporter
-  ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
+  connector computes the RED metrics for the Datadog exporter
+  ([C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)).
 - **Maturity:** the DDOT Collector is in Public Preview, and DDOT SDKs are in Preview. Switching between the DDOT
   Collector and an upstream OpenTelemetry Collector changes the image and replaces the export with
   [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
-  [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling), or back
+  [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling), or back
   ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)).
 - **Footprint:** the Datadog Agent is optional, and recommended. With it, the reference DDOT installation adds the
   Datadog Operator, the Datadog Agent DaemonSet, and the Datadog Cluster Agent to the OpenTelemetry Operator and the
@@ -170,9 +173,9 @@ in the report.
 
 **What the upstream OpenTelemetry SDKs don't provide.** Datadog's
 [feature compatibility table][dd-otel-compatibility-upstream], for upstream OpenTelemetry SDKs with an upstream
-OpenTelemetry Collector, marks these features as supported: distributed tracing, trace metrics, runtime metrics,
-correlated traces, metrics, and logs, span links, the infrastructure host list, Kubernetes monitoring, Cloud SIEM, and
-source code integration. It doesn't mark the following features as supported, so tell the user that the workloads
+OpenTelemetry Collector, marks these features as supported: distributed tracing, RED metrics (named "Trace Metrics"
+in the table), runtime metrics, correlated traces, metrics, and logs, span links, the infrastructure host list,
+Kubernetes monitoring, Cloud SIEM, and source code integration. It doesn't mark the following features as supported, so tell the user that the workloads
 on upstream OpenTelemetry SDKs don't get them. With DDOT SDKs, each one works without a Datadog Agent or needs one
 ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)), as marked:
 
@@ -249,7 +252,7 @@ rules to the DDOT components:
 | [Containers outside Kubernetes](#containers-outside-kubernetes) | Workloads on upstream OpenTelemetry SDKs, and the export over OTLP | Skip, as [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes): it configures the DDOT SDKs in Docker Compose. |
 | [Target architecture](#target-architecture) | The `DD_INSTALL_FLOW=upstream` reference configuration | Apply its upstream paragraph. |
 | [Chart version](#chart-version), C-03, C-04, C-06, C-08 to C-13 | Every choice | Apply. |
-| C-01, C-02 | An upstream OpenTelemetry Collector | Skip. [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) replace them, except on the `ddog-gov.com` sites. |
+| C-01, C-02 | An upstream OpenTelemetry Collector | Skip. [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling) replace them, except on the `ddog-gov.com` sites. |
 | C-07 | Every choice | Apply. The `datadog` extension is a component of OpenTelemetry Collector Contrib, and `upstream/values.yaml` keeps it. Include it in a custom build. |
 | C-14 | An upstream OpenTelemetry Collector | Apply level 1, with the image of the upstream OpenTelemetry Collector: OpenTelemetry Collector Contrib, as in `opentelemetry-operator.manager.collectorImage` of `upstream/values.yaml`, or the user's own build. Skip the fix that moves to the DDOT Collector. Levels 2 and 3 run in a Datadog Agent. When the Kubernetes cluster already runs a Datadog Agent that no workload needs, start with the "Level 1 for APM only" conflict of C-14, which is the recommended option: the OpenTelemetry Collectors receive the OTLP of the migrated workloads, and the Datadog Agent keeps collecting the pod logs and the Kubernetes and host metrics. Then move the logs and the infrastructure metrics with A-01, as separate steps. Keep the Datadog Agent, recommended, unless the user or a policy excludes it ([Datadog Agent when no workload needs it](#choose-ddot-or-upstream-opentelemetry-for-each-component)). |
 | O-01, O-02 | Workloads on upstream OpenTelemetry SDKs | Skip. [O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource) replaces them. |
@@ -508,7 +511,7 @@ when the request doesn't say
    used, an upstream OpenTelemetry Collector, such as OpenTelemetry Collector Contrib or an [OCB][otel-ocb] build, is
    the solution. It exports with
    [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
-   [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling), which this guide covers
+   [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling), which this guide covers
    on Kubernetes only. Take the image repository and tag of the DDOT Collector from
    `opentelemetry-operator.manager.collectorImage` in [`values.yaml`][values], its `repository` and `tag`, for example
    `datadog/ddot-collector:7.86.0`.
@@ -525,7 +528,7 @@ export change ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kub
 
 - the OpenTelemetry Collector rules that don't depend on Kubernetes:
   [C-01](#c-01-export-to-datadog-with-the-datadog-exporter) and
-  [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling) with the DDOT Collector,
+  [C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling) with the DDOT Collector,
   [C-04](#c-04-dont-stamp-the-opentelemetry-collectors-own-identity-on-incoming-telemetry),
   [C-06](#c-06-convert-cumulative-metrics-to-delta),
   [C-07](#c-07-report-the-opentelemetry-collectors-to-fleet-automation-with-the-datadog-extension),
@@ -796,9 +799,9 @@ Signal-specific endpoints override the shared endpoint. For OTLP/HTTP, include t
 
 The destination pipeline depends on the deployment. This repository's reference configurations export with the Datadog
 exporter from the DDOT Collector ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter),
-[C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)), and with the OTLP HTTP exporter
+[C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)), and with the OTLP HTTP exporter
 from an upstream OpenTelemetry Collector ([C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter),
-[C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)). Preserve intentional
+[C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)). Preserve intentional
 secondary exporters and custom routing, and verify that no path sends a second copy of the same signal. Preserve a
 compatible existing export path instead of replacing it only to match this repository. For a new OpenTelemetry Collector
 deployment, choose where it runs with [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) on
@@ -1585,9 +1588,9 @@ With the upstream OpenTelemetry Collector Contrib and upstream OpenTelemetry SDK
 
 - **OpenTelemetry Collectors** run the upstream OpenTelemetry Collector Contrib image, with the same `daemon` and
   `cluster` roles. They export to Datadog's OTLP intake
-  ([C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter)), and compute the APM trace metrics with
+  ([C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter)), and compute the APM RED metrics with
   the `span_metrics` connector
-  ([C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)).
+  ([C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)).
 - **The OpenTelemetry Operator** injects the upstream OpenTelemetry SDKs with its own images
   ([O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource)), and points them at the
   `daemon` OpenTelemetry Collector.
@@ -1670,12 +1673,12 @@ rollout of the OpenTelemetry Collector pods. Check these behaviors again when th
   too. Write the exporter type of an OTLP/HTTP exporter, such as one to Jaeger, as `otlp_http`: `otlphttp` is
   its deprecated alias ([OTLP/HTTP exporter][otel-otlphttp-exporter]).
 
-### C-02: Compute APM trace metrics with the Datadog connector, before any sampling
+### C-02: Compute APM RED metrics with the Datadog connector, before any sampling
 
 - **Target:** the DDOT Collector, with the Datadog exporter of C-01. An upstream OpenTelemetry Collector computes the
-  APM trace metrics with [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) instead, except on the `ddog-gov.com` sites.
+  APM RED metrics with [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling) instead, except on the `ddog-gov.com` sites.
 - **Requirement:** the traces received from the applications go through the `datadog` connector, which computes the APM
-  trace metrics, then to a second traces pipeline that exports them. The connector also feeds the `metrics` pipeline.
+  RED metrics, then to a second traces pipeline that exports them. The connector also feeds the `metrics` pipeline.
 - **Why:** the connector must see 100% of the traces for the APM metrics (requests, errors, latency) to be accurate.
 - **Fix:**
 
@@ -1704,45 +1707,45 @@ rollout of the OpenTelemetry Collector pods. Check these behaviors again when th
   Collector and the bundled DDOT Collector. The Datadog SDKs that export traces over OTLP don't get the sampling rates
   of the Datadog Agent, which come in its responses to the traces sent to port 8126, and can keep all the traces
   ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)): add the sampling processors here when the ingested volume
-  must stay limited. Whether the connector scales the trace metrics for a sampling decision made by a Datadog SDK at the
+  must stay limited. Whether the connector scales the RED metrics for a sampling decision made by a Datadog SDK at the
   root of the trace isn't verified ([known gaps](#known-gaps)).
 - **Conflicts:** remove `traces.span_name_as_resource_name: true` from an existing `datadog` connector configuration.
-  With it, the connector names the trace metrics of the spans that have no `operation.name` attribute after their span
-  name, while Datadog shows these spans with operation names such as `http.server.request`. The trace metrics and the
-  spans then don't match, and the number of trace metric names grows with the URL paths and the database queries. For
+  With it, the connector names the RED metrics of the spans that have no `operation.name` attribute after their span
+  name, while Datadog shows these spans with operation names such as `http.server.request`. The RED metrics and the
+  spans then don't match, and the number of RED metric names grows with the URL paths and the database queries. For
   example, through the DDOT Collector bundled in Datadog Agent 7.86.0: `trace.GET_v1_shipping_modes.hits` for a Go
   HTTP server, `trace.GET_coupons.hits` for Django, and
   `trace.SELECT_MigrationId_ProductVersion_FROM_EFMigrationsHistory_ORDER_BY_MigrationId.hits` for a .NET database
-  query. Without it, the trace metrics have the operation names, such as `trace.http.server.request.hits`. The DDOT
+  query. Without it, the RED metrics have the operation names, such as `trace.http.server.request.hits`. The DDOT
   SDK Java agent sets `operation.name`, so the setting only affects the other DDOT SDKs and the upstream OpenTelemetry
   SDKs.
 - **Pair each connector with its exporter.** Every metrics pipeline that receives from the `datadog` connector must
   export to Datadog with the `datadog` exporter. The upstream `span_metrics` connector (formerly `spanmetrics`) only
-  produces APM trace metrics when its metrics go to Datadog's OTLP intake through the OTLP HTTP exporter. This applies
+  produces APM RED metrics when its metrics go to Datadog's OTLP intake through the OTLP HTTP exporter. This applies
   to the upstream OpenTelemetry Collector and to the DDOT Collector alike:
 
   | Connector | Exporter to Datadog | Result |
   |---|---|---|
-  | `datadog` connector | `datadog` exporter | APM trace metrics (`trace.*`), included in APM. With the DDOT Collector (C-01, this rule) |
-  | `span_metrics` connector | OTLP HTTP exporter, to `https://otlp.<DD_SITE>` | APM trace metrics (`trace.*`), included in APM. With an upstream OpenTelemetry Collector (C-15, C-16) |
-  | `span_metrics` connector | `datadog` exporter | **Never:** the span metrics (`traces.span.metrics.*`) are charged as custom metrics, and no APM trace metrics are produced |
-  | `datadog` connector | OTLP HTTP exporter | **Never:** no APM trace metrics, because only the `datadog` exporter handles the connector's output |
+  | `datadog` connector | `datadog` exporter | APM RED metrics (`trace.*`), included in APM. With the DDOT Collector (C-01, this rule) |
+  | `span_metrics` connector | OTLP HTTP exporter, to `https://otlp.<DD_SITE>` | APM RED metrics (`trace.*`), included in APM. With an upstream OpenTelemetry Collector (C-15, C-16) |
+  | `span_metrics` connector | `datadog` exporter | **Never:** the span metrics (`traces.span.metrics.*`) are charged as custom metrics, and no APM RED metrics are produced |
+  | `datadog` connector | OTLP HTTP exporter | **Never:** no APM RED metrics, because only the `datadog` exporter handles the connector's output |
 
 - **Conflicts:** when the existing configuration has a `span_metrics` connector, check where its metrics go:
   - **To Datadog through the `datadog` exporter:** remove that path, because it bills custom metrics and doesn't feed
     APM. With the DDOT Collector, the `datadog` connector of this rule replaces it. With an upstream OpenTelemetry
-    Collector, export the connector's metrics with the OTLP HTTP exporter instead ([C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)). Before the change, list
+    Collector, export the connector's metrics with the OTLP HTTP exporter instead ([C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)). Before the change, list
     the dashboards and monitors that query `traces.span.metrics.*` and tell the user: they move to the `trace.*`
     metrics.
-  - **To Datadog through the OTLP HTTP exporter:** it already produces the APM trace metrics. With an upstream
-    OpenTelemetry Collector, keep it, and apply [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) instead of this rule. With the DDOT Collector, replace it with
+  - **To Datadog through the OTLP HTTP exporter:** it already produces the APM RED metrics. With an upstream
+    OpenTelemetry Collector, keep it, and apply [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling) instead of this rule. With the DDOT Collector, replace it with
     the `datadog` connector of this rule and the `datadog` exporter, in the same change (step 4 of the fix of
-    [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)). Never run both connectors on the same spans, because the trace metrics would be counted twice. Tell the
+    [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)). Never run both connectors on the same spans, because the RED metrics would be counted twice. Tell the
     user which option you chose.
   - **To another observability backend only**, for example through a Prometheus exporter: keep it.
 - **Conflicts:** remove the `compute_stats=true` header from an OTLP HTTP exporter that sends the traces to Datadog
-  once the `datadog` connector computes the trace metrics, or they're counted twice.
-- **Conflicts:** when a DDOT SDK computes the APM trace metrics itself, it writes the `_dd.stats_computed=true`
+  once the `datadog` connector computes the RED metrics, or they're counted twice.
+- **Conflicts:** when a DDOT SDK computes the APM RED metrics itself, it writes the `_dd.stats_computed=true`
   resource attribute on its OTLP traces, so that the `datadog` connector doesn't count the same requests again. The
   connector honors it from the DDOT Collector and the bundled DDOT Collector 7.84.0, and from the upstream OpenTelemetry
   Collector Contrib v0.165.0 ([datadog-agent#54280](https://github.com/DataDog/datadog-agent/pull/54280)). With an older
@@ -2438,7 +2441,7 @@ outside Kubernetes: see
      [OpenTelemetry Collector Helm chart][otel-collector-chart], otherwise with your own deployment mechanism. When
      the DDOT Collector can't be used, an upstream OpenTelemetry Collector, deployed the same way, is the solution:
      OpenTelemetry Collector Contrib, or a build of the user's own with the
-     [OpenTelemetry Collector Builder (OCB)][otel-ocb]. It exports with [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) instead of C-01 and C-02. With the OpenTelemetry Kube Stack Helm chart, this level deploys the OpenTelemetry Operator, with
+     [OpenTelemetry Collector Builder (OCB)][otel-ocb]. It exports with [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling) instead of C-01 and C-02. With the OpenTelemetry Kube Stack Helm chart, this level deploys the OpenTelemetry Operator, with
      its custom resource definitions and its admission webhook, which needs [cert-manager][cert-manager] when it isn't
      installed already, and the DDOT Collectors from the chart's values. It also needs a `datadog-secret` Secret with
      the Datadog API key in their namespace ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter)). Tell the user
@@ -2491,10 +2494,10 @@ outside Kubernetes: see
      Otherwise, the Datadog exporter of that OpenTelemetry Collector has no API key. Render the chart and check the
      `env` of each `OpenTelemetryCollector`.
   4. **The export to Datadog.** An upstream configuration that exports to Datadog's OTLP intake, with an `otlp_http`
-     exporter to `https://otlp.<site>`, and computes the APM trace metrics with the `span_metrics` connector, moves to
+     exporter to `https://otlp.<site>`, and computes the APM RED metrics with the `span_metrics` connector, moves to
      the Datadog exporter ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter)) and the Datadog connector
-     ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)). Replace them, don't
-     add the Datadog components next to them: otherwise, every signal and every APM trace metric reaches Datadog
+     ([C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)). Replace them, don't
+     add the Datadog components next to them: otherwise, every signal and every APM RED metric reaches Datadog
      twice. Keep the exporters to other observability backends.
   5. **The rollout.** The OpenTelemetry Operator reconciles the `OpenTelemetryCollector` resources after
      `helm upgrade --wait` returns, so wait for the new OpenTelemetry Collector pods before checking the OTLP endpoint
@@ -2506,7 +2509,7 @@ outside Kubernetes: see
      ```
 
   The DDOT Collector is in Public Preview. Moving back to an upstream OpenTelemetry Collector reverts steps 1 and 2,
-  and replaces the Datadog exporter and the Datadog connector with [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling), in the same change. The
+  and replaces the Datadog exporter and the Datadog connector with [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling), in the same change. The
   Datadog exporter and the Datadog connector are also components of OpenTelemetry Collector Contrib, so they keep
   working there until the user approves that replacement (conflicts of C-15).
 - **Conflicts:**
@@ -2613,10 +2616,10 @@ outside Kubernetes: see
   read from a Kubernetes Secret, and the `dd-otel-metric-config` header. Every pipeline that exports to Datadog uses
   it.
 - **Requirement: pair it with the `span_metrics` connector, never with the Datadog connector.** The `span_metrics`
-  connector computes the APM trace metrics for this exporter
-  ([C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)). The Datadog
+  connector computes the APM RED metrics for this exporter
+  ([C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)). The Datadog
   connector only works with the Datadog exporter: through the OTLP HTTP exporter, its output produces no APM trace
-  metrics (the connector and exporter table of [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
+  metrics (the connector and exporter table of [C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)).
 - **Fix:** from `defaultCRConfig.env` and `defaultCRConfig.config.exporters.otlp_http` in `upstream/values.yaml`:
 
   ```yaml
@@ -2667,12 +2670,12 @@ outside Kubernetes: see
   `k8s.node.name` ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs),
   [hostname tagging over OTLP][dd-otlp-hostname-tagging]).
 - **Conflicts:** when an upstream OpenTelemetry Collector already exports to Datadog with the Datadog exporter and
-  the Datadog connector, it produces the APM trace metrics: both are components of OpenTelemetry Collector Contrib,
+  the Datadog connector, it produces the APM RED metrics: both are components of OpenTelemetry Collector Contrib,
   and Datadog doesn't require existing configurations to move
   ([Datadog exporter][dd-datadog-exporter]). Recommend this rule and C-16 to the user. Until the user approves, keep
   the pair, apply C-01 and C-02, and report it. With the user's approval, replace the exporter and its connector in
-  the same change: with both pairs, every signal and every APM trace metric reaches Datadog twice, and with one
-  component of each pair, no APM trace metrics are produced. While a Datadog Agent runs on the same nodes, set
+  the same change: with both pairs, every signal and every APM RED metric reaches Datadog twice, and with one
+  component of each pair, no APM RED metrics are produced. While a Datadog Agent runs on the same nodes, set
   `host_metadata.enabled: false` on a kept `datadog` exporter of the `daemon` OpenTelemetry Collector: otherwise, it
   reports the node as a second host, next to the Datadog Agent's
   (`examples/export-to-datadog-jaeger-and-prometheus/values.yaml`).
@@ -2682,16 +2685,16 @@ outside Kubernetes: see
 - **Conflicts:** keep the user's other exporters next to it, for example to export to another observability backend
   too.
 
-### C-16: Compute APM trace metrics with the span metrics connector, before any sampling
+### C-16: Compute APM RED metrics with the span metrics connector, before any sampling
 
 - **Target:** an upstream OpenTelemetry Collector, with the OTLP HTTP exporter of
   [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter). It replaces
-  [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling).
+  [C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling).
 - **Requirement:** the traces received from the applications go to a `forward` connector and to the `span_metrics`
   connector. A second traces pipeline receives from `forward` and exports the traces. A `metrics/span_metrics`
   pipeline exports the metrics of the `span_metrics` connector to Datadog's OTLP intake, with the exporter of
   [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter).
-- **Why:** Datadog doesn't compute trace metrics for the traces sent to the OTLP traces intake by default. Datadog
+- **Why:** Datadog doesn't compute RED metrics for the traces sent to the OTLP traces intake by default. Datadog
   recommends the `span_metrics` connector as their source, before any sampling processor, so that it counts every
   span ([trace metrics][dd-otel-trace-metrics]). These metrics feed the Software Catalog, the service page, and the
   resource page ([span metrics connector][dd-span-metrics-connector]).
@@ -2773,10 +2776,10 @@ outside Kubernetes: see
 - **Conflicts:** move any existing `tail_sampling` or `probabilistic_sampler` processor from the `traces` pipeline to
   `traces/sampling`. When the SDKs sample the traces, the connector only counts the sampled ones: keep the
   `parentbased_always_on` sampler of [O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector).
-- **Conflicts:** compute the trace metrics from one source only. With the `span_metrics` connector, remove the
+- **Conflicts:** compute the RED metrics from one source only. With the `span_metrics` connector, remove the
   `compute_stats` header from the exporters that send traces to Datadog, don't set `instrumentation_metrics_calc` in
   the `dd-otel-metric-config` header, and don't run the Datadog connector on the same spans. Otherwise, Datadog
-  computes the trace metrics from both sources ([trace metrics][dd-otel-trace-metrics],
+  computes the RED metrics from both sources ([trace metrics][dd-otel-trace-metrics],
   [Datadog OpenTelemetry Collector setup][dd-collector-setup]).
 - **Conflicts:** when a workload that keeps a Datadog SDK calls a migrated workload, the Datadog SDK makes the head
   sampling decision of the trace, and sends it in the `traceparent` header. By default, the Datadog SDKs keep the traces at
@@ -2784,7 +2787,7 @@ outside Kubernetes: see
   Agent's node ([ingestion mechanisms][dd-ingestion-mechanisms]). The upstream
   SDK of the migrated workload follows that decision with `parentbased_always_on`
   ([O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector)), and doesn't record the spans of the dropped
-  traces. The `span_metrics` connector then counts only the kept requests, and the trace metrics of the migrated
+  traces. The `span_metrics` connector then counts only the kept requests, and the RED metrics of the migrated
   workload are too low. The Datadog Agent still counts all the requests of the workloads that keep a Datadog SDK.
   Observed on 2026-12-14, with an nginx `service-proxy` with the Datadog module at the root of the traces: the
   hits of the three migrated services dropped by half or more after the migration, while `trace.nginx.request.hits`
@@ -2798,30 +2801,30 @@ outside Kubernetes: see
      `http` block of the nginx configuration ([nginx-datadog configuration][nginx-datadog-sample-rate]). The rate
      limit of the Datadog SDKs, `DD_TRACE_RATE_LIMIT`, still applies: 100 traces per second per service instance by
      default. This raises the volume of ingested spans from these workloads: tell the user.
-  3. **Accept the lower trace metrics** of the migrated workloads, and report them as undercounted.
+  3. **Accept the lower RED metrics** of the migrated workloads, and report them as undercounted.
 
   The recommended option is the first one that applies. Report the choice. Don't set `always_on` in the migrated
   workload to work around it: it would export the spans of the traces that the root drops, as traces without their
   root span.
 - **Conflicts:** with a gateway OpenTelemetry Collector, run the connector in each OpenTelemetry Collector that
-  receives the unsampled spans. A gateway that receives already sampled spans undercounts the trace metrics
+  receives the unsampled spans. A gateway that receives already sampled spans undercounts the RED metrics
   ([trace metrics][dd-otel-trace-metrics]).
 - **Conflicts:** when the existing configuration has a `span_metrics` connector, check where its metrics go, as in the
   connector and exporter table of
-  [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling):
-  - **To Datadog through the `datadog` exporter:** this path produces custom metrics, and no APM trace metrics. Export
+  [C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling):
+  - **To Datadog through the `datadog` exporter:** this path produces custom metrics, and no APM RED metrics. Export
     the `metrics/span_metrics` pipeline with the OTLP HTTP exporter instead. Before the change, list the dashboards
     and monitors that query `traces.span.metrics.*`, and tell the user.
   - **To Datadog through the OTLP HTTP exporter:** keep it, with the dimensions above.
   - **To another observability backend only**, for example through a Prometheus exporter: keep it, and add a second
     connector for Datadog, such as `span_metrics/datadog`, with the dimensions above.
-- **Verify:** after the first traces arrive, query the trace metrics of each migrated service, for example
+- **Verify:** after the first traces arrive, query the RED metrics of each migrated service, for example
   `sum:trace.http.server.request.hits{env:<env>} by {service}.as_count()`, and open its service page in Datadog APM.
   Datadog names these metrics after the operation names it derives from the OpenTelemetry semantic conventions, such
   as `trace.http.server.request.hits` for HTTP server spans. Observed on 2026-12-14 with upstream OpenTelemetry Collector Contrib 0.166.0,
   the upstream SDKs of Java, Node.js, Python, and Go, and `datadoghq.eu`, in two dry runs. The spans of kind
   `INTERNAL` got the operation name `Internal`. The Datadog documentation doesn't describe this mapping
-  ([known gaps](#known-gaps)). Compare the hits with the trace metrics of the workload before the migration, over
+  ([known gaps](#known-gaps)). Compare the hits with the RED metrics of the workload before the migration, over
   the same traffic: a lower count after the migration is the sign of the sampling conflict above.
 
 ## OpenTelemetry Operator and `Instrumentation` rules
@@ -2898,7 +2901,7 @@ variables in the workload container instead of an `Instrumentation` custom resou
   `http://<helm-release-name>-daemon-collector.<namespace>.svc.cluster.local:4318`. This Service must be node-local
   ([C-13](#c-13-keep-the-daemon-opentelemetry-collectors-service-node-local)).
 - **Requirement:** `spec.sampler.type: parentbased_always_on` and `spec.propagators: [tracecontext, baggage]`. Sample
-  in the OpenTelemetry Collector instead ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
+  in the OpenTelemetry Collector instead ([C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)).
   During a migration from the Datadog SDKs, check that the workloads that still run Datadog SDKs propagate
   `tracecontext` ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
 - **Conflicts:** if the user samples in the SDKs on purpose, keep their sampler and say so in the report: the APM trace
@@ -2907,8 +2910,8 @@ variables in the workload container instead of an `Instrumentation` custom resou
   workload, and `parentbased_always_on` also follows the sampling decision of the caller. With the `span_metrics`
   connector of an upstream OpenTelemetry Collector, when the caller keeps a Datadog SDK, that decision lowers the trace
   metrics: apply the sampling conflict of
-  [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling). With the Datadog
-  connector of the DDOT Collector, the effect of that decision on the trace metrics isn't verified ([known
+  [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling). With the Datadog
+  connector of the DDOT Collector, the effect of that decision on the RED metrics isn't verified ([known
   gaps](#known-gaps)).
 - **Conflicts:** the notes that the OpenTelemetry Kube Stack Helm chart prints after an installation also list the
   OTLP endpoint of the `cluster` OpenTelemetry Collector for the SDKs configured manually. Use the `daemon`
@@ -3237,8 +3240,8 @@ environment when the SDK is installed and configured manually.
 - **Why:** together, these settings enable OpenTelemetry semantics and OTLP export for the signals supported by the
   selected SDK. `DD_TRACE_OTEL_ENABLED=true` alone does not switch trace export from the Datadog protocol to OTLP.
   `OTEL_TRACES_SPAN_METRICS_ENABLED=false` stops the SDK from computing span stats, so the Datadog connector of the
-  OpenTelemetry Collector computes the APM trace metrics of every service
-  ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
+  OpenTelemetry Collector computes the APM RED metrics of every service
+  ([C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)).
 - **Fix:** merge the variables from `instrumentation.env` in [`values.yaml`][values], preserving other list entries.
   Enable traces, metrics, and logs. Install the packages required by the selected SDK for those signals, from the
   [OpenTelemetry API support][dd-otel-api] page. For example, the DDOT SDK for Python needs the `opentelemetry-sdk`
@@ -3557,7 +3560,7 @@ FIXME check in the source code of the DDOT SDKs for .NET and Node.js the names o
 `dotnet.process.memory.working_set` for .NET,
 and verify their delivery in Datadog, as for Java. The sampling
 behavior of the five DDOT SDKs is in [S-13](#s-13-migrate-workloads-from-the-datadog-sdks). Still to check: whether
-the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales the trace metrics with the `th` value.
+the `datadog` connector of the upstream OpenTelemetry Collector Contrib scales the RED metrics with the `th` value.
 APMAPI-2883 tracks the remaining .NET sampling verification.
 
 ### S-08: Configure the SDKs of workloads without the OpenTelemetry Operator
@@ -3584,8 +3587,8 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   - **DDOT SDK configuration**, only for the DDOT SDKs: their activation settings
     ([S-01](#s-01-enable-the-ddot-sdks)), the Datadog Agent host
     ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)), and `OTEL_TRACES_SPAN_METRICS_ENABLED=false`, which
-    leaves the computation of the APM trace metrics to the Datadog connector of the OpenTelemetry Collector
-    ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)). To also enable optional Datadog features, such as
+    leaves the computation of the APM RED metrics to the Datadog connector of the OpenTelemetry Collector
+    ([C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)). To also enable optional Datadog features, such as
     Dynamic Instrumentation, Database Monitoring, Data Streams Monitoring, App & API Protection, and Code Security,
     add their variables to this group ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
 
@@ -3949,7 +3952,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   | OpenTelemetry Metrics API                                                     | 1.61.0                          |
   | OpenTelemetry Logs API, with `opentelemetry-api` 1.27.0 or later              | 1.62.0                          |
   | JVM runtime metrics over OTLP                                                 | 1.63.0                          |
-  | Sampling probability in OTLP spans, for the trace metrics                     | 1.67.0                          |
+  | Sampling probability in OTLP spans, for the RED metrics                     | 1.67.0                          |
   | OpenTelemetry semantic conventions of HTTP, `DD_TRACE_OTEL_SEMANTICS_ENABLED` | 1.68.0                          |
   | Metrics shutdown in short-lived processes                                     | 1.68.0                          |
 
@@ -4555,7 +4558,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   | Rule                                                            | With the bundled DDOT Collector                                                                                                                                                              |
   |-----------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
   | [C-01](#c-01-export-to-datadog-with-the-datadog-exporter)       | Already in the default configuration.                                                                                                                                                        |
-  | [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling) | Already met while nothing samples the traces. The SDKs keep all the traces without the Datadog Agent's sampling rates (S-13): to sample, split the `traces` pipeline as C-02 does.                                                              |
+  | [C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling) | Already met while nothing samples the traces. The SDKs keep all the traces without the Datadog Agent's sampling rates (S-13): to sample, split the `traces` pipeline as C-02 does.                                                              |
   | [C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs) | Add `k8s_attributes`, with the three changes above.                                                                                                            |
   | [C-04](#c-04-dont-stamp-the-opentelemetry-collectors-own-identity-on-incoming-telemetry) | Only when you add a `resource_detection` processor.                                                                                                  |
   | [C-06](#c-06-convert-cumulative-metrics-to-delta)               | From Datadog Agent 7.83.0, the converter adds `cumulativetodelta`. Before 7.83.0, add it when the SDKs export cumulative metrics. The converter never adds `delta_to_rate`: add it as C-06 says. |
@@ -4575,7 +4578,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   DDOT SDKs go through the OpenTelemetry Collector pipeline instead: the `datadog` connector computes their trace
   metrics, and the `datadog` exporter sends them. Carry the settings in effect over to these components, here and in
   the DDOT Collector of [C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) level 1, so that
-  the migrated workloads keep the same trace metrics and the same ignored resources:
+  the migrated workloads keep the same RED metrics and the same ignored resources:
 
   | Datadog Agent setting                | OpenTelemetry Collector setting                                        |
   |--------------------------------------|------------------------------------------------------------------------|
@@ -4739,7 +4742,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     observed with `dd-java-agent` 1.69.1, through the DDOT Collector 7.86.0, on Kubernetes and in Docker Compose
     (2026-12-14), with `servlet.request`, `spring.handler`, `netty.request`, `okhttp.request`, `aws.http`,
     `postgresql.query`, and `amqp.command` ([retail store dry run snapshot][retail-store-compose-apm]). In Python and Node.js, some HTTP spans take OpenTelemetry
-    operation names instead, and so do their trace metrics. For example, with `ddtrace` 4.17.2 and `dd-trace` 6.23.0:
+    operation names instead, and so do their RED metrics. For example, with `ddtrace` 4.17.2 and `dd-trace` 6.23.0:
     - Python: the `flask.request` spans become `http.server.request`, and `trace.flask.request.hits` becomes
       `trace.http.server.request.hits`. The PostgreSQL spans of `psycopg`, `postgres.query` with the Datadog SDK,
       become `postgresql.query`, the operation name that the DDOT SDK Java agent already uses, observed with `ddtrace`
@@ -4752,7 +4755,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
       `web.request` and `next.request` with the Datadog SDK. Both become `http.server.request`, so
       `trace.http.server.request.hits` counts each request twice, where `trace.web.request.hits` and
       `trace.next.request.hits` each counted it once. Observed with `dd-trace` 6.23.0 and Next.js. To count the
-      requests, filter the trace metric on the resource names of one of the two spans;
+      requests, filter the RED metric on the resource names of one of the two spans;
     - Python and Node.js: the internal spans of the frameworks, such as the Django middleware spans
       (`django.middleware`), the Flask spans other than `flask.request` (`flask.dispatch_request`,
       `flask.preprocess_request`, `flask.process_response`, ...), the Express middleware spans
@@ -4770,12 +4773,12 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
       the same DDOT Collector.
 
     In an application with services in several languages, the HTTP server spans of the same application then have
-    different operation names, and their trace metrics too: for example, `trace.servlet.request.hits` and
+    different operation names, and their RED metrics too: for example, `trace.servlet.request.hits` and
     `trace.netty.request.hits` for the Java services, and `trace.http.server.request.hits` for the Go, Node.js, Python,
     and .NET services. A dashboard or a monitor that covers all the services needs the metrics of each operation name,
     or the service page of each service. Observed with the retail store sample application on Kubernetes and in Docker
     Compose (2026-12-14), with `dd-java-agent` 1.69.1, `dd-trace` 6.23.0, and the upstream OpenTelemetry SDK for Go
-    ([retail store dry run snapshot][retail-store-compose-apm], which lists the operation names and the trace metrics
+    ([retail store dry run snapshot][retail-store-compose-apm], which lists the operation names and the RED metrics
     of each service, and compares them with the Kubernetes dry runs). When you update the `dd-java-agent` version,
     check the operation names of a Java service in Datadog APM, and update this item.
 
@@ -4794,12 +4797,12 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     ([cyrille-leclerc/storedog#2][storedog-k8s-dry-run-2]). When you update the DDOT SDK for Node.js, check these
     child spans again.
 
-    These trace metric names assume a `datadog` connector without `span_name_as_resource_name`
-    ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)).
+    These RED metric names assume a `datadog` connector without `span_name_as_resource_name`
+    ([C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)).
 
     OTEL-3496 tracks these changes, their impacts, and the options
     to keep the Datadog operation names. Until then, before switching a workload in another language than Java, list
-    the monitors, SLOs, and dashboards that use its trace metrics or filter on `operation_name`, and update them with
+    the monitors, SLOs, and dashboards that use its RED metrics or filter on `operation_name`, and update them with
     the resource names below. The service name must also
     stay the same: take `service.name` from the existing `DD_SERVICE` or `tags.datadoghq.com/service` value, or from
     the service name in effect today
@@ -4876,9 +4879,9 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     sampling, so with the DDOT SDK it keeps every trace. Once traces are dropped, it depends on the SDK:
     - The DDOT SDK Java agent exports the sampled traces and the spans that the rules keep. `ddtrace` 4.17.2 and
       the .NET tracer 3.59.0 also discard rejected traces before OTLP export, retaining the spans kept by span
-      sampling rules. This applies with client-side trace metrics disabled too.
+      sampling rules. This applies with client-side RED metrics disabled too.
       APMAPI-2883 tracks the .NET sampling behavior and intended ingestion controls,
-      including validation of the resulting trace metrics.
+      including validation of the resulting RED metrics.
     - `dd-trace` and `dd-trace-go` don't export the dropped traces at all, so the spans that the rules keep never
       leave the SDK. For workloads that rely on `DD_SPAN_SAMPLING_RULES`, configure and verify an OpenTelemetry
       Collector policy that preserves the intended span retention before switching. If no equivalent policy can be
@@ -4903,8 +4906,8 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     The DDOT SDKs can also create more spans per request ([Install or reuse one SDK](#2-install-or-reuse-one-sdk)).
     Then sample in one of two places:
     - **In the OpenTelemetry Collector, after the `datadog` connector,** in the `traces/sampling` pipeline of
-      [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling). The connector sees all
-      the traces, so the APM trace metrics stay exact. This is the default recommendation, as for the workloads that
+      [C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling). The connector sees all
+      the traces, so the APM RED metrics stay exact. This is the default recommendation, as for the workloads that
       the OpenTelemetry Operator instruments ([O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector)).
       For example, a `probabilistic_sampler` processor that keeps 10% of the traces, in the values of the
       OpenTelemetry Kube Stack Helm chart. Helm replaces lists, so repeat the `receivers` and `exporters` of the
@@ -4932,9 +4935,9 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
       the sampling probability in the `th` value of the W3C `tracestate` of the exported spans: from `dd-java-agent` 1.67.0, and in `ddtrace` 4.17.2,
       `dd-trace` 6.21.0, `dd-trace-go` v2.12.0, and the .NET tracer 3.59.0. Ordinary rejected traces are discarded
       before OTLP export; span sampling retention differs as described above. The `datadog` connector scales the APM
-      trace metrics back up with this probability from Datadog Agent 7.82.0, in the bundled DDOT Collector and the
-      DDOT Collector: with earlier versions, the trace metrics only count the sampled traces. Verify the exported
-      sampling metadata and trace metrics with a known request count on the canary. The .NET investigation remains
+      RED metrics back up with this probability from Datadog Agent 7.82.0, in the bundled DDOT Collector and the
+      DDOT Collector: with earlier versions, the RED metrics only count the sampled traces. Verify the exported
+      sampling metadata and RED metrics with a known request count on the canary. The .NET investigation remains
       open in APMAPI-2883.
 
     **Existing sampling settings:** inventory `DD_TRACE_SAMPLE_RATE`, `DD_TRACE_SAMPLING_RULES`,
@@ -4945,7 +4948,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     Collector, replace SDK settings that reject traces, including application code and Remote Configuration
     overrides, with settings that export every trace. Verify this before enabling the OpenTelemetry Collector policy
     after the connector: the OpenTelemetry Collector can only retain spans that reach it, and the connector needs
-    every trace for exact APM trace metrics. Preserve the intended span retention in that policy, or report the
+    every trace for exact APM RED metrics. Preserve the intended span retention in that policy, or report the
     retention change from a probabilistic fallback, as described above.
   - **Continuous Profiler:** it keeps working in the DDOT SDKs. The profiles stay in the Datadog profile format, and
     the SDK sends them to the Datadog Agent, through `DD_AGENT_HOST`
@@ -5232,7 +5235,7 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   | Data Streams Monitoring | `DD_DATA_STREAMS_ENABLED` | No equivalent |
   | Database Monitoring correlation | `DD_DBM_PROPAGATION_MODE` | No equivalent |
   | Dynamic Instrumentation and Live Debugger | `DD_DYNAMIC_INSTRUMENTATION_ENABLED` | No equivalent |
-  | Remote Configuration, including the sampling rates of the Datadog Agent | Enabled by default with a Datadog Agent | No equivalent. Sample in `traces/sampling` of the OpenTelemetry Collector ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling) with the DDOT Collector, [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling) with an upstream OpenTelemetry Collector) |
+  | Remote Configuration, including the sampling rates of the Datadog Agent | Enabled by default with a Datadog Agent | No equivalent. Sample in `traces/sampling` of the OpenTelemetry Collector ([C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling) with the DDOT Collector, [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling) with an upstream OpenTelemetry Collector) |
   | Sampling rules | `DD_TRACE_SAMPLING_RULES`, `DD_TRACE_SAMPLE_RATE`, `DD_SPAN_SAMPLING_RULES` | `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`, or the `tail_sampling` processor of the OpenTelemetry Collector |
   | Runtime metrics | `DD_RUNTIME_METRICS_ENABLED` | OpenTelemetry runtime metrics, with other names ([S-14](#s-14-configure-the-upstream-opentelemetry-sdks)) |
   | Trace IDs in the log lines | `DD_LOGS_INJECTION` | The keys of the upstream SDK, such as `trace_id` ([S-14](#s-14-configure-the-upstream-opentelemetry-sdks)) |
@@ -5301,15 +5304,15 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   propagation][dd-otel-trace-context-propagation], [SDK environment variables][otel-sdk-env-vars]). Check that no
   workload that still runs a Datadog SDK limits `DD_TRACE_PROPAGATION_STYLE` to `datadog`. When a workload that keeps a
   Datadog SDK calls a migrated workload, also apply the sampling conflict of
-  [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling), or, with the DDOT
-  Collector, check the trace metrics as the [known gaps](#known-gaps) say.
+  [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling), or, with the DDOT
+  Collector, check the RED metrics as the [known gaps](#known-gaps) say.
 - **Check what changes for each workload, and tell the user before switching it:**
-  - **Operation names and trace metrics:** the upstream SDKs don't set the Datadog operation names, so Datadog derives
+  - **Operation names and RED metrics:** the upstream SDKs don't set the Datadog operation names, so Datadog derives
     them from the OpenTelemetry semantic conventions. For example, `trace.servlet.request.hits` of a Java service
     becomes `trace.http.server.request.hits`. From a DDOT SDK, the change hits mainly Java: the DDOT SDK Java agent
     keeps the Datadog operation names, while the DDOT SDKs for Python and Node.js already use OpenTelemetry names for
     part of their spans ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)). List the monitors, SLOs, and
-    dashboards that use the workload's trace metrics or filter on `operation_name`, as in S-13.
+    dashboards that use the workload's RED metrics or filter on `operation_name`, as in S-13.
   - **Resource names:** the upstream instrumentation of a framework can miss the route that the Datadog integration
     put in the resource name. Observed on 2026-12-14 with Next.js and the Node.js image 0.84.1: the resources
     `GET /products` and `GET /api/products` of the Datadog SDK became one resource `GET`, because the HTTP server
@@ -5509,16 +5512,16 @@ in the pods ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
 
 Report these as `blocked` when the user's setup depends on them:
 
-- **Trace metrics behind a Datadog SDK root, with the Datadog connector:** when a workload that keeps a Datadog SDK
+- **RED metrics behind a Datadog SDK root, with the Datadog connector:** when a workload that keeps a Datadog SDK
   starts a trace and calls a workload that exports to the DDOT Collector, the called workload follows the root's
   sampling decision with `parentbased_always_on` ([O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector)),
   and the Datadog connector only sees the spans of the kept traces.
-  [C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling) says that the connector scales
-  the trace metrics back up with the sampling probability in the W3C `tracestate`. Whether it does so for a decision
+  [C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling) says that the connector scales
+  the RED metrics back up with the sampling probability in the W3C `tracestate`. Whether it does so for a decision
   made by a Datadog SDK isn't verified: the Datadog SDKs write their decision in the `dd=` entry of `tracestate`. With
-  the `span_metrics` connector, the trace metrics are too low in this case
-  ([C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)). Compare the hits of
-  each called workload with its trace metrics before the migration, over the same traffic, and report them as `untested`
+  the `span_metrics` connector, the RED metrics are too low in this case
+  ([C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)). Compare the hits of
+  each called workload with its RED metrics before the migration, over the same traffic, and report them as `untested`
   until they match.
 - **App & API Protection with the DDOT SDK for Go:** App & API Protection data of the DDOT SDK for Go isn't sent to
   Datadog (OTEL-3411).
@@ -5548,13 +5551,13 @@ Report these as `blocked` when the user's setup depends on them:
   arm64 kernel.
 
 With an upstream OpenTelemetry Collector exporting to Datadog's OTLP intake
-([C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter), [C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)):
+([C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter), [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)):
 
-- **Trace metrics from the `span_metrics` connector:** the Datadog documentation doesn't describe how Datadog turns
+- **RED metrics from the `span_metrics` connector:** the Datadog documentation doesn't describe how Datadog turns
   the connector's metrics into the `trace.*` metrics, or which operation names they get
-  ([C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)). They were observed
+  ([C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)). They were observed
   in two dry runs on 2026-12-14, with the names of the semantic conventions, such as
-  `trace.http.server.request.hits`. Query the trace metrics of each migrated service, and report them as `untested`
+  `trace.http.server.request.hits`. Query the RED metrics of each migrated service, and report them as `untested`
   until you find them.
 - **Tailed log lines linked to their traces through the OTLP intake:** the JSON keys of
   [S-10](#s-10-send-each-log-line-to-datadog-once) are verified with the Datadog exporter only. Datadog's
@@ -5567,7 +5570,7 @@ With an upstream OpenTelemetry Collector exporting to Datadog's OTLP intake
   works, or export the logs over OTLP ([S-14](#s-14-configure-the-upstream-opentelemetry-sdks)).
 - **Hostname on the OTLP intake path:** Datadog documents no fallback hostname for the telemetry that reaches the OTLP
   intake without host attributes ([C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter)). On
-  2026-12-14, with upstream OpenTelemetry Collector Contrib 0.166.0 and `datadoghq.eu`, the spans, the trace metrics, and the Kubernetes and
+  2026-12-14, with upstream OpenTelemetry Collector Contrib 0.166.0 and `datadoghq.eu`, the spans, the RED metrics, and the Kubernetes and
   OpenTelemetry Collector metrics took their host from the `datadog.host.name` resource attribute. The logs got no
   host, although they had the same `datadog.host.name` and `k8s.node.name` attributes. This applies both to the logs
   that the `daemon` OpenTelemetry Collector tails and to the logs that an SDK exports over OTLP, observed with the
@@ -5638,9 +5641,9 @@ Verify all of the following:
    Prove the activation with the SDK's own startup log or diagnostics, for example the version line of the upstream OpenTelemetry Java agent,
    or `OTEL_LOG_LEVEL=debug` for Node.js. Check that each process has one SDK, as
    [O-07](#o-07-use-the-upstream-opentelemetry-images-in-the-instrumentation-custom-resource) describes, that its
-   effective environment has no `DD_*` variable, and that each service has APM trace metrics, from the Datadog
-   connector ([C-02](#c-02-compute-apm-trace-metrics-with-the-datadog-connector-before-any-sampling)) or from the
-   `span_metrics` connector ([C-16](#c-16-compute-apm-trace-metrics-with-the-span-metrics-connector-before-any-sampling)),
+   effective environment has no `DD_*` variable, and that each service has APM RED metrics, from the Datadog
+   connector ([C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)) or from the
+   `span_metrics` connector ([C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)),
    depending on the OpenTelemetry Collector.
 8. **Idempotence:** run the coding agent against the adapted repository again. It must report the setup as satisfied
    without changing dependencies, activation, global `TracerProvider`, `MeterProvider`, or `LoggerProvider`
