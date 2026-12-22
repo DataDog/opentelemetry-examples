@@ -3432,7 +3432,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   the Datadog Agent tailing the container's standard output and error, or OTLP export from the SDK. The reference
   configuration tails the standard output: the `file_log` receiver of the `daemon` OpenTelemetry Collector tails the
   logs of every pod, with `include: [/var/log/pods/*/*/*.log]` and no `exclude`. S-01 sets `DD_LOGS_OTEL_ENABLED=true`
-  for Java, Go, and Node.js, whose DDOT SDKs only export the logs emitted with the OpenTelemetry Logs API, and the
+  for Java, Go, and Node.js, and for the Datadog SDK for Ruby, whose DDOT SDKs only export the logs emitted with the OpenTelemetry Logs API, and the
   `dotnet` and `python` sections of the `Instrumentation` set it to `false`. With `true`, the Python and .NET DDOT SDKs
   would also export the logs of the application's logging library over OTLP (see the table below), so every log line
   that the application also prints would reach Datadog twice.
@@ -3447,8 +3447,8 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     container `env`, which takes precedence over the `Instrumentation`
     ([S-06](#s-06-enable-optional-datadog-features-per-workload)): see the table below. Keep log injection,
     `DD_LOGS_INJECTION=true`, so that the log lines carry the trace and span IDs, and prefer JSON logs. Log injection
-    stays on with `DD_LOGS_OTEL_ENABLED=true` in the DDOT SDKs for Java, .NET, and Go, in the Datadog SDK for PHP, and
-    in these SDK versions or later:
+    stays on with `DD_LOGS_OTEL_ENABLED=true` in the DDOT SDKs for Java, .NET, and Go, in the Datadog SDK for PHP, except on a
+    Monolog logger with the OpenTelemetry Monolog handler attached, and in these SDK versions or later:
 
     | SDK | Minimum version | Source |
     |-----|-----------------|--------|

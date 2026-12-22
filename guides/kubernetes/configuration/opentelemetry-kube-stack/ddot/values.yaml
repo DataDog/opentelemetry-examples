@@ -815,8 +815,9 @@ instrumentation:
       value: "otlp"
     - name: "DD_TRACE_OTEL_ENABLED"
       value: "true"
-    # true applies to Java, and to Go through inject-sdk: it exports only the logs emitted with the OpenTelemetry Logs
-    # API. The dotnet, nodejs, and python sections below set it to false, and their env takes precedence over this list.
+    # true applies to Java, Node.js, and Ruby, and to Go through inject-sdk: it exports only the logs emitted with the
+    # OpenTelemetry Logs API. The dotnet and python sections below set it to false, and their env takes precedence over
+    # this list.
     - name: "DD_LOGS_OTEL_ENABLED"
       value: "true"
     - name: "DD_METRICS_OTEL_ENABLED"
