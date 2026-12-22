@@ -644,7 +644,7 @@ spec:
               enabled: true
             k8s.cluster.name:
               enabled: true
-        override: true
+        override: false
         system:
           resource_attributes:
             host.name:
