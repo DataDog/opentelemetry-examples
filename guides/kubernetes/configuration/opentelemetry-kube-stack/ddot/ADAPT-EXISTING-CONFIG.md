@@ -2537,7 +2537,26 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
             endpoint: http://`endpoint`
             username: <monitoring user>
             password: <monitoring password>
+  ---
+  # Kafka: declared ports 9092, the broker, and 9093, the controller. The kafkametrics receiver has no endpoint
+  # setting, and connects to localhost:9092 by default: set its brokers to the pod's endpoint.
+  spec:
+    template:
+      metadata:
+        annotations:
+          io.opentelemetry.discovery.metrics.9092/enabled: "true"
+          io.opentelemetry.discovery.metrics.9092/scraper: kafkametrics
+          resource.opentelemetry.io/service.name: orders-kafka
+          resource.opentelemetry.io/datadog.log.source: kafka
+          io.opentelemetry.discovery.metrics.9092/config: |
+            brokers: ["`endpoint`"]
+            scrapers: [brokers, topics, consumers]
   ```
+
+  Tested on 2026-12-22 with upstream OpenTelemetry Collector Contrib 0.166.0, chart 0.29.0, and `datadoghq.eu`:
+  `postgresql.backends`, `redis.clients.connected`, and `kafka.brokers` reached Datadog with the pod's
+  `k8s.pod.name`, and `kafka.brokers` with the `service` of the `service.name` annotation. Without `brokers`, the
+  `kafkametrics` receiver dialed `localhost:9092` and failed. The RabbitMQ hints aren't tested.
 
   The [`receiver_creator` hints][otel-receiver-creator-hints] have these limits, read from its README and its
   [`discovery.go`][otel-receiver-creator-discovery], v0.166.0:
@@ -2552,10 +2571,17 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
     expanding `${env:...}` references. Use a monitoring user with read-only privileges. When the password must come
     from a Kubernetes Secret, use the receiver templates below.
   - When a pod has hints, `receiver_creator` ignores its receiver templates. Use one method for each pod.
+  - The hints only check the `endpoint` setting. A receiver without one, such as `kafkametrics`, gets its target from
+    its own settings: write `` `endpoint` `` there, as `brokers` for Kafka above.
+
+  To move a middleware from a receiver template to hints, delete the template from the values file. Don't set it to
+  `null` in a later values file: the OpenTelemetry Kube Stack Helm chart merges the collector configuration itself,
+  and keeps the template without its settings. The OpenTelemetry Collector then fails to start with
+  `subreceiver "redis" rule is invalid: rule cannot be empty`, observed on 2026-12-22 with chart 0.29.0.
 
   The DDOT Collector 7.86.0 has `receiver_creator` and `k8s_observer`, but none of the `postgresql`, `redis`,
-  `rabbitmq`, and `nginx` receivers. The `7.87.0` tag of its [component manifest][ddot-manifest] adds `postgresql`,
-  `mysql`, and `nginx`, with other infrastructure receivers
+  `rabbitmq`, `kafkametrics`, and `nginx` receivers. The `7.87.0` tag of its [component manifest][ddot-manifest] adds
+  `postgresql`, `mysql`, `kafkametrics`, and `nginx`, with other infrastructure receivers
   ([datadog-agent#60230](https://github.com/DataDog/datadog-agent/pull/60230)), and has no published release as of
   2026-12-22. Check each receiver in the manifest of the DDOT Collector version in use before you annotate a pod, as
   for any other component ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)). Until the
@@ -5660,7 +5686,8 @@ the Datadog log integration pipelines, see `datadog.log.source` in
       traces through nginx break.
     - Turn off the traces of the `stub_status` location that the `nginx` receiver of
       [C-12](#c-12-collect-middleware-telemetry-from-the-daemon-opentelemetry-collector-on-the-same-node) scrapes,
-      for example with `otel_trace off;` in that location, or a `map` on `$server_port` for `otel_trace`. Otherwise,
+      for example with `otel_trace off;` in that location, or a `map` on `$server_port` for `otel_trace`. Tested on
+      2026-12-22 with `nginx:1.28.0-otel`: `otel_trace off;` in the location stopped its spans. Otherwise,
       each scrape becomes a span.
 
     ```nginx
