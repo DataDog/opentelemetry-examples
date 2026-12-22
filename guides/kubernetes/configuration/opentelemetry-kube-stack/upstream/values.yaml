@@ -25,6 +25,11 @@ resourceAttributesAction: insert
 
 opentelemetry-operator:
   manager:
+    # datadog.log.source of this pod's logs: go, so that Datadog's Go logs pipeline maps the JSON "level" key to the
+    # status. Without a source, every line gets the status info. Replace go once a dedicated logs pipeline exists:
+    # OTEL-3549 (C-17 of ddot/ADAPT-EXISTING-CONFIG.md).
+    podAnnotations:
+      resource.opentelemetry.io/datadog.log.source: go
     collectorImage:
       repository: otel/opentelemetry-collector-contrib
       tag: "0.166.0"
@@ -39,6 +44,11 @@ kube-state-metrics:
 # not supported by the resource detection processor, set k8s.cluster.name via
 # a resource/cluster processor (see README).
 defaultCRConfig:
+  # datadog.log.source of the OpenTelemetry Collector's logs: go, so that Datadog's Go logs pipeline maps the JSON
+  # "level" key to the status. Without a source, every line gets the status info. Replace go once a dedicated logs
+  # pipeline exists: OTEL-3549 (C-17 of ddot/ADAPT-EXISTING-CONFIG.md).
+  podAnnotations:
+    resource.opentelemetry.io/datadog.log.source: go
   env:
     - name: DD_API_KEY
       valueFrom:
@@ -628,6 +638,10 @@ collectors:
     # include the shared defaultCRConfig components. Isolation keeps the shared
     # config, presets, and targetAllocator from being merged into this OpenTelemetry Collector.
     inheritDefaultCRConfig: false
+
+    # Same log source as defaultCRConfig.podAnnotations, which this OpenTelemetry Collector doesn't inherit (OTEL-3549).
+    podAnnotations:
+      resource.opentelemetry.io/datadog.log.source: go
 
     image:
       repository: datadog/ddot-ebpf
