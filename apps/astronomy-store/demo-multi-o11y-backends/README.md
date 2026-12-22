@@ -55,7 +55,7 @@ its Monitor tab.
   of the overlay list what changes with the upstream OpenTelemetry Collector Contrib.
 - **What stays in Datadog only**: the logs, the cAdvisor metrics, and the APM RED metrics: the request rate, error
   rate, and duration of each service and operation, which the Datadog documentation calls trace metrics (`trace.*`).
-  The `datadog/connector` computes them, and only the `datadog` exporter handles them.
+  The `datadog/connector` computes APM RED metrics, and only the `datadog` exporter handles them.
 - **Request, error, and duration metrics in Prometheus**: Jaeger computes them from the spans that it receives, with
   its own `span_metrics` connector, and pushes them to Prometheus as `traces_span_metrics_*`. The daemon OpenTelemetry
   Collector doesn't compute them, so the requests aren't counted twice in Datadog. See [`jaeger`](jaeger).
