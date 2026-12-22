@@ -148,10 +148,6 @@ answer's consequence. Answer the questions that the repository and the cluster a
 
 Also tell the user these differences, which no question above covers:
 
-- **Data quality of the export over OTLP:** the mapping of the `span_metrics` connector to the APM RED metrics isn't
-  documented by Datadog, and the logs that reach the OTLP intake get no host ([known gaps](#known-gaps)). The Datadog
-  connector computes the RED metrics for the Datadog exporter
-  ([C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)).
 - **Maturity:** the DDOT Collector is in Public Preview, and DDOT SDKs are in Preview. Switching between the DDOT
   Collector and an upstream OpenTelemetry Collector changes the image and replaces the export with
   [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
