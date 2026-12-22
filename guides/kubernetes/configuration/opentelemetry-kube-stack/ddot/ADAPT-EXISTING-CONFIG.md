@@ -2447,129 +2447,80 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
   its `k8s.node.name`. Collected from another node, or through a Kubernetes Service that load balances across pods,
   the telemetry gets the wrong resource attributes, for example the OpenTelemetry Collector's node or another replica's
   `k8s.pod.name`, and is attached to the wrong host in Datadog.
-- **Fix, recommended: annotate the middleware pods.** In the `daemon` OpenTelemetry Collector, turn on the
-  `annotationDiscovery` metrics preset of the OpenTelemetry Kube Stack Helm chart, and annotate each middleware pod
-  with the receiver that monitors it, its [hints][otel-receiver-creator-hints]. The monitoring configuration then lives
-  with the workload, as the `ad.datadoghq.com/<container>.checks` annotations of the Datadog Agent do: convert each of
-  these annotations to hints. In the overlay values file:
+- **Fix: configure each middleware as its Datadog OpenTelemetry integration page says, with a receiver created on
+  the pod's node.** The [Datadog-supported OpenTelemetry integrations][dd-otel-integrations] give, for each
+  middleware, the configuration whose metrics fill the integration's dashboards and stay standard metrics, such as
+  [PostgreSQL][dd-otel-postgresql], [MySQL][dd-otel-mysql], [SQL Server][dd-otel-sqlserver],
+  [MongoDB][dd-otel-mongodb], [Redis][dd-otel-redis], [RabbitMQ][dd-otel-rabbitmq], [Kafka][dd-otel-kafka],
+  [NGINX][dd-otel-nginx], [Apache][dd-otel-apache], and [HAProxy][dd-otel-haproxy]. Each page configures more than
+  the receiver. Apply each part on Kubernetes as follows:
+  - The settings of the receiver, such as `collection_interval` and the `metrics` to turn on: put them in the
+    configuration of the receiver that `receiver_creator` creates, in the pod's hints or in the receiver template
+    below.
+  - The metrics of the page's `deltatorate` processor: add them to the `metrics` list of the `delta_to_rate`
+    processor of the pipeline that receives the middleware metrics. In `upstream/values.yaml` and `ddot/values.yaml`,
+    `collectors.daemon.config.processors.delta_to_rate.metrics` only lists `k8s.pod.network.io` and
+    `k8s.pod.network.errors`. The `metrics` pipeline already has the `cumulative_to_delta` processor.
+  - The page's `resource` processor that sets `datadog.host.name`: leave it out. It targets a database server outside
+    Kubernetes. On Kubernetes, the `daemon` OpenTelemetry Collector of the pod's node sets the host.
+  - The page's `filelog` receiver: leave it out. The `daemon` OpenTelemetry Collector already tails the logs of every
+    pod, and a second `file_log` receiver would send each log line twice
+    ([S-10](#s-10-send-each-log-line-to-datadog-once)). Set the source of the logs with the
+    `resource.opentelemetry.io/datadog.log.source` pod annotation instead, for example `postgresql`, which selects the
+    Datadog log pipeline ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)).
 
-  ```yaml
-  collectors:
-    daemon:
-      presets:
-        annotationDiscovery:
-          metrics:
-            enabled: true
-  ```
-
-  The preset adds a `k8s_observer` extension restricted to the node of each `daemon` OpenTelemetry Collector, and a
-  `receiver_creator/metrics` receiver with `discovery.enabled: true` to the `metrics` pipeline, whose processors and
-  exporter then apply to the middleware metrics (`templates/_config.tpl` of the chart, 0.29.0). Rendered with
-  `upstream/values.yaml`:
-
-  ```yaml
-  extensions:
-    k8s_observer:
-      auth_type: serviceAccount
-      node: ${env:K8S_NODE_NAME}
-  receivers:
-    receiver_creator/metrics:
-      watch_observers: [k8s_observer]
-      discovery:
-        enabled: true
-  service:
-    extensions: [health_check, datadog, file_storage, k8s_observer]
-    pipelines:
-      metrics:
-        receivers: [otlp, receiver_creator/metrics, host_metrics, kubelet_stats]
-        processors: [k8s_attributes, resource_detection/env, cumulative_to_delta, delta_to_rate, resource/global]
-        exporters: [otlp_http]
-  ```
-
-  Keep the `annotationDiscovery` logs preset off: the `daemon` OpenTelemetry Collector already tails the logs of every
-  pod, and a second `file_log` receiver would send each log line twice
-  ([S-10](#s-10-send-each-log-line-to-datadog-once)). Annotate the pod template of the middleware workload. For
-  example, for PostgreSQL, Redis, and RabbitMQ:
-
-  ```yaml
-  # PostgreSQL: one declared port, 5432. Without an endpoint in the configuration, the receiver uses <pod IP>:5432.
-  spec:
-    template:
-      metadata:
-        annotations:
-          io.opentelemetry.discovery.metrics/enabled: "true"
-          io.opentelemetry.discovery.metrics/scraper: postgresql
-          # The service of the middleware, and the source tag of its logs, which selects the Datadog PostgreSQL log
-          # pipeline (C-03). Keep an existing tags.datadoghq.com/service value, or name it <workload>-<middleware>.
-          resource.opentelemetry.io/service.name: catalog-postgresql
-          resource.opentelemetry.io/datadog.log.source: postgresql
-          io.opentelemetry.discovery.metrics/config: |
-            username: <monitoring user>
-            password: <monitoring password>
-            tls:
-              insecure: true
-  ---
-  # Redis: one declared port, 6379.
-  spec:
-    template:
-      metadata:
-        annotations:
-          io.opentelemetry.discovery.metrics/enabled: "true"
-          io.opentelemetry.discovery.metrics/scraper: redis
-          resource.opentelemetry.io/service.name: cart-redis
-          resource.opentelemetry.io/datadog.log.source: redis
-  ---
-  # RabbitMQ: several declared ports, 5672, 15672, and 15692. Suffix the annotations with the port of the management
-  # API, 15672, so that only this port gets a receiver.
-  spec:
-    template:
-      metadata:
-        annotations:
-          io.opentelemetry.discovery.metrics.15672/enabled: "true"
-          io.opentelemetry.discovery.metrics.15672/scraper: rabbitmq
-          resource.opentelemetry.io/service.name: orders-rabbitmq
-          resource.opentelemetry.io/datadog.log.source: rabbitmq
-          io.opentelemetry.discovery.metrics.15672/config: |
-            endpoint: http://`endpoint`
-            username: <monitoring user>
-            password: <monitoring password>
-  ---
-  # Kafka: declared ports 9092, the broker, and 9093, the controller. The kafkametrics receiver has no endpoint
-  # setting, and connects to localhost:9092 by default: set its brokers to the pod's endpoint.
-  spec:
-    template:
-      metadata:
-        annotations:
-          io.opentelemetry.discovery.metrics.9092/enabled: "true"
-          io.opentelemetry.discovery.metrics.9092/scraper: kafkametrics
-          resource.opentelemetry.io/service.name: orders-kafka
-          resource.opentelemetry.io/datadog.log.source: kafka
-          io.opentelemetry.discovery.metrics.9092/config: |
-            brokers: ["`endpoint`"]
-            scrapers: [brokers, topics, consumers]
-  ```
-
-  Tested on 2026-12-22 with upstream OpenTelemetry Collector Contrib 0.166.0, chart 0.29.0, and `datadoghq.eu`:
-  `postgresql.backends`, `redis.clients.connected`, `kafka.brokers`, and `rabbitmq.message.current` reached Datadog
-  with the pod's `k8s.pod.name`, and `kafka.brokers` with the `service` of the `service.name` annotation. Without
-  `brokers`, the `kafkametrics` receiver dialed `localhost:9092` and failed. The `rabbitmq` receiver only reports
-  metrics per queue: a broker without queues sends none, so declare a queue before you look for them.
+  The integration pages configure a receiver for a fixed host only, and don't cover Kubernetes discovery yet
+  (OTEL-3546). Create the receivers with `receiver_creator` and the `k8s_observer` extension, restricted to the node
+  of each `daemon` OpenTelemetry Collector with `node: ${env:K8S_NODE_NAME}`. `receiver_creator` adds the discovered
+  pod's `k8s.pod.uid`, `k8s.pod.name`, and `k8s.namespace.name` to the telemetry. Two methods exist:
+  - **Pod annotations, recommended.** Turn on the `annotationDiscovery` metrics preset of the OpenTelemetry Kube Stack
+    Helm chart, `collectors.daemon.presets.annotationDiscovery.metrics.enabled: true` in the overlay values file, and
+    keep its logs preset off (S-10). The preset adds the `k8s_observer` extension and a `receiver_creator/metrics`
+    receiver with `discovery.enabled: true` to the `metrics` pipeline (`templates/_config.tpl` of the chart,
+    0.29.0). Then annotate the pod template of each middleware workload with its [hints][otel-receiver-creator-hints]:
+    `io.opentelemetry.discovery.metrics/enabled: "true"`, `io.opentelemetry.discovery.metrics/scraper` with the name
+    of the receiver, such as `postgresql`, and `io.opentelemetry.discovery.metrics/config` with the receiver settings
+    of the integration page. Also set `resource.opentelemetry.io/service.name`, keeping an existing
+    `tags.datadoghq.com/service` value or naming it `<workload>-<middleware>`, and
+    `resource.opentelemetry.io/datadog.log.source`. The monitoring configuration then lives with the workload, as the
+    `ad.datadoghq.com/<container>.checks` annotations of the Datadog Agent do: convert each of these annotations to
+    hints.
+  - **Receiver templates in the OpenTelemetry Collector configuration.** Use them when the password comes from a
+    Kubernetes Secret, when the pod doesn't declare the monitored port, such as an nginx pod with
+    `hostNetwork: true`, or when the user can't change the manifests of the middleware workloads. Each template has a
+    `rule`, such as `type == "port" && port == 5432 && pod.labels["app.kubernetes.io/name"] == "postgresql"`, and the
+    `config` of the receiver ([`receiver_creator`][otel-receiver-creator]). For a pod without a declared port, match
+    `type == "pod"`, and put the port and the path in the endpoint, such as
+    ``http://`endpoint`:<stub_status port>/<stub_status path>`` for the [`nginx`][otel-nginx-receiver] receiver: the
+    backticks expand to the pod's IP address.
 
   The [`receiver_creator` hints][otel-receiver-creator-hints] have these limits, read from its README and its
-  [`discovery.go`][otel-receiver-creator-discovery], v0.166.0:
+  [`discovery.go`][otel-receiver-creator-discovery], v0.166.0, and from tests:
   - The hints only apply to the ports that the containers declare in `ports`. Each declared port gets a receiver,
     from the hints suffixed with its number, or else from the hints of the pod. On a pod with several ports, suffix
-    the hints with the port to monitor, as for RabbitMQ above.
+    the hints with the port to monitor, such as `io.opentelemetry.discovery.metrics.15672/enabled` for the management
+    API of RabbitMQ, whose pods also declare 5672 and 15692.
   - A configured `endpoint` must target the pod's own `<pod IP>:<port>`, written `` `endpoint` ``, with a scheme and a
-    path when the receiver needs them, such as ``http://`endpoint`/nginx_status``. The OpenTelemetry Collector rejects
-    another host or port, such as ``http://`endpoint`:15672`` on the hints of a pod with several ports: the backticks
-    already hold the port.
+    path when the receiver needs them, such as ``http://`endpoint` `` for RabbitMQ or
+    ``http://`endpoint`/nginx_status``. The OpenTelemetry Collector rejects another host or port, such as
+    ``http://`endpoint`:15672`` on the hints of a pod with several ports: the backticks already hold the port.
   - The hints are plain text in the pod spec, and the OpenTelemetry Collector reads them at run time, without
     expanding `${env:...}` references. Use a monitoring user with read-only privileges. When the password must come
-    from a Kubernetes Secret, use the receiver templates below.
+    from a Kubernetes Secret, use a receiver template.
   - When a pod has hints, `receiver_creator` ignores its receiver templates. Use one method for each pod.
-  - The hints only check the `endpoint` setting. A receiver without one, such as `kafkametrics`, gets its target from
-    its own settings: write `` `endpoint` `` there, as `brokers` for Kafka above.
+  - The hints only check the `endpoint` setting. A receiver without one gets its target from its own settings: the
+    `kafkametrics` receiver connects to `localhost:9092` by default, so set its `brokers` to ``["`endpoint`"]``.
+  - The `rabbitmq` receiver only reports metrics per queue: a broker without queues sends none.
+
+  Tested on 2026-12-22 with upstream OpenTelemetry Collector Contrib 0.166.0, chart 0.29.0, and `datadoghq.eu`: with
+  hints, `postgresql.backends`, `redis.clients.connected`, `kafka.brokers`, and `rabbitmq.message.current` reached
+  Datadog with the pod's `k8s.pod.name`, and `kafka.brokers` with the `service` of the `service.name` annotation. A
+  Storedog dry run on 2026-12-21 replaced the `postgres`, `redisdb`, and `nginx` checks of the Datadog Agent with
+  receiver templates, without a Datadog Agent, and got `postgresql.backends`, `redis.clients.connected`, and
+  `nginx.connections_current` with the pod's `k8s.pod.name`. These tests didn't apply the full configuration of the
+  integration pages. Turn off the traces of the `stub_status` location in the nginx OpenTelemetry module, or each
+  scrape becomes a span
+  ([S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)).
 
   To move a middleware from a receiver template to hints, delete the template from the values file. Don't set it to
   `null` in a later values file: the OpenTelemetry Kube Stack Helm chart merges the collector configuration itself,
@@ -2584,66 +2535,6 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
   for any other component ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)). Until the
   receiver is there, keep the Datadog Agent check of that middleware, and report the receiver as `blocked`. Update
   this paragraph when the DDOT Collector 7.87.0 is released.
-- **Fix, alternative: receiver templates in the OpenTelemetry Collector configuration.** Use them when the password
-  comes from a Kubernetes Secret, when the pod doesn't declare the monitored port, such as an nginx pod with
-  `hostNetwork: true`, or when the user can't change the manifests of the middleware workloads. In the `daemon`
-  OpenTelemetry Collector, discover the middleware pods of its own node with the `k8s_observer` extension,
-  restricted to the node with `node: ${env:K8S_NODE_NAME}`, and create the receivers with `receiver_creator`, which
-  adds the discovered pod's `k8s.pod.uid`, `k8s.pod.name`, and `k8s.namespace.name` to the telemetry. For example, for
-  PostgreSQL:
-
-  ```yaml
-  extensions:
-    k8s_observer:
-      auth_type: serviceAccount
-      node: ${env:K8S_NODE_NAME}   # only the pods of this collector's node
-      observe_pods: true
-  receivers:
-    receiver_creator/middleware:
-      watch_observers: [k8s_observer]
-      receivers:
-        postgresql:
-          rule: type == "port" && port == 5432 && pod.labels["app.kubernetes.io/name"] == "postgresql"
-          config:
-            username: <POSTGRESQL_MONITORING_USER>
-            password: ${env:POSTGRESQL_MONITORING_PASSWORD}
-            tls:
-              insecure: true
-  service:
-    extensions: [health_check, datadog, k8s_observer]
-    pipelines:
-      metrics/middleware:
-        receivers: [receiver_creator/middleware]
-        processors: [k8s_attributes, resource_detection/env, cumulative_to_delta]
-        exporters: [datadog/exporter]
-  ```
-
-  With an upstream OpenTelemetry Collector, export the pipeline with `otlp_http`, and add the `delta_to_rate`
-  processor after `cumulative_to_delta`, as the other metrics pipelines of `upstream/values.yaml` do
-  ([C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter)). Redis and nginx follow the same
-  pattern, with the [`redis`][otel-redis-receiver] and [`nginx`][otel-nginx-receiver] receivers. The `nginx` receiver
-  scrapes the `stub_status` page of nginx. A pod with `hostNetwork: true` usually doesn't declare that port, so the
-  observer creates no `port` endpoint for it: match the pod with `type == "pod"`, and put the port and the path in the
-  endpoint. The backticks expand to the pod's IP address ([`receiver_creator`][otel-receiver-creator]):
-
-  ```yaml
-  receivers:
-    receiver_creator/middleware:
-      watch_observers: [k8s_observer]
-      receivers:
-        redis:
-          rule: type == "port" && port == 6379 && pod.labels["app.kubernetes.io/name"] == "redis"
-        nginx:
-          rule: type == "pod" && labels["app.kubernetes.io/name"] == "nginx"
-          config:
-            endpoint: 'http://`endpoint`:<stub_status port>/<stub_status path>'
-  ```
-
-  A Storedog dry run on 2026-12-21 replaced the `postgres`, `redisdb`, and `nginx` checks of the Datadog Agent with
-  these receivers, without a Datadog Agent, and got `postgresql.backends`, `redis.clients.connected`, and
-  `nginx.connections_current` in Datadog with the pod's `k8s.pod.name`. Turn off the traces of the `stub_status`
-  location in the nginx OpenTelemetry module, or each scrape becomes a span
-  ([S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)).
 
   For Prometheus scrapes of middleware exporters, use `kubernetes_sd_configs` with `role: pod`, restricted to the node
   with a `spec.nodeName=${env:K8S_NODE_NAME}` field selector, instead of `static_configs` targeting a Service, and
@@ -6253,10 +6144,20 @@ does not appear.
 [otel-filter-processor]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/filterprocessor
 [otel-filelog-receiver]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md
 [otel-filelog-rotation]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md#log-rotation
+[dd-otel-integrations]: https://docs.datadoghq.com/opentelemetry/integrations/
+[dd-otel-postgresql]: https://docs.datadoghq.com/opentelemetry/integrations/postgres_metrics/
+[dd-otel-mysql]: https://docs.datadoghq.com/opentelemetry/integrations/mysql_metrics/
+[dd-otel-sqlserver]: https://docs.datadoghq.com/opentelemetry/integrations/sqlserver_metrics/
+[dd-otel-mongodb]: https://docs.datadoghq.com/opentelemetry/integrations/mongodb_metrics/
+[dd-otel-redis]: https://docs.datadoghq.com/opentelemetry/integrations/redis_metrics/
+[dd-otel-rabbitmq]: https://docs.datadoghq.com/opentelemetry/integrations/rabbitmq_metrics/
+[dd-otel-kafka]: https://docs.datadoghq.com/opentelemetry/integrations/kafka_metrics/
+[dd-otel-nginx]: https://docs.datadoghq.com/opentelemetry/integrations/nginx_metrics/
+[dd-otel-apache]: https://docs.datadoghq.com/opentelemetry/integrations/apache_metrics/
+[dd-otel-haproxy]: https://docs.datadoghq.com/opentelemetry/integrations/haproxy_metrics/
 [otel-receiver-creator]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/receivercreator/README.md#container
 [otel-receiver-creator-hints]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/receiver/receivercreator/README.md#generate-receiver-configurations-from-provided-hints
 [otel-receiver-creator-discovery]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/receiver/receivercreator/discovery.go
-[otel-redis-receiver]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/receiver/redisreceiver/README.md
 [otel-nginx-receiver]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/receiver/nginxreceiver/README.md
 [nginx-otel-module]: https://nginx.org/en/docs/ngx_otel_module.html
 [nginx-docker-image]: https://hub.docker.com/_/nginx
