@@ -6106,9 +6106,11 @@ Report these as `blocked` when the user's setup depends on them:
 With an upstream OpenTelemetry Collector exporting to Datadog's OTLP intake
 ([C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter), [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)):
 
-- **RED metrics from the `span_metrics` connector:** the Datadog documentation doesn't describe how Datadog turns
-  the connector's metrics into the `trace.*` metrics, or which Datadog APM operation names they get
-  ([C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)). They were observed
+- **RED metrics from the `span_metrics` connector:** Datadog documents the dimensions to configure
+  ([span metrics connector][dd-span-metrics-connector]), but not how its OTLP intake turns the connector's metrics
+  into the `trace.*` metrics, or which Datadog APM operation names they get
+  ([C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)). OTEL-3545 tracks this
+  documentation: update this entry when it's published. The RED metrics were observed
   in two dry runs on 2026-12-14, with the names of the semantic conventions, such as
   `trace.http.server.request.hits`. Query the RED metrics of each migrated service, and report them as `untested`
   until you find them.
@@ -6133,7 +6135,8 @@ With an upstream OpenTelemetry Collector exporting to Datadog's OTLP intake
   that the `daemon` OpenTelemetry Collector tails and to the logs that an SDK exports over OTLP, observed with the
   Python image 0.67b1. They keep the `service`, `env`,
   `version`, `pod_name`, `container_id`, and `kube_*` tags, which link them to the traces and the Kubernetes
-  resources. Report the host of the logs as a gap when the user filters logs by host.
+  resources. Report the host of the logs as a gap when the user filters logs by host. OTEL-3544 tracks the hostname
+  resolution of the OTLP logs intake: update this entry when it's fixed.
 - **`version` of the spans on the OTLP intake path:** on 2026-12-21, in a Storedog dry run with upstream OpenTelemetry
   Collector Contrib 0.166.0 and `datadoghq.eu`, the spans had `service.version` as an attribute, but grouping them by
   `version` gave `N/A`. The APM RED metrics of the `span_metrics` connector had the `version` tag
