@@ -270,7 +270,7 @@ rules to the DDOT components:
 | [Adapt applications](#adapt-applications) | Workloads on upstream OpenTelemetry SDKs | Apply, with the upstream actions of [Inspect the existing setup](#1-inspect-the-existing-setup). [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) replaces the DDOT SDK documentation and minimum versions of [Install or reuse one SDK](#2-install-or-reuse-one-sdk). |
 | [Containers outside Kubernetes](#containers-outside-kubernetes) | Workloads on upstream OpenTelemetry SDKs, and the export over OTLP | Skip, as [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes): it configures the DDOT SDKs in Docker Compose. When the user chooses to proceed, still apply its log collection: the `resource.opentelemetry.io/datadog.log.source` label of each service and the JSON logs. They depend on neither the SDK nor the OpenTelemetry Collector distribution, and without the label, every container log gets `source:otlp_log_ingestion`. Observed in a Docker Compose dry run with upstream components on 2026-12-22 ([cyrille-leclerc/retail-store-sample-app#9](https://github.com/cyrille-leclerc/retail-store-sample-app/pull/9)). |
 | [Target architecture](#target-architecture) | The `DD_INSTALL_FLOW=upstream` reference configuration | Apply its upstream paragraph. |
-| [Chart version](#chart-version), C-04, C-06, C-08 to C-13 | Every choice | Apply. |
+| [Chart version](#chart-version), C-04, C-06, C-08 to C-13, C-17 | Every choice | Apply. |
 | C-03 | Every choice | Apply, including the `resource.opentelemetry.io/datadog.log.source` annotation of each pod template, and the `resource.opentelemetry.io/service.name` and `resource.opentelemetry.io/datadog.log.source` annotations of the middleware pods. The `k8s_attributes` processor of `upstream/values.yaml` reads them as `values.yaml` does (`otel_annotations: true`, from the chart's `kubernetesAttributes` preset). Without them, every pod log gets `source:otlp_log_ingestion`, and the middleware logs show under the service of their application. A dry run with upstream components on 2026-12-22 skipped them in its first pass ([cyrille-leclerc/retail-store-sample-app#8](https://github.com/cyrille-leclerc/retail-store-sample-app/pull/8)). |
 | C-01, C-02 | An upstream OpenTelemetry Collector | Skip. [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling) replace them, except on the `ddog-gov.com` sites. |
 | C-07 | Every choice | Apply. The `datadog` extension is a component of OpenTelemetry Collector Contrib, and `upstream/values.yaml` keeps it. Include it in a custom build. |
@@ -1162,6 +1162,9 @@ service:
       processors: [resource/global]
       exporters: [datadog/exporter]
   telemetry:
+    # JSON log lines (C-17)
+    logs:
+      encoding: json
     metrics:
       readers:
         - periodic:
@@ -3169,6 +3172,38 @@ outside Kubernetes: see
   ([known gaps](#known-gaps)). Compare the hits with the RED metrics of the workload before the migration, over
   the same traffic: a lower count after the migration is the sign of the sampling conflict above.
 
+### C-17: Write the OpenTelemetry Collector's logs in JSON
+
+- **Target:** every OpenTelemetry Collector that you configure, the DDOT Collector and an upstream OpenTelemetry
+  Collector alike, on Kubernetes and in Docker Compose.
+- **Requirement:** `service.telemetry.logs.encoding` is `json`. `defaultCRConfig.config.service.telemetry` in
+  [`values.yaml`][values] and in `upstream/values.yaml` sets it for the `daemon` and `cluster` OpenTelemetry
+  Collectors. An OpenTelemetry Collector that doesn't inherit `defaultCRConfig`, such as the DDOT Full-Host Profiler
+  of `collectors.host-profiler` with `inheritDefaultCRConfig: false`, sets it in its own `config.service.telemetry`:
+
+  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.defaultCRConfig.config.service.telemetry.logs snippet-path=.service.telemetry.logs mode=exact sha=409c9626c7d0 -->
+  ```yaml
+  service:
+    telemetry:
+      logs:
+        encoding: json
+  ```
+
+- **Why:** the default encoding is `console`
+  ([`otelconftelemetry/factory.go`](https://github.com/open-telemetry/opentelemetry-collector/blob/main/service/telemetry/otelconftelemetry/factory.go)),
+  a text line such as `<timestamp> error otelconftelemetry/logger.go:69 <message> {<fields>}`. The `daemon`
+  OpenTelemetry Collector tails these lines from the standard output, and Datadog parses neither the level nor the
+  message: every line gets the status `info`, including the errors, and each line of a stack trace becomes its own log.
+  Observed on 2026-12-22 with upstream OpenTelemetry Collector Contrib 0.166.0
+  ([cyrille-leclerc/retail-store-sample-app#8](https://github.com/cyrille-leclerc/retail-store-sample-app/pull/8)).
+  In JSON, Datadog reads the `level` and `msg` keys of each line, and a stack trace stays in its log record.
+- **Limits:** the Kubernetes client library of the OpenTelemetry Collector, `client-go`, logs through `klog` in its own
+  text format, such as `E1222 21:58:40.266755 1 retrywatcher.go:176] "Watch failed"`, whatever this setting. These
+  lines keep the status `info`. The OpenTelemetry Operator already writes JSON: it uses the production mode of
+  controller-runtime's `zap` logger unless its `--zap-devel` flag is set.
+- **Conflicts:** keep an existing `json` encoding, and an existing `level`. Change `console` to `json` unless a tool
+  that reads the OpenTelemetry Collector's logs requires `console`: then keep it, and tell the user.
+
 ## OpenTelemetry Operator and `Instrumentation` rules
 
 Apply this section only to workloads instrumented through OpenTelemetry Operator injection. For an SDK installed and
@@ -5164,7 +5199,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     ([Kubernetes tag extraction][dd-k8s-tags]).
 - **With OTLP ingest:** the limits are at least those of the bundled DDOT Collector without `k8s_attributes`:
   - there's no OpenTelemetry Collector pipeline to configure, so you can't add `k8s_attributes`, and the
-    OpenTelemetry Collector rules, C-01 to C-13, don't apply;
+    OpenTelemetry Collector rules, C-01 to C-17, don't apply;
   - the `infraattributes` processor runs in the OTLP ingest pipelines for traces and metrics from Datadog Agent
     7.71.0, but not for logs;
   - no OpenTelemetry Collector pipeline can set `deployment.environment.name`. The Datadog Agent applies its default

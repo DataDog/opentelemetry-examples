@@ -426,6 +426,8 @@ spec:
           receivers:
           - prometheus/otel_operator
       telemetry:
+        logs:
+          encoding: json
         metrics:
           readers:
           - periodic:
@@ -951,6 +953,8 @@ spec:
           receivers:
           - forward
       telemetry:
+        logs:
+          encoding: json
         metrics:
           readers:
           - periodic:
