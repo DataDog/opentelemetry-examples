@@ -2157,9 +2157,11 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
   - **DDOT Collector:** it includes neither the `forward` connector nor the `delta_to_cumulative` processor, and fails
     to start with `'connectors' unknown type: "forward"` or `'processors' unknown type: "delta_to_cumulative"`.
     Observed with `datadog/ddot-collector:7.86.0` (2026-12-14). Neither component is in the DDOT Collector's
-    [component manifest][ddot-manifest], at 7.86.0 or on `main` (checked 2026-12-14). OTEL-3519 tracks adding both.
-    When it's fixed, the upstream OpenTelemetry Collector Contrib design below also applies to the DDOT Collector:
-    update this item.
+    [component manifest][ddot-manifest] at 7.86.0. OTEL-3519 tracked adding both:
+    [datadog-agent#63388](https://github.com/DataDog/datadog-agent/pull/63388) added them on `main` on 2026-12-19,
+    with the 7.88.0 milestone, and no release includes them as of 2026-12-22. Once the DDOT Collector version in use
+    has both in its component manifest, check that it starts with them, then remove this workaround: the upstream
+    OpenTelemetry Collector Contrib design below also applies to the DDOT Collector.
 
     Instead, list the same receivers in two pipelines, one per destination. The OpenTelemetry Collector gives each
     pipeline its own copy of the data, so the processors of one pipeline don't change the data of the other. Repeat
@@ -2449,7 +2451,120 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
   its `k8s.node.name`. Collected from another node, or through a Kubernetes Service that load balances across pods,
   the telemetry gets the wrong resource attributes, for example the OpenTelemetry Collector's node or another replica's
   `k8s.pod.name`, and is attached to the wrong host in Datadog.
-- **Fix:** in the `daemon` OpenTelemetry Collector, discover the middleware pods of its own node with the `k8s_observer` extension,
+- **Fix, recommended: annotate the middleware pods.** In the `daemon` OpenTelemetry Collector, turn on the
+  `annotationDiscovery` metrics preset of the OpenTelemetry Kube Stack Helm chart, and annotate each middleware pod
+  with the receiver that monitors it, its [hints][otel-receiver-creator-hints]. The monitoring configuration then lives
+  with the workload, as the `ad.datadoghq.com/<container>.checks` annotations of the Datadog Agent do: convert each of
+  these annotations to hints. In the overlay values file:
+
+  ```yaml
+  collectors:
+    daemon:
+      presets:
+        annotationDiscovery:
+          metrics:
+            enabled: true
+  ```
+
+  The preset adds a `k8s_observer` extension restricted to the node of each `daemon` OpenTelemetry Collector, and a
+  `receiver_creator/metrics` receiver with `discovery.enabled: true` to the `metrics` pipeline, whose processors and
+  exporter then apply to the middleware metrics (`templates/_config.tpl` of the chart, 0.29.0). Rendered with
+  `upstream/values.yaml`:
+
+  ```yaml
+  extensions:
+    k8s_observer:
+      auth_type: serviceAccount
+      node: ${env:K8S_NODE_NAME}
+  receivers:
+    receiver_creator/metrics:
+      watch_observers: [k8s_observer]
+      discovery:
+        enabled: true
+  service:
+    extensions: [health_check, datadog, file_storage, k8s_observer]
+    pipelines:
+      metrics:
+        receivers: [otlp, receiver_creator/metrics, host_metrics, kubelet_stats]
+        processors: [k8s_attributes, resource_detection/env, cumulative_to_delta, delta_to_rate, resource/global]
+        exporters: [otlp_http]
+  ```
+
+  Keep the `annotationDiscovery` logs preset off: the `daemon` OpenTelemetry Collector already tails the logs of every
+  pod, and a second `file_log` receiver would send each log line twice
+  ([S-10](#s-10-send-each-log-line-to-datadog-once)). Annotate the pod template of the middleware workload. For
+  example, for PostgreSQL, Redis, and RabbitMQ:
+
+  ```yaml
+  # PostgreSQL: one declared port, 5432. Without an endpoint in the configuration, the receiver uses <pod IP>:5432.
+  spec:
+    template:
+      metadata:
+        annotations:
+          io.opentelemetry.discovery.metrics/enabled: "true"
+          io.opentelemetry.discovery.metrics/scraper: postgresql
+          # The service of the middleware, and the source tag of its logs, which selects the Datadog PostgreSQL log
+          # pipeline (C-03). Keep an existing tags.datadoghq.com/service value, or name it <workload>-<middleware>.
+          resource.opentelemetry.io/service.name: catalog-postgresql
+          resource.opentelemetry.io/datadog.log.source: postgresql
+          io.opentelemetry.discovery.metrics/config: |
+            username: <monitoring user>
+            password: <monitoring password>
+            tls:
+              insecure: true
+  ---
+  # Redis: one declared port, 6379.
+  spec:
+    template:
+      metadata:
+        annotations:
+          io.opentelemetry.discovery.metrics/enabled: "true"
+          io.opentelemetry.discovery.metrics/scraper: redis
+          resource.opentelemetry.io/service.name: cart-redis
+          resource.opentelemetry.io/datadog.log.source: redis
+  ---
+  # RabbitMQ: several declared ports, 5672, 15672, and 15692. Suffix the annotations with the port of the management
+  # API, 15672, so that only this port gets a receiver.
+  spec:
+    template:
+      metadata:
+        annotations:
+          io.opentelemetry.discovery.metrics.15672/enabled: "true"
+          io.opentelemetry.discovery.metrics.15672/scraper: rabbitmq
+          resource.opentelemetry.io/service.name: orders-rabbitmq
+          resource.opentelemetry.io/datadog.log.source: rabbitmq
+          io.opentelemetry.discovery.metrics.15672/config: |
+            endpoint: http://`endpoint`
+            username: <monitoring user>
+            password: <monitoring password>
+  ```
+
+  The [`receiver_creator` hints][otel-receiver-creator-hints] have these limits, read from its README and its
+  [`discovery.go`][otel-receiver-creator-discovery], v0.166.0:
+  - The hints only apply to the ports that the containers declare in `ports`. Each declared port gets a receiver,
+    from the hints suffixed with its number, or else from the hints of the pod. On a pod with several ports, suffix
+    the hints with the port to monitor, as for RabbitMQ above.
+  - A configured `endpoint` must target the pod's own `<pod IP>:<port>`, written `` `endpoint` ``, with a scheme and a
+    path when the receiver needs them, such as ``http://`endpoint`/nginx_status``. The OpenTelemetry Collector rejects
+    another host or port, such as ``http://`endpoint`:15672`` on the hints of a pod with several ports: the backticks
+    already hold the port.
+  - The hints are plain text in the pod spec, and the OpenTelemetry Collector reads them at run time, without
+    expanding `${env:...}` references. Use a monitoring user with read-only privileges. When the password must come
+    from a Kubernetes Secret, use the receiver templates below.
+  - When a pod has hints, `receiver_creator` ignores its receiver templates. Use one method for each pod.
+
+  The DDOT Collector 7.86.0 has `receiver_creator` and `k8s_observer`, but none of the `postgresql`, `redis`,
+  `rabbitmq`, and `nginx` receivers. The `7.87.0` tag of its [component manifest][ddot-manifest] adds `postgresql`,
+  `mysql`, and `nginx`, with other infrastructure receivers
+  ([datadog-agent#60230](https://github.com/DataDog/datadog-agent/pull/60230)), and has no published release as of
+  2026-12-22. Check each receiver in the manifest of the DDOT Collector version in use before you annotate a pod, as
+  for any other component ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)). Until the
+  receiver is there, keep the Datadog Agent check of that middleware, and report the receiver as `blocked`. Update
+  this paragraph when the DDOT Collector 7.87.0 is released.
+- **Fix, alternative: receiver templates in the OpenTelemetry Collector configuration.** Use them when the password
+  comes from a Kubernetes Secret, when the pod doesn't declare the monitored port, such as an nginx pod with
+  `hostNetwork: true`, or when the user can't change the manifests of the middleware workloads. In the `daemon`
+  OpenTelemetry Collector, discover the middleware pods of its own node with the `k8s_observer` extension,
   restricted to the node with `node: ${env:K8S_NODE_NAME}`, and create the receivers with `receiver_creator`, which
   adds the discovered pod's `k8s.pod.uid`, `k8s.pod.name`, and `k8s.namespace.name` to the telemetry. For example, for
   PostgreSQL:
@@ -6115,6 +6230,8 @@ does not appear.
 [otel-filelog-receiver]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md
 [otel-filelog-rotation]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md#log-rotation
 [otel-receiver-creator]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/receivercreator/README.md#container
+[otel-receiver-creator-hints]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/receiver/receivercreator/README.md#generate-receiver-configurations-from-provided-hints
+[otel-receiver-creator-discovery]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/receiver/receivercreator/discovery.go
 [otel-redis-receiver]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/receiver/redisreceiver/README.md
 [otel-nginx-receiver]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/receiver/nginxreceiver/README.md
 [nginx-otel-module]: https://nginx.org/en/docs/ngx_otel_module.html
