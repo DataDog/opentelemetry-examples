@@ -809,6 +809,13 @@ instrumentation:
       value: "http,database,rpc,messaging"
     - name: OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE
       value: delta
+    # instrumentation.exporter.endpoint below is OTLP/HTTP, on port 4318. Several SDKs default to grpc: the upstream
+    # OpenTelemetry Java SDK autoconfigure (https://github.com/open-telemetry/opentelemetry-java/issues/6796), also
+    # behind the OpenTelemetry Spring Boot starter with OTEL_JAVA_GLOBAL_AUTOCONFIGURE_ENABLED=true, the upstream
+    # OpenTelemetry .NET SDK (https://github.com/open-telemetry/opentelemetry-dotnet/issues/2959), and the upstream
+    # OpenTelemetry Python distro. Setting the protocol here matches it to the endpoint for every SDK (S-03).
+    - name: OTEL_EXPORTER_OTLP_PROTOCOL
+      value: http/protobuf
     ## DDOT SDKs SPECIFIC CONFIGURATION
     ## Enable the OTel Mode on DDOT SDKs
     - name: "OTEL_TRACES_EXPORTER"

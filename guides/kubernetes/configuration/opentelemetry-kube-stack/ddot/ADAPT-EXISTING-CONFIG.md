@@ -268,9 +268,10 @@ rules to the DDOT components:
 | [Install on a Kubernetes cluster without DDOT components](#install-on-a-kubernetes-cluster-without-ddot-components) | The OpenTelemetry Collector and the export | `DD_INSTALL_FLOW=upstream` installs cert-manager when it's missing, the OpenTelemetry Operator, and the upstream OpenTelemetry Collector Contrib with the export over OTLP. It adds no Datadog Operator and no Datadog Agent: the `install` script fails when `DD_AGENT_ENABLED=true` is set with `DD_INSTALL_FLOW=upstream`. For the other combinations, start from `DD_INSTALL_FLOW=ddot` (Reference configurations, above). |
 | [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes) | Workloads on upstream OpenTelemetry SDKs, and the export over OTLP | Skip. That section configures the DDOT SDKs and the Datadog exporter. This guide's upstream OpenTelemetry SDK and OTLP export rules cover Kubernetes only, and no dry run tested them outside Kubernetes. Outside Kubernetes, tell the user, report these choices as `blocked`, and ask the user how to proceed. |
 | [Adapt applications](#adapt-applications) | Workloads on upstream OpenTelemetry SDKs | Apply, with the upstream actions of [Inspect the existing setup](#1-inspect-the-existing-setup). [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) replaces the DDOT SDK documentation and minimum versions of [Install or reuse one SDK](#2-install-or-reuse-one-sdk). |
-| [Containers outside Kubernetes](#containers-outside-kubernetes) | Workloads on upstream OpenTelemetry SDKs, and the export over OTLP | Skip, as [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes): it configures the DDOT SDKs in Docker Compose. |
+| [Containers outside Kubernetes](#containers-outside-kubernetes) | Workloads on upstream OpenTelemetry SDKs, and the export over OTLP | Skip, as [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes): it configures the DDOT SDKs in Docker Compose. When the user chooses to proceed, still apply its log collection: the `resource.opentelemetry.io/datadog.log.source` label of each service and the JSON logs. They depend on neither the SDK nor the OpenTelemetry Collector distribution, and without the label, every container log gets `source:otlp_log_ingestion`. Observed in a Docker Compose dry run with upstream components on 2026-12-22 ([cyrille-leclerc/retail-store-sample-app#9](https://github.com/cyrille-leclerc/retail-store-sample-app/pull/9)). |
 | [Target architecture](#target-architecture) | The `DD_INSTALL_FLOW=upstream` reference configuration | Apply its upstream paragraph. |
-| [Chart version](#chart-version), C-03, C-04, C-06, C-08 to C-13 | Every choice | Apply. |
+| [Chart version](#chart-version), C-04, C-06, C-08 to C-13 | Every choice | Apply. |
+| C-03 | Every choice | Apply, including the `resource.opentelemetry.io/datadog.log.source` annotation of each pod template, and the `resource.opentelemetry.io/service.name` and `resource.opentelemetry.io/datadog.log.source` annotations of the middleware pods. The `k8s_attributes` processor of `upstream/values.yaml` reads them as `values.yaml` does (`otel_annotations: true`, from the chart's `kubernetesAttributes` preset). Without them, every pod log gets `source:otlp_log_ingestion`, and the middleware logs show under the service of their application. A dry run with upstream components on 2026-12-22 skipped them in its first pass ([cyrille-leclerc/retail-store-sample-app#8](https://github.com/cyrille-leclerc/retail-store-sample-app/pull/8)). |
 | C-01, C-02 | An upstream OpenTelemetry Collector | Skip. [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling) replace them, except on the `ddog-gov.com` sites. |
 | C-07 | Every choice | Apply. The `datadog` extension is a component of OpenTelemetry Collector Contrib, and `upstream/values.yaml` keeps it. Include it in a custom build. |
 | C-14 | An upstream OpenTelemetry Collector | Apply level 1, with the image of the upstream OpenTelemetry Collector: OpenTelemetry Collector Contrib, as in `opentelemetry-operator.manager.collectorImage` of `upstream/values.yaml`, or the user's own build. Skip the fix that moves to the DDOT Collector. Levels 2 and 3 run in a Datadog Agent. When the Kubernetes cluster already runs a Datadog Agent that no workload needs, start with the "Level 1 for APM only" conflict of C-14, which is the recommended option: the OpenTelemetry Collectors receive the OTLP of the migrated workloads, and the Datadog Agent keeps collecting the pod logs and the Kubernetes and host metrics. Then move the logs and the infrastructure metrics with A-01, as separate steps. Keep the Datadog Agent, recommended, unless the user or a policy excludes it ([Datadog Agent when no workload needs it](#choose-ddot-or-upstream-opentelemetry-for-each-component)). |
@@ -3523,11 +3524,13 @@ when enabling DDOT.
 - **Conflicts:** to migrate workloads one at a time, create a second `Instrumentation` custom resource with these
   images instead of modifying the existing one, and point each migrated workload's annotation at it
   (`<namespace>/<name>`).
-- **Workaround to remove:** `instrumentation.nodejs.env` in `upstream/values.yaml` sets
-  `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf`, because version 0.78.0 of the Node.js image exported traces over
-  gRPC by default. The `NodeSDK` of version 0.84.1 defaults to `http/protobuf` for every signal
+- **OTLP protocol:** `instrumentation.env` sets `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` for every language
+  ([S-03](#s-03-use-a-compatible-otlp-transport)). An existing `instrumentation.nodejs.env` entry
+  `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf`, from earlier versions of `upstream/values.yaml`, is redundant:
+  version 0.78.0 of the Node.js image exported traces over gRPC by default, and the `NodeSDK` of version 0.84.1 defaults
+  to `http/protobuf` for every signal
   ([sdk-node utils.ts](https://github.com/open-telemetry/opentelemetry-js/blob/experimental/v0.302.0/experimental/packages/opentelemetry-sdk-node/src/utils.ts)).
-  The setting is harmless: keep it until `upstream/values.yaml` removes it.
+  Remove it.
 
 ### O-08: Instrument Go applications with the OpenTelemetry SDK for Go
 
@@ -3572,7 +3575,7 @@ environment when the SDK is installed and configured manually.
   Merge this fragment into the workload environment. The full shared environment configuration is under
   `instrumentation.env` in [`values.yaml`][values].
 
-  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.instrumentation.env mode=subset sha=962c37c2925e -->
+  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.instrumentation.env mode=subset sha=4365e565794e -->
   ```yaml
   - name: OTEL_TRACES_EXPORTER
     value: otlp
@@ -3676,40 +3679,58 @@ environment when the SDK is installed and configured manually.
 ### S-03: Use a compatible OTLP transport
 
 - **Requirement:** point each enabled signal at the `daemon` OpenTelemetry Collector endpoint from
-  [O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector). Use the SDK's documented protocol default when the endpoint
-  accepts it. Set a shared or signal-specific protocol only when the selected SDK or destination requires an override.
-- **Python, without the OpenTelemetry Operator:** set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` with an HTTP
-  endpoint, such as port `4318` ([S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator)).
-  `ddtrace` 4.17.2 exports traces over `http/protobuf` by default, but logs and metrics over `grpc`, and their export
-  to an HTTP endpoint fails without any error. This is a workaround: comment the variable as such
-  ([instructions for coding agents](#instructions-for-coding-agents), step 7), and remove it once `ddtrace` defaults
-  every signal to `http/protobuf`: the fix, [dd-trace-py#21593](https://github.com/DataDog/dd-trace-py/pull/21593), is
-  merged for a coming `ddtrace` release. The OpenTelemetry Operator's Python injection already sets this variable when the
-  workload doesn't.
-- **Upstream OpenTelemetry SDK for Java with autoconfiguration, without the OpenTelemetry Operator:** set
-  `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` with an HTTP endpoint too. An application that starts the upstream SDK
-  itself with `opentelemetry-sdk-extension-autoconfigure` (`AutoConfiguredOpenTelemetrySdk`) exports over `grpc` by
-  default. The upstream OpenTelemetry Java agent 2.x and the OpenTelemetry Spring Boot starter default to
-  `http/protobuf`, and need no override
-  ([OpenTelemetry Java configuration, exporters](https://opentelemetry.io/docs/languages/java/configuration/#properties-exporters):
-  the `otel.exporter.otlp.protocol` default and its footnote). Without the override, every export to an HTTP endpoint
-  fails with `Failed to export ... Server responded with gRPC status code 13` (observed with `opentelemetry-bom`
-  1.69.1 on 2026-12-18). Add it to the `env` of the application's container, in its workload manifest:
+  [O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector), on its OTLP/HTTP port `4318`, and set
+  `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` with it. `instrumentation.env` in [`values.yaml`][values] and in
+  `upstream/values.yaml` sets both, so every workload that the OpenTelemetry Operator instruments, including with the
+  `inject-sdk` annotation, gets the protocol that matches the endpoint. For a workload without the OpenTelemetry
+  Operator, set both in the container `env` ([S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator)).
 
+  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.instrumentation.env[name=OTEL_EXPORTER_OTLP_PROTOCOL] snippet-path=.[name=OTEL_EXPORTER_OTLP_PROTOCOL] mode=exact sha=6109b8569567 -->
   ```yaml
-  # Upstream OpenTelemetry Java SDK with autoconfiguration only: its OTLP protocol defaults to grpc
   - name: OTEL_EXPORTER_OTLP_PROTOCOL
     value: http/protobuf
   ```
-- **Upstream OpenTelemetry .NET SDK built in code, without the OpenTelemetry Operator:** set the same override. An
-  application that calls `AddOtlpExporter()` from `OpenTelemetry.Extensions.Hosting` exports over `grpc` by default.
-  The upstream OpenTelemetry .NET automatic instrumentation defaults to `http/protobuf`, and needs no override
-  ([.NET automatic instrumentation configuration](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/blob/v1.20.0/docs/config.md):
-  the `OTEL_EXPORTER_OTLP_PROTOCOL` default, which "differs from the OpenTelemetry .NET SDK default value of `grpc`").
-  The DDOT SDK for .NET defaults to `http/protobuf` for every signal since 3.58.0
-  ([dd-trace-dotnet#9506](https://github.com/DataDog/dd-trace-dotnet/pull/9506)).
+- **Why:** the protocol defaults differ between SDKs, and an SDK that exports over `grpc` to the OTLP/HTTP port fails,
+  sometimes without any error. Setting the protocol next to the endpoint removes the dependency on each default. These
+  SDKs default to `grpc`, checked on 2026-12-22:
+  - the upstream OpenTelemetry SDK for Java with autoconfiguration (`AutoConfiguredOpenTelemetrySdk` of
+    `opentelemetry-sdk-extension-autoconfigure`), for every signal: a maintainer says that the default can only change
+    in a major version ([opentelemetry-java#6796](https://github.com/open-telemetry/opentelemetry-java/issues/6796)).
+    Without the override, every export to an HTTP endpoint fails with `Failed to export ... Server responded with gRPC
+    status code 13` (observed with `opentelemetry-bom` 1.69.1 on 2026-12-18). The upstream OpenTelemetry Java agent
+    2.x defaults to `http/protobuf`
+    ([OpenTelemetry Java configuration, exporters](https://opentelemetry.io/docs/languages/java/configuration/#properties-exporters)).
+  - the OpenTelemetry Spring Boot starter with `OTEL_JAVA_GLOBAL_AUTOCONFIGURE_ENABLED=true`. The starter's own SDK
+    defaults to `http/protobuf`, but the starter doesn't register it as `GlobalOpenTelemetry`. The first library that
+    calls `GlobalOpenTelemetry.get()`, such as Microsoft Kiota, then builds a second SDK with Java SDK
+    autoconfiguration, which exports over `grpc`, and logs `OTLP exporter endpoint port is likely incorrect`
+    ([opentelemetry-java-instrumentation#13024](https://github.com/open-telemetry/opentelemetry-java-instrumentation/issues/13024)).
+    Observed with the starter 2.17.0 in a retail store dry run on 2026-12-22
+    ([cyrille-leclerc/retail-store-sample-app#8](https://github.com/cyrille-leclerc/retail-store-sample-app/pull/8)).
+    Keep the flag when the application sets it: removing it drops the spans of these libraries.
+  - the upstream OpenTelemetry .NET SDK built in code, with `AddOtlpExporter()` or `UseOtlpExporter()`, on .NET Core
+    and .NET 5 or later ([opentelemetry-dotnet#2959](https://github.com/open-telemetry/opentelemetry-dotnet/issues/2959)).
+    The upstream OpenTelemetry .NET automatic instrumentation defaults to `http/protobuf`
+    ([.NET automatic instrumentation configuration](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/blob/v1.20.0/docs/config.md):
+    the `OTEL_EXPORTER_OTLP_PROTOCOL` default, which "differs from the OpenTelemetry .NET SDK default value of `grpc`").
+    The DDOT SDK for .NET defaults to `http/protobuf` for every signal since 3.58.0
+    ([dd-trace-dotnet#9506](https://github.com/DataDog/dd-trace-dotnet/pull/9506)).
+  - the upstream OpenTelemetry Python distro, `opentelemetry-distro` 0.67b2, which sets `grpc` when the variable isn't
+    set ([distro `__init__.py`](https://github.com/open-telemetry/opentelemetry-python-contrib/blob/v0.67b2/opentelemetry-distro/src/opentelemetry/distro/__init__.py)).
+    The OpenTelemetry Operator's Python injection sets `http/protobuf` when the workload doesn't
+    ([python.go](https://github.com/open-telemetry/opentelemetry-operator/blob/v0.165.0/internal/instrumentation/python.go)).
+  - `ddtrace` 4.17.2, the DDOT SDK for Python, for logs and metrics; it exports traces over `http/protobuf`. Their export
+    to an HTTP endpoint fails without any error. The fix,
+    [dd-trace-py#21593](https://github.com/DataDog/dd-trace-py/pull/21593), is merged for a coming `ddtrace` release.
+
+  The other SDKs, such as the `NodeSDK` and the Go `autoexport` package, default to `http/protobuf`: the setting
+  changes nothing for them. When the defaults of all the SDKs above change to `http/protobuf`, the setting stays
+  harmless: keep it.
 - **Conflicts:** inspect signal-specific endpoint and protocol settings as well as the shared settings. Change a gRPC
-  endpoint on port `4317` to HTTP on port `4318` only together with a compatible HTTP protocol. Check the current
+  endpoint on port `4317` to HTTP on port `4318` only together with a compatible HTTP protocol. A container that sets
+  its own `OTEL_EXPORTER_OTLP_ENDPOINT` on port `4317` without a protocol inherits `http/protobuf` from the
+  `Instrumentation`, and its export fails: set the protocol in the container `env` next to that endpoint, or move it
+  to port `4318`. Check the current
   [OTLP export support matrix][dd-otlp-export].
 
 ### S-04: Export delta metrics
@@ -4009,9 +4030,8 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   - **OpenTelemetry SDK configuration**, for all OpenTelemetry SDKs: the `daemon` OpenTelemetry Collector endpoint
     ([O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector)), the delta temporality
     ([S-04](#s-04-export-delta-metrics)), and the stable semantic conventions
-    ([S-05](#s-05-use-the-stable-semantic-conventions)). The SDK's default OTLP protocol applies: only set
-    `OTEL_EXPORTER_OTLP_PROTOCOL` when the SDK requires an override, such as the DDOT SDK for Python or the upstream
-    OpenTelemetry SDK for Java with autoconfiguration ([S-03](#s-03-use-a-compatible-otlp-transport)).
+    ([S-05](#s-05-use-the-stable-semantic-conventions)), and the OTLP protocol that matches the endpoint
+    ([S-03](#s-03-use-a-compatible-otlp-transport)).
   - **Resource attributes**, for all OpenTelemetry SDKs, following the
     [OpenTelemetry Kubernetes conventions][otel-semconv-k8s-attributes].
   - **DDOT SDK configuration**, only for the DDOT SDKs: their activation settings
@@ -4022,7 +4042,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     Dynamic Instrumentation, Database Monitoring, Data Streams Monitoring, App & API Protection, and Code Security,
     add their variables to this group ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
 
-  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.instrumentation.env mode=adapted sha=962c37c2925e -->
+  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.instrumentation.env mode=adapted sha=4365e565794e -->
   ```yaml
   spec:
     containers:
@@ -4030,6 +4050,8 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
           ## OpenTelemetry SDK configuration
           - name: OTEL_EXPORTER_OTLP_ENDPOINT
             value: http://<helm-release-name>-daemon-collector.<namespace>.svc.cluster.local:4318
+          - name: OTEL_EXPORTER_OTLP_PROTOCOL
+            value: http/protobuf
           - name: OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE
             value: delta
           - name: OTEL_SEMCONV_STABILITY_OPT_IN
@@ -5637,7 +5659,9 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   OpenTelemetry Collector of both reference configurations, `values.yaml` and `upstream/values.yaml`, tails the logs of
   every pod, so the log lines of the libraries above reach Datadog twice. Choose a path for each workload:
   - **Tail the standard output:** set `OTEL_LOGS_EXPORTER=none` in the workload's container `env`, or in the
-    `Instrumentation` when every workload that uses it tails its logs. To link the log lines to their traces, log
+    `Instrumentation` when every workload that uses it tails its logs. Set the `datadog.log.source` annotation of
+    [C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs), so that the integration pipeline of
+    the language parses the tailed lines. To link the log lines to their traces, log
     in JSON, with the trace and span IDs: the upstream OpenTelemetry Java agent adds `trace_id` and `span_id` to the MDC of Logback and
     Log4j 2 ([logger MDC instrumentation](https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/v2.34.0/docs/logger-mdc-instrumentation.md)).
     Through the OTLP intake, Datadog parsed these keys in two dry runs, for the upstream OpenTelemetry Java agent and
@@ -6192,7 +6216,12 @@ Verify all of the following:
      and check that the temporary annotations are gone.
    - Remove the `debug` exporters, the extra pipeline, and the exclusions after the check.
 4. **Datadog receipt:** find the same test data in Trace Explorer, Metrics Explorer, and Log Explorer as applicable.
-   Check `service`, `env`, `version`, and expected semantic-convention attributes. Only the indexed spans are
+   Check `service`, `env`, `version`, and expected semantic-convention attributes. For the logs that the OpenTelemetry
+   Collectors tail, also check the `source` tag of each application and middleware: `source:otlp_log_ingestion`
+   means that the `datadog.log.source` annotation or label of
+   [C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs) is missing, and middleware logs under
+   the service of an application mean that its `service.name` annotation is missing. This check applies to the DDOT
+   Collector and to the upstream OpenTelemetry Collector alike. Only the indexed spans are
    searchable: a search by the `trace_id` of a log often finds nothing, so start from a span.
 5. **Runtime metrics:** when enabled, find runtime-specific metric names in Datadog and record whether they traveled by
    OTLP or DogStatsD. Successful application metrics do not establish runtime metrics delivery.
