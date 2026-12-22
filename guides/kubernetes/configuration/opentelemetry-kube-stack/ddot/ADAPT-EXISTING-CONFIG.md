@@ -248,7 +248,20 @@ keeps a Datadog SDK, move the logs and the infrastructure metrics with
 Agent and the Datadog Operator, and report it as `blocked` for the user or the owner of the Kubernetes cluster, who runs
 it. A coding agent never removes an existing operator or its custom resource definitions
 ([Troubleshooting](INSTALL.md#troubleshooting) in `INSTALL.md`). Until then, report the Datadog Agent as `blocked` by
-the workloads that still need it.
+the workloads that still need it. Prepare the removal this way:
+
+- **Replace the Datadog Agent checks first.** For each `ad.datadoghq.com/<container>.checks` annotation, and each
+  check of the `DatadogAgent` or the `datadog` Helm chart values, such as `postgres`, `redisdb`, or `nginx`, add an
+  OpenTelemetry Collector receiver ([C-12](#c-12-collect-middleware-telemetry-from-the-daemon-opentelemetry-collector-on-the-same-node)),
+  and check its metrics in Datadog. Then remove the annotation. Its metrics have other names: list the monitors and
+  dashboards that use the metrics of the check. Mirror the `source` of an `ad.datadoghq.com/<container>.logs`
+  annotation with `datadog.log.source` ([C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs)).
+- **The removal itself:** with the Datadog Operator, delete the `DatadogAgent` custom resource. The Datadog Operator
+  then removes the Datadog Agent DaemonSet and the Datadog Cluster Agent. Remove the Datadog Operator and its custom
+  resource definitions as a separate step, once no `DatadogAgent` is left. With the `datadog` Helm chart, uninstall
+  its Helm release. A Storedog dry run on 2026-12-21 deleted the `DatadogAgent` custom resource on the user's
+  request, and kept the Datadog Operator: the traces, the APM RED metrics, the logs, and the middleware metrics kept
+  flowing through the OpenTelemetry Collectors.
 
 **Rules for the upstream choices.** Apply each row to the components that the user chose upstream, and the other
 rules to the DDOT components:
@@ -475,8 +488,13 @@ Kubernetes cluster already runs one. When the user accepts, install the Datadog 
 resource of `ddot/datadog-agent.yaml` after the upstream installation, as in the last step of
 [Install without the `install` script](INSTALL.md#install-without-the-install-script) in `INSTALL.md`. The
 `DatadogAgent` custom resource turns off the Datadog Agent features that the OpenTelemetry Collectors of
-`upstream/values.yaml` already collect: the logs, the Kubernetes state metrics, the cluster checks, the Orchestrator
-Explorer, and the processes ([A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)). It turns
+`upstream/values.yaml` already collect: the logs, the Kubernetes state metrics, the cluster checks, and the processes
+([A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)). It also turns off the Orchestrator
+Explorer, which the DDOT Collector's Datadog exporter replaces. With `upstream/values.yaml`, the export over OTLP has
+no equivalent, so the commands below turn the Orchestrator Explorer back on in the Datadog Agent (the A-01 rows of "Rules for the upstream choices" in
+[Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component)). `DD_ORCHESTRATOR_EXPLORER_KUBELET_CONFIG_CHECK_ENABLED=false` of
+`spec.override.nodeAgent.containers.agent.env` in `ddot/datadog-agent.yaml` stays: it only turns off the kubelet
+configuration of the Orchestrator Explorer. It turns
 on `dynamicInstrumentation`, which only serves the Live Debugger of the DDOT SDK for Go: remove it when no workload runs
 a DDOT SDK for Go. Run these commands from the `opentelemetry-kube-stack` folder of a clone of this repository:
 
@@ -505,8 +523,10 @@ GLOBAL_JSON="\"site\":\"$DD_SITE\",\"tags\":[\"env:$DEPLOYMENT_ENVIRONMENT_NAME\
 if [[ -n "$K8S_CLUSTER_NAME" ]]; then
   GLOBAL_JSON+=",\"clusterName\":\"$K8S_CLUSTER_NAME\""
 fi
+# The Orchestrator Explorer stays in the Datadog Agent: with upstream/values.yaml, the OpenTelemetry Collectors export
+# over OTLP and have no equivalent (A-01). ddot/datadog-agent.yaml turns it off for the DDOT Collector.
 kubectl patch --local -f ddot/datadog-agent.yaml --type merge \
-  -p "{\"spec\":{\"global\":{$GLOBAL_JSON}}}" -o yaml \
+  -p "{\"spec\":{\"global\":{$GLOBAL_JSON},\"features\":{\"orchestratorExplorer\":{\"enabled\":true}}}}" -o yaml \
   | kubectl apply --namespace datadog -f -
 ```
 
@@ -2459,6 +2479,33 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
         processors: [k8s_attributes, resource_detection/env, cumulative_to_delta]
         exporters: [datadog/exporter]
   ```
+
+  With an upstream OpenTelemetry Collector, export the pipeline with `otlp_http`, and add the `delta_to_rate`
+  processor after `cumulative_to_delta`, as the other metrics pipelines of `upstream/values.yaml` do
+  ([C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter)). Redis and nginx follow the same
+  pattern, with the [`redis`][otel-redis-receiver] and [`nginx`][otel-nginx-receiver] receivers. The `nginx` receiver
+  scrapes the `stub_status` page of nginx. A pod with `hostNetwork: true` usually doesn't declare that port, so the
+  observer creates no `port` endpoint for it: match the pod with `type == "pod"`, and put the port and the path in the
+  endpoint. The backticks expand to the pod's IP address ([`receiver_creator`][otel-receiver-creator]):
+
+  ```yaml
+  receivers:
+    receiver_creator/middleware:
+      watch_observers: [k8s_observer]
+      receivers:
+        redis:
+          rule: type == "port" && port == 6379 && pod.labels["app.kubernetes.io/name"] == "redis"
+        nginx:
+          rule: type == "pod" && labels["app.kubernetes.io/name"] == "nginx"
+          config:
+            endpoint: 'http://`endpoint`:<stub_status port>/<stub_status path>'
+  ```
+
+  A Storedog dry run on 2026-12-21 replaced the `postgres`, `redisdb`, and `nginx` checks of the Datadog Agent with
+  these receivers, without a Datadog Agent, and got `postgresql.backends`, `redis.clients.connected`, and
+  `nginx.connections_current` in Datadog with the pod's `k8s.pod.name`. Turn off the traces of the `stub_status`
+  location in the nginx OpenTelemetry module, or each scrape becomes a span
+  ([S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)).
 
   For Prometheus scrapes of middleware exporters, use `kubernetes_sd_configs` with `role: pod`, restricted to the node
   with a `spec.nodeName=${env:K8S_NODE_NAME}` field selector, instead of `static_configs` targeting a Service, and
@@ -5246,7 +5293,6 @@ the Datadog log integration pipelines, see `datadog.log.source` in
       value: "http,database,rpc,messaging"
     - name: OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE
       value: delta
-  # Not in upstream/values.yaml
   propagators:
     - tracecontext
     - baggage
@@ -5265,10 +5311,13 @@ the Datadog log integration pipelines, see `datadog.log.source` in
         value: container,process,serviceinstance,env
   ```
 
-  `upstream/values.yaml` doesn't set `instrumentation.propagators`: set it in the overlay values file of the
-  deployment. Without
-  `instrumentation.propagators`, the OpenTelemetry Kube Stack Helm chart's default list also has `b3`, `b3multi`,
-  `jaeger`, `xray`, and `ottrace` (`upstream/examples/default/rendered/instrumentation.yaml`). With the Helm list
+  `tracecontext,baggage` is the default of the upstream OpenTelemetry SDKs ([SDK environment
+  variables][otel-sdk-env-vars]), and a subset of the OpenTelemetry Kube Stack Helm chart's default list, which also
+  has `b3`, `b3multi`, `jaeger`, `xray`, and `ottrace` (`instrumentation.propagators` in the chart's `values.yaml`,
+  chart 0.29.0). The chart always writes `spec.propagators`, and the OpenTelemetry Operator injects it as
+  `OTEL_PROPAGATORS`, so `instrumentation.propagators` in `upstream/values.yaml` replaces the chart's list. Until
+  DataDog/opentelemetry-examples#624, `upstream/values.yaml` didn't set it, and a Storedog dry run on 2026-12-21
+  found the chart's seven propagators in the injected workloads: check `OTEL_PROPAGATORS` in an injected pod. With the Helm list
   replacement (step 4 of [Instructions for coding agents](#instructions-for-coding-agents)), an overlay's
   `instrumentation.env` replaces the list of `upstream/values.yaml`: repeat its variables in the overlay. The same
   holds for `instrumentation.<language>.env`, such as `instrumentation.nodejs.env`. A dry run on 2026-12-14 set them
@@ -5310,7 +5359,8 @@ the Datadog log integration pipelines, see `datadog.log.source` in
     `Instrumentation` when every workload that uses it tails its logs. To link the log lines to their traces, log
     in JSON, with the trace and span IDs: the upstream OpenTelemetry Java agent adds `trace_id` and `span_id` to the MDC of Logback and
     Log4j 2 ([logger MDC instrumentation](https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/v2.34.0/docs/logger-mdc-instrumentation.md)).
-    Datadog's link of these keys through the OTLP intake isn't verified yet ([known gaps](#known-gaps)).
+    Through the OTLP intake, Datadog parsed these keys in two dry runs, for the upstream OpenTelemetry Java agent and
+    for Ruby with `lograge`. Check it for each workload ([known gaps](#known-gaps)).
   - **Export the logs over OTLP:** the log records carry the trace context without parsing
     ([correlate logs and traces][dd-otel-correlate-logs]). Exclude the workload's containers from the `file_log`
     receiver, as in S-10. Keep tailing the containers whose output the SDK doesn't capture, for example a Python
@@ -5412,7 +5462,10 @@ the Datadog log integration pipelines, see `datadog.log.source` in
     only in the workloads that keep a Datadog SDK.
   - `DD_*` variables set in the image, such as `DD_GIT_REPOSITORY_URL` and `DD_GIT_COMMIT_SHA` in the `ENV` of a
     Dockerfile, stay in the container when the manifests remove theirs. Only the Datadog SDK reads them, so they have
-    no effect once it's removed. Report their removal as `blocked` for the owner of the image (step 8 of
+    no effect once it's removed. For Source Code Integration, the upstream SDKs read the Git information from the
+    `vcs.repository.url.full` and `vcs.ref.head.revision` resource attributes
+    ([Embed Git information with OpenTelemetry SDKs][dd-sci-otel]): add them to `OTEL_RESOURCE_ATTRIBUTES` with the
+    values of `DD_GIT_REPOSITORY_URL` and `DD_GIT_COMMIT_SHA`, when the build sets them. Report their removal as `blocked` for the owner of the image (step 8 of
     [Instructions for coding agents](#instructions-for-coding-agents)), and keep them out of the verification of
     `DD_*` variables for the workloads on upstream OpenTelemetry SDKs (step 7 of
     [Verify and report](#verify-and-report)).
@@ -5431,7 +5484,10 @@ the Datadog log integration pipelines, see `datadog.log.source` in
     for example with `command: ["sh", "-c", "NODE_OPTIONS=\"$(NODE_OPTIONS) --require next-logger\" exec next start"]`
     in the container: Kubernetes expands `$(NODE_OPTIONS)` from the container's environment. A tool that expands
     shell variables in the manifests, such as `envsubst`, replaces a `$NODE_OPTIONS` written in shell syntax with an
-    empty string. Observed in a dry run on 2026-12-14, with Next.js. For Go, remove Orchestrion from the build, and `dd-trace-go` from the code
+    empty string. Observed in a dry run on 2026-12-14, with Next.js. When the container also builds the application
+    at startup, such as `next build` before `next start`, clear `NODE_OPTIONS` for the build, so that the SDK doesn't
+    instrument it: `command: ["sh", "-c", "NODE_OPTIONS= npx next build && NODE_OPTIONS=\"$(NODE_OPTIONS) --require next-logger\" exec npx next start"]`.
+    Observed in a Storedog dry run on 2026-12-21. For Go, remove Orchestrion from the build, and `dd-trace-go` from the code
     ([O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go)).
   - **Datadog single step instrumentation:** keep the `admission.datadoghq.com/enabled: "false"` label of
     [O-05](#o-05-annotate-workloads-and-prevent-double-instrumentation), so that the Datadog Cluster Agent doesn't
@@ -5452,6 +5508,64 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   report its migration as `blocked`, with the change needed. The Datadog Agent then stays as a bridge for it
   ([Datadog Agent when no workload needs it](#choose-ddot-or-upstream-opentelemetry-for-each-component)), and the traces stay
   connected through `tracecontext` (see the requirement below).
+  - **Ruby on Rails before 7:** check the Rails version in `Gemfile.lock` first. `opentelemetry-instrumentation-all`
+    0.85.0 pins `opentelemetry-instrumentation-rails` 0.38.0, whose Rails, ActionPack, and ActiveRecord
+    instrumentations need Rails 7 or later ([`MINIMUM_VERSION`][otel-ruby-rails-min]). With an older Rails, they
+    don't install, and log `Instrumentation: OpenTelemetry::Instrumentation::Rails failed to install`. Nothing then
+    inserts the Rack middleware, so the workload has no server spans, only client spans such as `postgresql.query`.
+    Observed in a Storedog dry run on 2026-12-21, with Rails 6.1. Choose with the user:
+    - Pin the instrumentation version that supports their Rails, from the
+      [version compatibility table][otel-ruby-rails-compat], such as `= 0.34` for Rails 6.1. List the
+      instrumentation gems one by one in place of `opentelemetry-instrumentation-all`, which pins its own version of
+      `opentelemetry-instrumentation-rails`. Not tested in this guide.
+    - Or keep `opentelemetry-instrumentation-all`, and insert the Rack middleware in the initializer, after
+      `OpenTelemetry::SDK.configure`
+      ([`middleware_args`][otel-ruby-rack-middleware]). The dry run did this. The server spans then have the Datadog
+      APM resource `GET`, without route, and the ActiveRecord, ActionView, and ActiveJob spans of the Datadog SDK
+      stay lost. Tell the user, and remove the line once the application runs Rails 7 or later:
+
+      ```ruby
+      Rails.application.config.middleware.insert_before(
+        0, *OpenTelemetry::Instrumentation::Rack::Instrumentation.instance.middleware_args
+      )
+      ```
+
+  - **nginx with the [nginx OpenTelemetry module][nginx-otel-module]:** the official nginx image has `-otel` tags with
+    the module, such as `nginx:1.28.0-otel` ([nginx image][nginx-docker-image]). Load it with
+    `load_module modules/ngx_otel_module.so;`. The dry run of 2026-12-21 used it in place of the Datadog module, and
+    found:
+    - The module exports OTLP/gRPC only. Point `otel_exporter.endpoint` at port 4317 of the `daemon` OpenTelemetry
+      Collector, such as `opentelemetry-kube-stack-daemon-collector.opentelemetry-operator-system.svc.cluster.local:4317`,
+      in place of the OTLP HTTP endpoint of [O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector).
+    - The nginx configuration doesn't read environment variables, such as `OTEL_SERVICE_NAME` or
+      `OTEL_RESOURCE_ATTRIBUTES`. Render the `otel_service_name` and `otel_resource_attr` directives at startup, for
+      example with the templates of the official image (`/etc/nginx/templates/*.template`, rendered with
+      `envsubst`), or with the image's entrypoint script.
+    - Set `otel_trace_context propagate;`: the default, `ignore`, neither reads nor writes `traceparent`, and the
+      traces through nginx break.
+    - Turn off the traces of the `stub_status` location that the `nginx` receiver of
+      [C-12](#c-12-collect-middleware-telemetry-from-the-daemon-opentelemetry-collector-on-the-same-node) scrapes,
+      for example with `otel_trace off;` in that location, or a `map` on `$server_port` for `otel_trace`. Otherwise,
+      each scrape becomes a span.
+
+    ```nginx
+    load_module modules/ngx_otel_module.so;
+    http {
+        otel_exporter {
+            endpoint opentelemetry-kube-stack-daemon-collector.opentelemetry-operator-system.svc.cluster.local:4317;
+        }
+        otel_service_name <service name>;
+        otel_resource_attr deployment.environment.name <environment>;
+        otel_trace on;
+        otel_trace_context propagate;
+        server {
+            location /nginx_status {
+                stub_status;
+                otel_trace off;
+            }
+        }
+    }
+    ```
 - **Requirement:** keep the code that uses the OpenTelemetry API. List the code that uses the Datadog API, such as
   `dd-trace-api`, the `@Trace` annotation, or `tracer.trace()` of `ddtrace` and `dd-trace`, and the DogStatsD calls.
   Rewrite it with the OpenTelemetry API. Until then, keep the workload on its SDK, report the move as `blocked`, and
@@ -5722,7 +5836,11 @@ With an upstream OpenTelemetry Collector exporting to Datadog's OTLP intake
   `json_parser` and a `trace_parser` operator, which `upstream/values.yaml` doesn't configure. On 2026-12-14, with
   upstream OpenTelemetry Collector Contrib 0.166.0 and `datadoghq.eu`, the JSON log lines of the upstream OpenTelemetry Java agent 2.34.0, with the `trace_id` and
   `span_id` keys of its Logback MDC, tailed without these operators, were found by `trace_id:<trace ID>` in the Log
-  Explorer: Datadog parsed the JSON body and the trace ID. Other keys and formats aren't verified. Search for
+  Explorer: Datadog parsed the JSON body and the trace ID. On 2026-12-21, in a Storedog dry run with the same
+  versions, the `trace_id` and `span_id` keys of the JSON log lines of a Ruby on Rails workload, added by a `lograge`
+  `custom_options` lambda from `OpenTelemetry::Trace.current_span.context`, became the reserved `trace_id` and
+  `span_id` of the logs. The trace of the checked log line wasn't retained, so the link to the trace wasn't opened.
+  Other keys and formats aren't verified. Search for
   `trace_id:<trace ID>` in the Log Explorer for each workload, and report the correlation as `untested` until it
   works, or export the logs over OTLP ([S-14](#s-14-configure-the-upstream-opentelemetry-sdks)).
 - **Hostname on the OTLP intake path:** Datadog documents no fallback hostname for the telemetry that reaches the OTLP
@@ -5734,6 +5852,12 @@ With an upstream OpenTelemetry Collector exporting to Datadog's OTLP intake
   Python image 0.67b1. They keep the `service`, `env`,
   `version`, `pod_name`, `container_id`, and `kube_*` tags, which link them to the traces and the Kubernetes
   resources. Report the host of the logs as a gap when the user filters logs by host.
+- **`version` of the spans on the OTLP intake path:** on 2026-12-21, in a Storedog dry run with upstream OpenTelemetry
+  Collector Contrib 0.166.0 and `datadoghq.eu`, the spans had `service.version` as an attribute, but grouping them by
+  `version` gave `N/A`. The APM RED metrics of the `span_metrics` connector had the `version` tag
+  ([C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)). Check the `version` of
+  the spans of each migrated service, and report it as a gap when the user filters spans or Deployment Tracking by
+  `version`.
 
 ## Verify and report
 
@@ -5991,6 +6115,14 @@ does not appear.
 [otel-filelog-receiver]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md
 [otel-filelog-rotation]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md#log-rotation
 [otel-receiver-creator]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/receivercreator/README.md#container
+[otel-redis-receiver]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/receiver/redisreceiver/README.md
+[otel-nginx-receiver]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/receiver/nginxreceiver/README.md
+[nginx-otel-module]: https://nginx.org/en/docs/ngx_otel_module.html
+[nginx-docker-image]: https://hub.docker.com/_/nginx
+[otel-ruby-rails-compat]: https://github.com/open-telemetry/opentelemetry-ruby-contrib/blob/opentelemetry-instrumentation-rails/v0.38.0/instrumentation/rails/README.md#version-compatibility
+[otel-ruby-rails-min]: https://github.com/open-telemetry/opentelemetry-ruby-contrib/blob/opentelemetry-instrumentation-rails/v0.38.0/instrumentation/rails/lib/opentelemetry/instrumentation/rails/instrumentation.rb
+[otel-ruby-rack-middleware]: https://github.com/open-telemetry/opentelemetry-ruby-contrib/blob/opentelemetry-instrumentation-rack/v0.28.2/instrumentation/rack/lib/opentelemetry/instrumentation/rack/instrumentation.rb
+[dd-sci-otel]: https://docs.datadoghq.com/source_code/service-mapping/opentelemetry/
 [otel-docker-observer-endpoint]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/extension/observer/dockerobserver/extension.go
 [otel-receiver-creator-attributes]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/receivercreator/README.md#configuration
 [otel-filter-processor-v0163]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/processor/filterprocessor/README.md

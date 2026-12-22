@@ -772,7 +772,7 @@ collectors:
               - cumulative_to_delta
               - delta_to_rate/cadvisor
             exporters: [{{.Exporter}}]
-  # Datadog's distribution of the OpenTelemetry eBPF profiler
+  # DDOT Full-Host Profiler: Datadog's version of the OpenTelemetry eBPF profiler
   # see https://github.com/DataDog/datadog-agent/blob/main/cmd/host-profiler/deploy/README.md
   host-profiler:
     enabled: false
@@ -781,7 +781,7 @@ collectors:
     # and provide a cluster-wide view.
     mode: daemonset
 
-    # The ddot-ebpf image is a dedicated distribution: its binary may not
+    # The ddot-ebpf image is a dedicated build: its binary may not
     # include the shared defaultCRConfig components. Isolation keeps the shared
     # config, presets, and targetAllocator from being merged into this OpenTelemetry Collector.
     inheritDefaultCRConfig: false
