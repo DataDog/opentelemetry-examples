@@ -2554,9 +2554,10 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
   ```
 
   Tested on 2026-12-22 with upstream OpenTelemetry Collector Contrib 0.166.0, chart 0.29.0, and `datadoghq.eu`:
-  `postgresql.backends`, `redis.clients.connected`, and `kafka.brokers` reached Datadog with the pod's
-  `k8s.pod.name`, and `kafka.brokers` with the `service` of the `service.name` annotation. Without `brokers`, the
-  `kafkametrics` receiver dialed `localhost:9092` and failed. The RabbitMQ hints aren't tested.
+  `postgresql.backends`, `redis.clients.connected`, `kafka.brokers`, and `rabbitmq.message.current` reached Datadog
+  with the pod's `k8s.pod.name`, and `kafka.brokers` with the `service` of the `service.name` annotation. Without
+  `brokers`, the `kafkametrics` receiver dialed `localhost:9092` and failed. The `rabbitmq` receiver only reports
+  metrics per queue: a broker without queues sends none, so declare a queue before you look for them.
 
   The [`receiver_creator` hints][otel-receiver-creator-hints] have these limits, read from its README and its
   [`discovery.go`][otel-receiver-creator-discovery], v0.166.0:
