@@ -266,7 +266,7 @@ rules to the DDOT components:
 |---|---|---|
 | [Instructions for coding agents](#instructions-for-coding-agents) | Every choice | Use the `dd-apm` skill when the user chooses DDOT for every component: it applies DDOT to every component. For any other choice, a mix or upstream for every component, use the prompt of this section, and give it the upstream choices. |
 | [Install on a Kubernetes cluster without DDOT components](#install-on-a-kubernetes-cluster-without-ddot-components) | The OpenTelemetry Collector and the export | `DD_INSTALL_FLOW=upstream` installs cert-manager when it's missing, the OpenTelemetry Operator, and the upstream OpenTelemetry Collector Contrib with the export over OTLP. It adds no Datadog Operator and no Datadog Agent: the `install` script fails when `DD_AGENT_ENABLED=true` is set with `DD_INSTALL_FLOW=upstream`. For the other combinations, start from `DD_INSTALL_FLOW=ddot` (Reference configurations, above). |
-| [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes) | Workloads on upstream OpenTelemetry SDKs, and the export over OTLP | Skip. That section configures the DDOT SDKs and the Datadog exporter. This guide's upstream OpenTelemetry SDK and OTLP export rules cover Kubernetes only, and no dry run tested them outside Kubernetes. Outside Kubernetes, tell the user, report these choices as `blocked`, and ask the user how to proceed. |
+| [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes) | Workloads on upstream OpenTelemetry SDKs, and the export over OTLP | Skip. That section configures the DDOT SDKs and the Datadog exporter. This guide's upstream OpenTelemetry SDK and OTLP export rules cover Kubernetes only. Outside Kubernetes, tell the user, report these choices as `blocked`, and ask the user how to proceed. OTEL-3548 tracks the upstream rules for Docker Compose ([Known gaps](#known-gaps)). |
 | [Adapt applications](#adapt-applications) | Workloads on upstream OpenTelemetry SDKs | Apply, with the upstream actions of [Inspect the existing setup](#1-inspect-the-existing-setup). [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) replaces the DDOT SDK documentation and minimum versions of [Install or reuse one SDK](#2-install-or-reuse-one-sdk). |
 | [Containers outside Kubernetes](#containers-outside-kubernetes) | Workloads on upstream OpenTelemetry SDKs, and the export over OTLP | Skip, as [Run the OpenTelemetry Collector outside Kubernetes](#run-the-opentelemetry-collector-outside-kubernetes): it configures the DDOT SDKs in Docker Compose. When the user chooses to proceed, still apply its log collection: the `resource.opentelemetry.io/datadog.log.source` label of each service and the JSON logs. They depend on neither the SDK nor the OpenTelemetry Collector distribution, and without the label, every container log gets `source:otlp_log_ingestion`. Observed in a Docker Compose dry run with upstream components on 2026-12-22 ([cyrille-leclerc/retail-store-sample-app#9](https://github.com/cyrille-leclerc/retail-store-sample-app/pull/9)). |
 | [Target architecture](#target-architecture) | The `DD_INSTALL_FLOW=upstream` reference configuration | Apply its upstream paragraph. |
@@ -6167,6 +6167,20 @@ With an upstream OpenTelemetry Collector exporting to Datadog's OTLP intake
   ([C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling)). Check the `version` of
   the spans of each migrated service, and report it as a gap when the user filters spans or Deployment Tracking by
   `version`.
+- **Upstream components outside Kubernetes:** this guide has no rules for the upstream OpenTelemetry SDKs and the
+  upstream OpenTelemetry Collector on Docker Compose or other hosts outside Kubernetes. A Docker Compose dry run on
+  2026-12-22 proceeded at the user's request
+  ([cyrille-leclerc/retail-store-sample-app#9](https://github.com/cyrille-leclerc/retail-store-sample-app/pull/9)). It
+  adapted [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter),
+  [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling), and
+  [S-14](#s-14-configure-the-upstream-opentelemetry-sdks), and the log collection of
+  [Containers outside Kubernetes](#containers-outside-kubernetes), with `docker_stats` and `host_metrics`: the traces,
+  the APM RED metrics, the logs, and the container and host metrics reached Datadog. OTEL-3548 tracks the rules to add:
+  a reference OpenTelemetry Collector Contrib configuration for Docker Compose, S-14 in the rules that apply outside
+  Kubernetes, neutral labels instead of `com.datadoghq.tags.*` for the service of the container logs, and the host
+  name for `host_metrics` and `docker_stats`. Until then, report these choices as `blocked`, and when the user asks to
+  proceed, adapt the Kubernetes rules as that dry run did. Once OTEL-3548 adds the rules, remove this entry and the
+  `blocked` instruction of the table of upstream choices.
 
 ## Verify and report
 
