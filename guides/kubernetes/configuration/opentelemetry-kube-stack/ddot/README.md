@@ -172,7 +172,7 @@ Scale up for large Kubernetes clusters.
 Verified against:
 
 - `opentelemetry-kube-stack` chart `>= 0.29.0`
-- DDOT Collector image `datadog/ddot-collector:7.86.0` (pinned in values.yaml under
+- DDOT Collector image `datadog/ddot-collector:7.87.0` (pinned in values.yaml under
   `opentelemetry-operator.manager.collectorImage`)
 
 For operator metrics troubleshooting, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

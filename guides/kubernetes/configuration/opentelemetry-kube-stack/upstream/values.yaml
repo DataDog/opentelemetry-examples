@@ -645,7 +645,7 @@ collectors:
 
     image:
       repository: datadog/ddot-ebpf
-      tag: 7.86.0
+      tag: 7.87.0
 
     env:
       - name: DD_API_KEY
