@@ -29,7 +29,7 @@ connectors:
       peer_tags_aggregation: true
 service:
   pipelines:
-    traces: # this pipeline computes APM stats
+    traces: # this pipeline computes the APM RED metrics
       receivers: [otlp]
       processors: [batch]
       exporters: [datadog/connector]

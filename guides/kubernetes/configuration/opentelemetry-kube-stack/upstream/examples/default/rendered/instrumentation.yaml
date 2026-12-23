@@ -16,16 +16,13 @@ spec:
   propagators:
     - tracecontext
     - baggage
-    - b3
-    - b3multi
-    - jaeger
-    - xray
-    - ottrace
   sampler:
     type: parentbased_always_on
   env:
     - name: OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE
       value: "delta"
+    - name: OTEL_EXPORTER_OTLP_PROTOCOL
+      value: "http/protobuf"
     - name: OTEL_SEMCONV_STABILITY_OPT_IN
       value: "http,database,rpc,messaging"
   resource:
@@ -33,14 +30,20 @@ spec:
     resourceAttributes:
       deployment.environment.name: production
   java:
+    env:
+    - name: OTEL_JAVA_DISABLED_RESOURCE_PROVIDERS
+      value: io.opentelemetry.instrumentation.resources.HostResourceProvider
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2.34.0
   nodejs:
     env:
-    - name: OTEL_EXPORTER_OTLP_TRACES_PROTOCOL
-      value: http/protobuf
+    - name: OTEL_NODE_RESOURCE_DETECTORS
+      value: container,process,serviceinstance,env
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-nodejs:0.84.1
   python:
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.67b1
   dotnet:
+    env:
+    - name: OTEL_DOTNET_AUTO_HOST_RESOURCE_DETECTOR_ENABLED
+      value: "false"
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-dotnet:1.20.0
 

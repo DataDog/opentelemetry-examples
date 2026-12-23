@@ -2,8 +2,8 @@
 
 The repository includes example applications and configurations for Datadog users, engineers, and support to understand how Datadog support of [OpenTelemetry][1] works today. These examples provide reference material for integrating OpenTelemetry instrumented applications with Datadog products and allow independent experimentation with OpenTelemetry behaviors. The available resources include:
 - [Common mistakes][14] for common mistakes or confusions end-users face when using OpenTelemetry.
-- [Install or adapt DDOT with a coding agent][21] for application migration, OpenTelemetry Collector topology,
-  OpenTelemetry Operator injection, Datadog Agent overlap, and end-to-end verification.
+- [Install or adapt OpenTelemetry for Datadog with a coding agent][21] for application migration, OpenTelemetry
+  Collector topology, OpenTelemetry Operator injection, Datadog Agent overlap, and end-to-end verification.
 - [Configurations][15] for configuration examples of the Datadog Agent and the OpenTelemetry Collector.
 
 ## Index
