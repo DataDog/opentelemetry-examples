@@ -649,7 +649,7 @@ when the request doesn't say
    [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling), which this guide covers
    on Kubernetes only. Take the image repository and tag of the DDOT Collector from
    `opentelemetry-operator.manager.collectorImage` in [`values.yaml`][values], its `repository` and `tag`, for example
-   `datadog/ddot-collector:7.86.0`. When the DDOT Collector can't be used, migrate to the upstream OpenTelemetry
+   `datadog/ddot-collector:7.87.0`. When the DDOT Collector can't be used, migrate to the upstream OpenTelemetry
    Collector Contrib, with the same configuration, instead:
    - **No DDOT Collector package for the platform:** the DDOT Collector ships as a container image. On a Linux,
      Windows, or macOS host that doesn't run containers, run the upstream OpenTelemetry Collector Contrib, from its
@@ -1049,10 +1049,10 @@ its container ([Remove instrumentation for specific services][dd-ssi-docker]). O
 
   Source: the DDOT Collector's `datadog` exporter logs this warning by design, and gets the hostname from the
   Datadog Agent's configuration ([`addEmbeddedCollectorConfigWarnings` in `factory.go`][ddot-exporter-hostname],
-  Datadog Agent 7.86.0). No issue tracks a change. When you update the DDOT Collector version, check that function:
+  Datadog Agent 7.87.0). No issue tracks a change. When you update the DDOT Collector version, check that function:
   if the warning is gone, the exporter's `hostname` setting may apply, and this item can then recommend it.
 - **Converter:** set `DD_OTELCOLLECTOR_CONVERTER_FEATURES=pprof,zpages`. At startup, the DDOT Collector's converter
-  adds components to the configuration, and the variable selects them. Its default, in Datadog Agent 7.86.0, enables
+  adds components to the configuration, and the variable selects them. Its default, in Datadog Agent 7.87.0, enables
   all of them ([`all_settings.go`][ddot-converter-defaults], [converter README][ddot-converter]):
   - a `prometheus` receiver that scrapes the internal metrics on `0.0.0.0:8888`, in its own pipeline to each
     `datadog` exporter. With the OTLP export of the internal metrics of
@@ -1091,7 +1091,7 @@ For example, a Docker Compose service, next to the existing `dd-agent` service, 
 ```yaml
 services:
   ddot-collector:
-    image: datadog/ddot-collector:7.86.0 # opentelemetry-operator.manager.collectorImage in values.yaml
+    image: datadog/ddot-collector:7.87.0 # opentelemetry-operator.manager.collectorImage in values.yaml
     command: ["--config=/etc/otelcol/config.yaml"]
     restart: always
     labels:
@@ -1224,7 +1224,7 @@ serves the Datadog-specific features of the SDKs, such as Remote Configuration. 
 ```yaml
 services:
   dd-agent:
-    image: gcr.io/datadoghq/agent:7.86.0 # same version as the DDOT Collector
+    image: gcr.io/datadoghq/agent:7.87.0 # same version as the DDOT Collector
     restart: always
     cgroup: host # the host cgroup namespace, for the container metrics on cgroup v2
     environment:
@@ -2223,7 +2223,7 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
   - **DDOT Collector:** it includes neither the `forward` connector nor the `delta_to_cumulative` processor, and fails
     to start with `'connectors' unknown type: "forward"` or `'processors' unknown type: "delta_to_cumulative"`.
     Observed with `datadog/ddot-collector:7.86.0` (2026-12-14). Neither component is in the DDOT Collector's
-    [component manifest][ddot-manifest] at 7.86.0. OTEL-3519 tracked adding both:
+    [component manifest][ddot-manifest] at 7.87.0. OTEL-3519 tracked adding both:
     [datadog-agent#63388](https://github.com/DataDog/datadog-agent/pull/63388) added them on `main` on 2026-12-19,
     with the 7.88.0 milestone, and no release includes them as of 2026-12-22. Once the DDOT Collector version in use
     has both in its component manifest, check that it starts with them, then remove this workaround: the upstream
@@ -2597,14 +2597,13 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
   and keeps the template without its settings. The OpenTelemetry Collector then fails to start with
   `subreceiver "redis" rule is invalid: rule cannot be empty`, observed on 2026-12-22 with chart 0.29.0.
 
-  The DDOT Collector 7.86.0 has `receiver_creator` and `k8s_observer`, but none of the `postgresql`, `redis`,
-  `rabbitmq`, `kafkametrics`, and `nginx` receivers. The `7.87.0` tag of its [component manifest][ddot-manifest] adds
-  `postgresql`, `mysql`, `kafkametrics`, and `nginx`, with other infrastructure receivers
-  ([datadog-agent#60230](https://github.com/DataDog/datadog-agent/pull/60230)), and has no published release as of
-  2026-12-22. Check each receiver in the manifest of the DDOT Collector version in use before you annotate a pod, as
-  for any other component ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)). Until the
-  receiver is there, keep the Datadog Agent check of that middleware, and report the receiver as `blocked`. Update
-  this paragraph when the DDOT Collector 7.87.0 is released.
+  The DDOT Collector has `receiver_creator` and `k8s_observer`, and since 7.87.0 the `postgresql`, `mysql`,
+  `kafkametrics`, and `nginx` receivers, with other infrastructure receivers
+  ([datadog-agent#60230](https://github.com/DataDog/datadog-agent/pull/60230)). It has neither the `redis` nor the
+  `rabbitmq` receiver in its [component manifest][ddot-manifest] at 7.87.0. Check each receiver in the manifest of the
+  DDOT Collector version in use before you annotate a pod, as for any other component
+  ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)). Until the receiver is there, keep the
+  Datadog Agent check of that middleware, and report the receiver as `blocked`.
 
   For Prometheus scrapes of middleware exporters, use `kubernetes_sd_configs` with `role: pod`, restricted to the node
   with a `spec.nodeName=${env:K8S_NODE_NAME}` field selector, instead of `static_configs` targeting a Service, and
@@ -2716,7 +2715,7 @@ outside Kubernetes: see
   ```
 
   The DDOT Collector doesn't start when its configuration uses a component that it doesn't include, with
-  `'<kind>' unknown type: "<name>"`: for example, the DDOT Collector 7.86.0 has neither the `forward` connector nor
+  `'<kind>' unknown type: "<name>"`: for example, the DDOT Collector 7.87.0 has neither the `forward` connector nor
   the `delta_to_cumulative` processor (OTEL-3519, and [C-06](#c-06-convert-cumulative-metrics-to-delta)). For an
   OpenTelemetry Collector whose configuration uses a missing component, keep the upstream OpenTelemetry Collector
   Contrib image, and report the missing components to the user, with the options: a configuration without them, or
@@ -2746,7 +2745,7 @@ outside Kubernetes: see
      collectors:
        daemon:
          # Keeps the upstream OpenTelemetry Collector Contrib image: its configuration uses the forward connector,
-         # which the DDOT Collector 7.86.0 doesn't include (OTEL-3519). Remove this image once OTEL-3519 is fixed.
+         # which the DDOT Collector 7.87.0 doesn't include (OTEL-3519). Remove this image once OTEL-3519 is fixed.
          image:
            repository: otel/opentelemetry-collector-contrib
            tag: "<tag of the current image>"
@@ -2770,6 +2769,16 @@ outside Kubernetes: see
      The other components of the converter are left out because the configuration already declares them
      (`cumulative_to_delta`, `health_check`, the `datadog` extension), or because they don't apply (`ddflare`, which
      only the Datadog Agent's flare uses in connected mode).
+
+     **Use the DDOT Collector 7.87.0 or later for `infraattributes`.** Its tagger reads the pods of the node from the
+     Kubernetes API server ([datadog-agent#60629](https://github.com/DataDog/datadog-agent/pull/60629)). It needs the
+     node name in `K8S_NODE_NAME` or `OTEL_K8S_NODE_NAME`, and the `get`, `list`, and `watch` permissions on `pods`,
+     which the OpenTelemetry Kube Stack Helm chart sets. The DDOT Collector 7.86 reads them from the kubelet, and
+     doesn't find it with this chart: it logs `Impossible to reach Kubelet through HTTPS`, and the telemetry loses tags
+     such as `image_id`, `docker_image`, `short_image`, `kube_qos`, `pod_phase`, and `kube_ownerref_kind`. Observed on
+     2026-12-23 with `datadog/ddot-collector:7.86.0` on k3s, and fixed there by 7.87.0 without another change. To stay
+     on 7.86, set `use_kubelet_collector: false` in the `dogtel` extension of the `daemon` OpenTelemetry Collector.
+     Don't set `DD_KUBERNETES_KUBELET_HOST`.
   3. **The `env` list of each OpenTelemetry Collector.** With the OpenTelemetry Kube Stack Helm chart,
      `collectors.<name>.env` replaces `defaultCRConfig.env` instead of merging with it. When you add
      `DD_OTELCOLLECTOR_CONVERTER_FEATURES` to `collectors.<name>.env`, repeat the `DD_API_KEY` and `DD_SITE` entries
@@ -4055,7 +4064,7 @@ the shared `Instrumentation` resource changes only when the user wants the featu
   ([Telemetry Source](https://docs.datadoghq.com/dashboards/functions/telemetry_source/)). The OTLP-to-Datadog mapping of the `datadog` exporter, the DDOT
   Collector, and the Datadog Agent's OTLP ingest only renames the legacy `process.runtime.go.*` names to the Datadog
   ones, and keeps the `go.*` names
-  ([`runtime_metric_mappings.go`](https://github.com/DataDog/datadog-agent/blob/7.86.0/pkg/opentelemetry-mapping-go/otlp/metrics/runtime_metric_mappings.go)). The
+  ([`runtime_metric_mappings.go`](https://github.com/DataDog/datadog-agent/blob/7.87.0/pkg/opentelemetry-mapping-go/otlp/metrics/runtime_metric_mappings.go)). The
   Kubernetes tags can't tell the transport, in any configuration:
   - `k8s.pod.name` is also on the DogStatsD metrics: `dd-trace-go` copies `OTEL_RESOURCE_ATTRIBUTES`, where the
     OpenTelemetry Operator sets `k8s.pod.name`, into the tags of its DogStatsD metrics (`mapDDTags` in
@@ -5189,7 +5198,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   - **Association with the pod:** it has no equivalent of the `pod_association` setting of `k8s_attributes`, and never
     uses the IP address of the connection. It only associates the telemetry with Kubernetes objects through the
     resource attributes that the telemetry already has ([`common.go`][dd-infraattributes-source], functions
-    `originInfoFromAttributes` and `entityIDsFromAttributes`, Datadog Agent 7.86.0):
+    `originInfoFromAttributes` and `entityIDsFromAttributes`, Datadog Agent 7.87.0):
     - **Container:** when the telemetry has no `container.id`, it computes one, as the origin detection of the
       Datadog Agent does, from the first of these that the telemetry has:
 
@@ -6533,11 +6542,11 @@ does not appear.
 [otel-k8sattributes-rbac]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/k8sattributesprocessor#role-based-access-control
 [otel-k8sattributes-annotations]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/processor/k8sattributesprocessor/README.md#configuring-recommended-resource-attributes
 [dd-infraattributes]: https://github.com/DataDog/datadog-agent/blob/main/comp/otelcol/otlp/components/processor/infraattributesprocessor/README.md
-[dd-infraattributes-source]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/otlp/components/processor/infraattributesprocessor/common.go
+[dd-infraattributes-source]: https://github.com/DataDog/datadog-agent/blob/7.87.0/comp/otelcol/otlp/components/processor/infraattributesprocessor/common.go
 [dd-operator-otel-default-config]: https://github.com/DataDog/datadog-operator/blob/main/internal/controller/datadogagent/feature/otelcollector/defaultconfig/defaultconfig.go
 [ddot-converter]: https://github.com/DataDog/datadog-agent/blob/main/comp/otelcol/converter/README.md
-[ddot-converter-defaults]: https://github.com/DataDog/datadog-agent/blob/7.86.0/pkg/config/setup/generatedsettings/all_settings.go
-[ddot-manifest]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/collector-contrib/impl/manifest.yaml
+[ddot-converter-defaults]: https://github.com/DataDog/datadog-agent/blob/7.87.0/pkg/config/setup/generatedsettings/all_settings.go
+[ddot-manifest]: https://github.com/DataDog/datadog-agent/blob/7.87.0/comp/otelcol/collector-contrib/impl/manifest.yaml
 [otel-deltatocumulative]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/deltatocumulativeprocessor
 [otel-filter-processor]: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/filterprocessor
 [otel-filelog-receiver]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/receiver/filelogreceiver/README.md
@@ -6576,7 +6585,7 @@ does not appear.
 [otel-recombine-operator]: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.163.0/pkg/stanza/docs/operators/recombine.md
 [otel-aws-sdk-autoconfigure]: https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/main/instrumentation/aws-sdk/aws-sdk-2.2/library-autoconfigure/README.md
 [otel-aws-sdk-library]: https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/main/instrumentation/aws-sdk/aws-sdk-2.2/library/README.md
-[ddot-exporter-hostname]: https://github.com/DataDog/datadog-agent/blob/7.86.0/comp/otelcol/otlp/components/exporter/datadogexporter/factory.go
+[ddot-exporter-hostname]: https://github.com/DataDog/datadog-agent/blob/7.87.0/comp/otelcol/otlp/components/exporter/datadogexporter/factory.go
 [dd-trace-context-propagation]: https://docs.datadoghq.com/tracing/trace_collection/trace_context_propagation/
 [dd-runtime-metrics]: https://docs.datadoghq.com/tracing/metrics/runtime_metrics/
 [dd-otel-runtime-metrics]: https://docs.datadoghq.com/opentelemetry/integrations/runtime_metrics/
