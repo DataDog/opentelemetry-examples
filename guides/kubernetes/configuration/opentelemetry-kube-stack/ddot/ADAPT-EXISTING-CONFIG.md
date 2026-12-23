@@ -5591,15 +5591,14 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   ```
 
   Measured on 2026-12-23 with `nginx-datadog` in front of Storedog, against the access log of the proxy
-  ([Storedog dry run][storedog-dry-run-7]). The missing requests don't depend on the DDOT Collector version: their
-  traces never reach it.
+  ([Storedog dry run][storedog-dry-run-7]):
 
-  | Settings of the proxy | Traffic | DDOT Collector | Requests counted for the `ads` service |
-  |---|---|---|---|
-  | None: rate of the Datadog Agent, 61.5% | Low | 7.86.0 | 168 of 254 |
-  | `DD_TRACE_SAMPLE_RATE=1` | Low | 7.86.0 | 89 of 89 |
-  | `DD_TRACE_SAMPLE_RATE=1` | Up to 347 requests per second | 7.86.0 | 2,041 of 4,735 |
-  | Both variables | Up to 510 requests per second | 7.87.0 | 13,894 of 13,894 |
+  | Settings of the proxy | Traffic | Requests counted for the `ads` service |
+  |---|---|---|
+  | None: rate of the Datadog Agent, 61.5% | Low | 168 of 254 |
+  | `DD_TRACE_SAMPLE_RATE=1` | Low | 89 of 89 |
+  | `DD_TRACE_SAMPLE_RATE=1` | Up to 347 requests per second | 2,041 of 4,735 |
+  | Both variables | Up to 510 requests per second | 13,894 of 13,894 |
 
   These settings raise the volume of ingested spans: tell the user, and reduce it in the OpenTelemetry Collector,
   after the connector (C-02). On the canary workload, compare the RED metrics with a request count from another
@@ -6281,10 +6280,10 @@ Report these as `blocked` when the user's setup depends on them:
   [`values.yaml`][values] ([Storedog dry run][storedog-dry-run-7], findings F10 and F15):
   - **Multi-line logs are split.** The `file_log` receiver ignores the `auto_multi_line_detection` and `multi_line`
     settings of the `ad.datadoghq.com/<container>.logs` annotations: three Ruby errors with their stack traces arrived
-    as nine log entries, with the DDOT Collector 7.86.0 and 7.87.0. Look for these settings, and for applications that
-    print stack traces as plain text. Have the application log in JSON, or add a `recombine` operator for the
-    container. The `multi_line` example of [Containers outside Kubernetes](#containers-outside-kubernetes) shows the
-    operator; it isn't tested on Kubernetes.
+    as nine log entries, with the DDOT Collector 7.87.0. Look for these settings, and for applications that print
+    stack traces as plain text. Have the application log in JSON, or add a `recombine` operator for the container. The
+    `multi_line` example of [Containers outside Kubernetes](#containers-outside-kubernetes) shows the operator; it
+    isn't tested on Kubernetes.
   - **The existing log files are sent once more.** At its first start, the `file_log` receiver reads the files from the
     beginning, including the lines that the Datadog Agent already sent. The log monitors and the log-based metrics can
     count them twice. It happens once: the reference stores the read positions (`storeCheckpoints: true`).
