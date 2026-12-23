@@ -33,10 +33,14 @@ spec:
     site: datadoghq.com
   override:
     clusterAgent:
+      annotations:
+        resource.opentelemetry.io/datadog.log.source: agent
       env:
       - name: DD_LOG_FORMAT_JSON
         value: "true"
     nodeAgent:
+      annotations:
+        resource.opentelemetry.io/datadog.log.source: agent
       containers:
         agent:
           env:

@@ -555,6 +555,8 @@ helm repo add datadog https://helm.datadoghq.com
 helm repo update
 # K8S_CLUSTER_NAME: the cluster name of <overlay>.yaml, or empty on EKS, GKE, and AKS, where the Datadog Agent detects it
 OPERATOR_HELM_ARGS=(--set apiKeyExistingSecret=datadog-secret --set-string site="$DD_SITE")
+# Log source of the Datadog Operator's logs (A-05)
+OPERATOR_HELM_ARGS+=(--set-string "podAnnotations.resource\.opentelemetry\.io/datadog\.log\.source=agent")
 if [[ -n "$K8S_CLUSTER_NAME" ]]; then
   OPERATOR_HELM_ARGS+=(--set-string clusterName="$K8S_CLUSTER_NAME")
 fi
@@ -6158,9 +6160,57 @@ in the pods ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
 
 ### A-05: Log in JSON
 
-- **Recommended:** `DD_LOG_FORMAT_JSON=true` in `spec.override.nodeAgent.env` and `spec.override.clusterAgent.env`, so
-  that the `daemon` OpenTelemetry Collector, which tails the container logs, parses the Datadog Agent's logs. See the
-  `datadog-json-*` operators of `collectors.daemon.config.receivers.file_log` in [`values.yaml`][values].
+- **Recommended:** two settings on the pods of the Datadog Agent and of the Datadog Cluster Agent, whose logs the
+  `daemon` OpenTelemetry Collector tails. [`datadog-agent.yaml`](datadog-agent.yaml) sets both, in
+  `spec.override.nodeAgent` and `spec.override.clusterAgent`:
+  - the pod annotation `resource.opentelemetry.io/datadog.log.source: agent`, which selects the Datadog Agent logs
+    pipeline of Datadog;
+  - `DD_LOG_FORMAT_JSON=true`, so that Datadog turns the fields of each line, such as `file` and `func`, into log
+    attributes.
+
+  ```yaml
+  spec:
+    override:
+      nodeAgent:
+        annotations:
+          resource.opentelemetry.io/datadog.log.source: agent
+        env:
+          - name: DD_LOG_FORMAT_JSON
+            value: "true"
+      clusterAgent:
+        annotations:
+          resource.opentelemetry.io/datadog.log.source: agent
+        env:
+          - name: DD_LOG_FORMAT_JSON
+            value: "true"
+  ```
+
+  Set the same annotation on the Datadog Operator, in the values of its Helm chart. The [`install`][install-script]
+  script passes it with `--set-string`:
+
+  ```yaml
+  podAnnotations:
+    resource.opentelemetry.io/datadog.log.source: agent
+  ```
+
+- **Why:** without a log source, these logs get `source:otlp_log_ingestion`, and every line has the status `info`,
+  including the errors. The Datadog Agent logs pipeline
+  ([`agent.yaml` in integrations-core][dd-agent-logs-pipeline]) maps `level` to the status. Tested on 2026-12-23 with
+  test pods that wrote each format, through the DDOT Collector. With `agent`, all these lines get the right status:
+  - the JSON lines of the Datadog Agent, the Datadog Cluster Agent, and the Agent Data Plane;
+  - the text lines that `system-probe-lite` writes even with `DD_LOG_FORMAT_JSON=true`;
+  - the JMXFetch lines, which the versions before 7.86.0 wrap in the `msg` field
+    ([datadog-agent#57387](https://github.com/DataDog/datadog-agent/issues/57387));
+  - the JSON lines of the Datadog Operator. The pipeline doesn't list a source for the Datadog Operator, so `agent` is
+    a workaround there: replace it when the pipeline, or a new one, does.
+- **Limits:** the pipeline sets the status in Datadog only. The `daemon` OpenTelemetry Collector forwards the lines
+  unparsed, without an OpenTelemetry severity. The pipeline doesn't map the `stacktrace` key of the Datadog Operator to
+  `error.stack`.
+- **Conflicts:** an earlier version of [`values.yaml`][values] parsed these logs in the OpenTelemetry Collector, with
+  operators whose IDs start with `datadog-json-`, in `collectors.daemon.config.receivers.file_log.operators`. Once the
+  annotations are set, remove these operators. Also remove the `container` operator of that list when nothing else is
+  left in it: the chart's `logsCollection` preset adds it by default. Keep them when the same OpenTelemetry Collector
+  also sends the logs to another backend, or filters them by severity.
 
 ### A-06: Use the same Kubernetes cluster name as the OpenTelemetry Collectors
 
@@ -6511,6 +6561,7 @@ does not appear.
 [retail-store-compose-dry-run-7]: https://github.com/cyrille-leclerc/retail-store-sample-app/pull/7
 [retail-store-compose-findings]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/zz-migration-debug-output/skill-findings.md
 [retail-store-assert-traces]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/src/e2e/scripts/assert-traces.sh
+[dd-agent-logs-pipeline]: https://github.com/DataDog/integrations-core/blob/master/datadog_cluster_agent/assets/logs/agent.yaml
 [storedog-k8s-dry-run-2]: https://github.com/cyrille-leclerc/storedog/pull/2
 [dd-apm-skills-249]: https://github.com/datadog-labs/agent-skills/pull/249
 [dd-apm-skills-257]: https://github.com/datadog-labs/agent-skills/pull/257

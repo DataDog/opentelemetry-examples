@@ -447,68 +447,6 @@ collectors:
       receivers:
         file_log:
           start_at: beginning
-{{- if .DDOT}}
-          # Parse the JSON logs of the Datadog Agent and Operator, in the datadog namespace (see datadog-agent.yaml).
-          # The operators only apply to that namespace: they do nothing without the Datadog Agent.
-          # FIXME the Datadog Agent's JMXFetch lines are wrapped as {"msg": "<yyyy-MM-dd HH:mm:ss> UTC | JMX |
-          # <LEVEL> | ..."} without a level field: their level would need a `regex_parser` on the
-          # message, see https://github.com/DataDog/datadog-agent/issues/57387.
-          operators:
-            # The preset's container parser (Helm replaces lists, so it's repeated here).
-            - type: container
-              id: container-parser
-              max_log_size: 102400
-            - type: json_parser
-              id: datadog-json-parser
-              if: 'resource["k8s.namespace.name"] == "datadog" and body matches "^\\s*\\{"'
-              parse_from: body
-              parse_to: attributes.datadog_log
-              severity:
-                parse_from: attributes.datadog_log.level
-                mapping:
-                  fatal: critical
-              # JMXFetch lines have no level field: send them as is, without logging an error.
-              on_error: send_quiet
-            - type: move
-              id: datadog-json-msg
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["msg"] != nil'
-              from: attributes.datadog_log.msg
-              to: body
-            - type: move
-              id: datadog-json-code-file
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["file"] != nil'
-              from: attributes.datadog_log.file
-              to: attributes["code.file.path"]
-            - type: move
-              id: datadog-json-code-line
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["line"] != nil'
-              from: attributes.datadog_log.line
-              to: attributes["code.line.number"]
-            - type: move
-              id: datadog-json-code-func
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["func"] != nil'
-              from: attributes.datadog_log.func
-              to: attributes["code.function.name"]
-            # Drop `level`, already the severity, and the Datadog Agent's `time` and the Operator's `ts`:
-            # the container parser's CRI timestamp is more precise (ns vs. s and ms).
-            - type: remove
-              id: datadog-json-level
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["level"] != nil'
-              field: attributes.datadog_log.level
-            - type: remove
-              id: datadog-json-time
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["time"] != nil'
-              field: attributes.datadog_log.time
-            - type: remove
-              id: datadog-json-ts
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["ts"] != nil'
-              field: attributes.datadog_log.ts
-            # Keep the other fields (`agent`, `logger`, the Operator's extra fields) as attributes.
-            - type: flatten
-              id: datadog-json-flatten
-              if: 'attributes["datadog_log"] != nil'
-              field: attributes.datadog_log
-{{- end}}
 
         host_metrics:
           scrapers:
