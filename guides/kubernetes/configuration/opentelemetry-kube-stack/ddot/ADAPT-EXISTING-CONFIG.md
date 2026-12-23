@@ -3671,14 +3671,14 @@ environment when the SDK is installed and configured manually.
     value: "false"
   ```
 
-  `DD_LOGS_OTEL_ENABLED=true` in this list applies to Java, and to Go workloads annotated with `inject-sdk`. For
-  Python, Node.js, .NET, and Ruby, set `DD_LOGS_OTEL_ENABLED=false` when the logs are collected from the standard
-  output: in Python and .NET, `true` would send every log line twice, and in Node.js and Ruby, it would remove the
-  trace and span IDs from the log lines ([S-10](#s-10-send-each-log-line-to-datadog-once)). The `dotnet`, `nodejs`,
-  and `python` sections of the `Instrumentation` set it to `false`, and their `env` takes precedence over this list.
-  Workloads annotated with `inject-sdk` only get this list, not the language sections: for a Python, Node.js, or .NET
-  SDK bundled in the image, set `DD_LOGS_OTEL_ENABLED=false` in the container `env`, which takes precedence over the
-  `Instrumentation`.
+  `DD_LOGS_OTEL_ENABLED=true` in this list applies to Java, Node.js, and Ruby, and to Go workloads annotated with
+  `inject-sdk`. For Python and .NET, set `DD_LOGS_OTEL_ENABLED=false` when the logs are collected from the standard
+  output: `true` would send every log line twice ([S-10](#s-10-send-each-log-line-to-datadog-once)). The `dotnet` and
+  `python` sections of the `Instrumentation` set it to `false`, and their `env` takes precedence over this list.
+  Workloads annotated with `inject-sdk` only get this list, not the language sections: for a Python or .NET SDK
+  bundled in the image, set `DD_LOGS_OTEL_ENABLED=false` in the container `env`, which takes precedence over the
+  `Instrumentation`. `DD_LOGS_OTEL_ENABLED=true` keeps log injection on from the SDK versions listed in
+  [S-10](#s-10-send-each-log-line-to-datadog-once).
 
 - **Why:** together, these settings enable OpenTelemetry semantics and OTLP export for the signals supported by the
   selected SDK. `DD_TRACE_OTEL_ENABLED=true` alone does not switch trace export from the Datadog protocol to OTLP.
@@ -4189,7 +4189,7 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
             value: otlp
           - name: DD_TRACE_OTEL_ENABLED
             value: "true"
-          # true for Java and Go. false for Python, Node.js, .NET, and Ruby when their logs are collected from the
+          # true for Java, Go, Node.js, and Ruby. false for Python and .NET when their logs are collected from the
           # standard output (S-01)
           - name: DD_LOGS_OTEL_ENABLED
             value: "true"
@@ -4634,11 +4634,10 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   the Datadog Agent tailing the container's standard output and error, or OTLP export from the SDK. The reference
   configuration tails the standard output: the `file_log` receiver of the `daemon` OpenTelemetry Collector tails the
   logs of every pod, with `include: [/var/log/pods/*/*/*.log]` and no `exclude`. S-01 sets `DD_LOGS_OTEL_ENABLED=true`
-  for Java and Go, whose DDOT SDKs only export the logs emitted with the OpenTelemetry Logs API, and the `dotnet`,
-  `nodejs`, and `python` sections of the `Instrumentation` set it to `false`. With `true`, the Python and .NET DDOT SDKs
+  for Java, Go, and Node.js, and for the Datadog SDK for Ruby, whose DDOT SDKs only export the logs emitted with the OpenTelemetry Logs API, and the
+  `dotnet` and `python` sections of the `Instrumentation` set it to `false`. With `true`, the Python and .NET DDOT SDKs
   would also export the logs of the application's logging library over OTLP (see the table below), so every log line
-  that the application also prints would reach Datadog twice, and the DDOT SDK for Node.js would turn off log
-  injection.
+  that the application also prints would reach Datadog twice.
 - **Requirement:** inspect the existing log ownership before changing it. Render the configuration of every
   OpenTelemetry Collector and Datadog Agent that can collect the workload's logs. Record the matching
   `file_log.include` and `file_log.exclude` patterns. When an existing receiver already matches the workload, adapt
@@ -4649,7 +4648,23 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     events of the application's logging library over OTLP, set `DD_LOGS_OTEL_ENABLED=false` in the workload's
     container `env`, which takes precedence over the `Instrumentation`
     ([S-06](#s-06-enable-optional-datadog-features-per-workload)): see the table below. Keep log injection,
-    `DD_LOGS_INJECTION=true`, so that the log lines carry the trace and span IDs, and prefer JSON logs.
+    `DD_LOGS_INJECTION=true`, so that the log lines carry the trace and span IDs, and prefer JSON logs. Log injection
+    stays on with `DD_LOGS_OTEL_ENABLED=true` in the DDOT SDKs for Java, .NET, and Go, in the Datadog SDK for PHP, except on a
+    Monolog logger with the OpenTelemetry Monolog handler attached, and in these SDK versions or later:
+
+    | SDK | Minimum version | Source |
+    |-----|-----------------|--------|
+    | DDOT SDK for Node.js | `dd-trace` 5.139.0 or 6.28.0 | [dd-trace-js#11714][dd-trace-js-11714] |
+    | Datadog SDK for Ruby | `datadog` 2.50.0 | [dd-trace-rb#6807][dd-trace-rb-6807], [release notes][dd-trace-rb-2-50-0] |
+
+    Earlier versions of these SDKs turn off log injection when `DD_LOGS_OTEL_ENABLED=true`: upgrade the SDK, or set
+    `DD_LOGS_OTEL_ENABLED=false` for the workloads whose logs are tailed. Remove this sentence once these versions are
+    the oldest that this guide supports.
+
+    The released versions of the DDOT SDK for Python also turn off log injection when `DD_LOGS_OTEL_ENABLED=true`. Keep
+    `DD_LOGS_OTEL_ENABLED=false` for its tailed workloads, which the table below already requires to avoid duplicate
+    logs. [dd-trace-py#22523][dd-trace-py-22523] keeps log injection on: once a `ddtrace` release includes it, add
+    Python to the table above, with that version, checked in the release notes.
   - **Export the logs over OTLP.** The log records carry the trace context and the resource attributes of the SDK,
     without parsing. Only the log events of the logging libraries that the SDK supports are exported. Exclude the
     container's log files from `file_log`, with a pattern of the form
@@ -4690,15 +4705,15 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   | DDOT SDK for Python | Python's `logging` module: the SDK attaches an OpenTelemetry `LoggingHandler` to the root logger | Set `DD_LOGS_OTEL_ENABLED=false`, or export over OTLP and stop tailing |
   | DDOT SDK for .NET | `ILogger` (`Microsoft.Extensions.Logging`): the SDK adds a logger provider to the application's `LoggerFactory`. Not Serilog, NLog, or log4net | Same as Python for `ILogger` |
   | DDOT SDK Java agent | None: not Log4j 2, Logback, or `java.util.logging` | Keep `DD_LOGS_OTEL_ENABLED=true` |
-  | DDOT SDK for Node.js | None: not winston, pino, or bunyan. `dd-trace` also turns off log injection when `DD_LOGS_OTEL_ENABLED=true` | Set `DD_LOGS_OTEL_ENABLED=false` to keep the trace and span IDs in the log lines, unless the application emits logs with the OpenTelemetry Logs API |
+  | DDOT SDK for Node.js | None: not winston, pino, or bunyan | Keep `DD_LOGS_OTEL_ENABLED=true` |
   | DDOT SDK for Go | None: logs are only exported after the application sets up the OpenTelemetry logger provider | Keep `DD_LOGS_OTEL_ENABLED=true` |
   | Datadog SDK for Ruby, which has no DDOT SDK | None: not Ruby's `Logger` | Keep `DD_LOGS_OTEL_ENABLED=true` |
   | Datadog SDK for PHP, which has no DDOT SDK | Monolog, only when the application attaches the OpenTelemetry Monolog handler to a logger | Keep `DD_LOGS_OTEL_ENABLED=true`, unless that handler and a standard output handler are both attached |
 
   For example, a Java application that logs with Log4j 2 to the standard output keeps tailing it, with
   `DD_LOGS_INJECTION=true`, and keeps `DD_LOGS_OTEL_ENABLED=true` for the logs it emits with the OpenTelemetry Logs
-  API. Check that the log lines still carry the trace and span IDs. The Python, .NET, Java, and Node.js rows are read
-  from the source code of the Datadog SDKs; the Go, Ruby, and PHP rows come from the
+  API. Check that the log lines still carry the trace and span IDs. The Python, .NET, Java, Node.js, and Ruby rows are
+  read from the source code of the Datadog SDKs; the Go and PHP rows come from the
   [OpenTelemetry API support][dd-otel-api] page. The table doesn't cover the upstream OpenTelemetry SDKs, which
   don't read `DD_LOGS_OTEL_ENABLED`. The Datadog SDKs for Ruby and PHP support the OpenTelemetry Logs API
   ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)).
@@ -5512,9 +5527,9 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
       guide's `install` script deploys it with `DD_HOST_PROFILER_ENABLED=true` ([Full-Host Profiler][host-profiler]).
   - **Trace and log correlation:** keep `DD_LOGS_INJECTION=true` in the DDOT SDKs, the same way as with the Datadog
     SDKs, so that the log lines carry the trace and span IDs, and check that the logs still link to the traces after
-    the migration, whichever log path the workload uses ([S-10](#s-10-send-each-log-line-to-datadog-once)). In
-    Node.js, `DD_LOGS_OTEL_ENABLED=true` turns off log injection: set it to `false` for the workloads whose logs are
-    tailed.
+    the migration, whichever log path the workload uses ([S-10](#s-10-send-each-log-line-to-datadog-once)).
+    `DD_LOGS_OTEL_ENABLED=true` keeps log injection on from the Node.js and Ruby SDK versions listed in S-10. The
+    released versions of the DDOT SDK for Python turn it off: keep `DD_LOGS_OTEL_ENABLED=false` for its tailed workloads.
   - **Infrastructure telemetry,** when the OpenTelemetry Collectors replace the Datadog Agent's collection
     ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes) level 1, with
     [A-01](#a-01-disable-the-features-that-duplicate-the-opentelemetry-collectors)): the Kubernetes metrics and the pod
@@ -6431,6 +6446,10 @@ does not appear.
 [dd-sca]: https://docs.datadoghq.com/security/code_security/software_composition_analysis/
 [orchestrion]: https://github.com/DataDog/orchestrion
 [orchestrion-936]: https://github.com/DataDog/orchestrion/issues/936
+[dd-trace-js-11714]: https://github.com/DataDog/dd-trace-js/pull/11714
+[dd-trace-py-22523]: https://github.com/DataDog/dd-trace-py/pull/22523
+[dd-trace-rb-6807]: https://github.com/DataDog/dd-trace-rb/pull/6807
+[dd-trace-rb-2-50-0]: https://github.com/DataDog/dd-trace-rb/releases/tag/v2.50.0
 [dd-operator-3521]: https://github.com/DataDog/datadog-operator/issues/3521
 [dd-agent-57314]: https://github.com/DataDog/datadog-agent/issues/57314
 [otel-operator-sdk-go]: https://github.com/open-telemetry/opentelemetry-operator/blob/v0.159.0/internal/instrumentation/sdk.go

@@ -49,10 +49,7 @@ spec:
   java:
     image: datadog/dd-otel-autoinstrumentation-java:1.69.1-preview
   nodejs:
-    env:
-    - name: DD_LOGS_OTEL_ENABLED
-      value: "false"
-    image: datadog/dd-otel-autoinstrumentation-js:6.27.0-preview
+    image: datadog/dd-otel-autoinstrumentation-js:6.30.0-preview
   python:
     env:
     - name: DD_LOGS_OTEL_ENABLED

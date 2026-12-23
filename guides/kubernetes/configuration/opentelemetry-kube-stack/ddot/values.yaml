@@ -842,8 +842,9 @@ instrumentation:
       value: "otlp"
     - name: "DD_TRACE_OTEL_ENABLED"
       value: "true"
-    # true applies to Java, and to Go through inject-sdk: it exports only the logs emitted with the OpenTelemetry Logs
-    # API. The dotnet, nodejs, and python sections below set it to false, and their env takes precedence over this list.
+    # true applies to Java, Node.js, and Ruby, and to Go through inject-sdk: it exports only the logs emitted with the
+    # OpenTelemetry Logs API. The dotnet and python sections below set it to false, and their env takes precedence over
+    # this list.
     - name: "DD_LOGS_OTEL_ENABLED"
       value: "true"
     - name: "DD_METRICS_OTEL_ENABLED"
@@ -938,12 +939,9 @@ instrumentation:
     image: datadog/dd-otel-autoinstrumentation-java:1.69.1-preview
   nodejs:
     # image: otel/autoinstrumentation-nodejs:0.84.1
-    image: datadog/dd-otel-autoinstrumentation-js:6.27.0-preview
-    env:
-      # Logs are collected from the standard output: DD_LOGS_OTEL_ENABLED=true would turn off the log injection
-      # (DD_LOGS_INJECTION) of the DDOT SDK for Node.js.
-      - name: DD_LOGS_OTEL_ENABLED
-        value: "false"
+    # 6.28.0 or later keeps the log injection (DD_LOGS_INJECTION) on with DD_LOGS_OTEL_ENABLED=true:
+    # https://github.com/DataDog/dd-trace-js/pull/11714
+    image: datadog/dd-otel-autoinstrumentation-js:6.30.0-preview
   python:
     # image: otel/autoinstrumentation-python:0.67b1
     image: datadog/dd-otel-autoinstrumentation-python:4.17.2-preview
