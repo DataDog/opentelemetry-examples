@@ -47,11 +47,11 @@ kube-state-metrics:
 # not supported by the resource detection processor, set k8s.cluster.name via
 # a resource/cluster processor (see README).
 defaultCRConfig:
-  # datadog.log.source of the OpenTelemetry Collector's logs: go, so that Datadog's Go logs pipeline maps the JSON
-  # "level" key to the status. Without a source, every line gets the status info. Replace go once a dedicated logs
-  # pipeline exists: OTEL-3549 (C-17 of ddot/ADAPT-EXISTING-CONFIG.md).
+  # datadog.log.source of the DDOT Collector's logs: agent. The DDOT Collector writes the text format of the Datadog
+  # Agent, which Datadog's Datadog Agent logs pipeline parses. Without a source, every line gets the status info
+  # (C-17 of ADAPT-EXISTING-CONFIG.md). It ignores service.telemetry.logs.encoding: OTEL-3555.
   podAnnotations:
-    resource.opentelemetry.io/datadog.log.source: go
+    resource.opentelemetry.io/datadog.log.source: agent
   env:
     - name: DD_API_KEY
       valueFrom:
@@ -114,10 +114,6 @@ defaultCRConfig:
       # Loop the OpenTelemetry Collector's internal metrics through the OTLP receiver for unified tagging.
       # Logs are picked up by the daemon's filelog receiver — no loopback (avoids dup).
       telemetry:
-        # JSON log lines on the standard output, instead of the default console encoding: Datadog reads the level and
-        # the message of each line, and a stack trace stays in its log record (C-17 of ddot/ADAPT-EXISTING-CONFIG.md).
-        logs:
-          encoding: json
         metrics:
           readers:
             - periodic:
@@ -603,7 +599,8 @@ collectors:
     # config, presets, and targetAllocator from being merged into this OpenTelemetry Collector.
     inheritDefaultCRConfig: false
 
-    # Same log source as defaultCRConfig.podAnnotations, which this OpenTelemetry Collector doesn't inherit (OTEL-3549).
+    # datadog.log.source: go, for its JSON logs. The DDOT Collector uses agent instead, for its text logs (C-17).
+    # Replace go once a dedicated logs pipeline exists: OTEL-3549.
     podAnnotations:
       resource.opentelemetry.io/datadog.log.source: go
 

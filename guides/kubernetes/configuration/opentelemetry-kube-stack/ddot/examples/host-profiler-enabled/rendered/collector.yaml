@@ -413,8 +413,6 @@ spec:
           receivers:
           - prometheus/otel_operator
       telemetry:
-        logs:
-          encoding: json
         metrics:
           readers:
           - periodic:
@@ -436,7 +434,7 @@ spec:
   securityContext:
     {}
   podAnnotations:
-    resource.opentelemetry.io/datadog.log.source: go
+    resource.opentelemetry.io/datadog.log.source: agent
   env:
   - name: K8S_NODE_NAME 
     valueFrom:
@@ -888,8 +886,6 @@ spec:
           receivers:
           - datadog/connector
       telemetry:
-        logs:
-          encoding: json
         metrics:
           readers:
           - periodic:
@@ -911,7 +907,7 @@ spec:
     runAsUser: 0
     runAsGroup: 0
   podAnnotations:
-    resource.opentelemetry.io/datadog.log.source: go
+    resource.opentelemetry.io/datadog.log.source: agent
   volumeMounts:
   - name: varlogpods
     mountPath: /var/log/pods
