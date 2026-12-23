@@ -555,6 +555,8 @@ helm repo add datadog https://helm.datadoghq.com
 helm repo update
 # K8S_CLUSTER_NAME: the cluster name of <overlay>.yaml, or empty on EKS, GKE, and AKS, where the Datadog Agent detects it
 OPERATOR_HELM_ARGS=(--set apiKeyExistingSecret=datadog-secret --set-string site="$DD_SITE")
+# Log source of the Datadog Operator's logs (A-05)
+OPERATOR_HELM_ARGS+=(--set-string "podAnnotations.resource\.opentelemetry\.io/datadog\.log\.source=agent")
 if [[ -n "$K8S_CLUSTER_NAME" ]]; then
   OPERATOR_HELM_ARGS+=(--set-string clusterName="$K8S_CLUSTER_NAME")
 fi
@@ -1095,8 +1097,8 @@ services:
     command: ["--config=/etc/otelcol/config.yaml"]
     restart: always
     labels:
-      # Status from the JSON "level" key of its own logs (C-17); replace go once OTEL-3549 is fixed
-      resource.opentelemetry.io/datadog.log.source: go
+      # Its own logs have the text format of the Datadog Agent (C-17)
+      resource.opentelemetry.io/datadog.log.source: agent
     environment:
       DD_API_KEY: ${DD_API_KEY}
       DD_SITE: ${DD_SITE:-datadoghq.com}
@@ -1165,9 +1167,6 @@ service:
       processors: [resource/global]
       exporters: [datadog/exporter]
   telemetry:
-    # JSON log lines (C-17)
-    logs:
-      encoding: json
     metrics:
       readers:
         - periodic:
@@ -3186,14 +3185,34 @@ outside Kubernetes: see
 
 ### C-17: Write the OpenTelemetry Collector's logs in JSON
 
-- **Target:** every OpenTelemetry Collector that you configure, the DDOT Collector and an upstream OpenTelemetry
-  Collector alike, on Kubernetes and in Docker Compose.
-- **Requirement:** `service.telemetry.logs.encoding` is `json`. `defaultCRConfig.config.service.telemetry` in
-  [`values.yaml`][values] and in `upstream/values.yaml` sets it for the `daemon` and `cluster` OpenTelemetry
-  Collectors. An OpenTelemetry Collector that doesn't inherit `defaultCRConfig`, such as the DDOT Full-Host Profiler
-  of `collectors.host-profiler` with `inheritDefaultCRConfig: false`, sets it in its own `config.service.telemetry`:
+- **Target:** the logs of every OpenTelemetry Collector that you configure, on Kubernetes and in Docker Compose, and of
+  the OpenTelemetry Operator. The setting depends on the component:
 
-  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.defaultCRConfig.config.service.telemetry.logs snippet-path=.service.telemetry.logs mode=exact sha=409c9626c7d0 -->
+  | Component | Log format | `datadog.log.source` |
+  |---|---|---|
+  | DDOT Collector (`datadog/ddot-collector`) | Text format of the Datadog Agent. It ignores `encoding: json` | `agent` |
+  | Upstream OpenTelemetry Collector | JSON, with `encoding: json` | `go` |
+  | DDOT Full-Host Profiler (`datadog/ddot-ebpf`) | JSON, with `encoding: json` | `go` |
+  | OpenTelemetry Operator | JSON, by default | `go` |
+
+- **Requirement for the DDOT Collector:** the log source is `agent`. On Kubernetes, `defaultCRConfig.podAnnotations` in
+  [`values.yaml`][values] sets it for the `daemon` and `cluster` DDOT Collectors:
+
+  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.defaultCRConfig.podAnnotations snippet-path=.defaultCRConfig.podAnnotations mode=exact sha=945eff2b678b -->
+  ```yaml
+  defaultCRConfig:
+    podAnnotations:
+      resource.opentelemetry.io/datadog.log.source: agent
+  ```
+
+  In Docker Compose, set the same name and value as a label of the DDOT Collector service.
+- **Requirement for the other OpenTelemetry Collectors:** `service.telemetry.logs.encoding` is `json`, and the log source
+  is `go`. `defaultCRConfig` in `upstream/values.yaml` sets both for the `daemon` and `cluster` OpenTelemetry Collectors.
+  An OpenTelemetry Collector that doesn't inherit `defaultCRConfig`, such as the DDOT Full-Host Profiler of
+  `collectors.host-profiler` with `inheritDefaultCRConfig: false`, sets them in its own `config.service.telemetry` and
+  `podAnnotations`:
+
+  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/upstream/values.yaml path=.defaultCRConfig.config.service.telemetry.logs snippet-path=.service.telemetry.logs mode=exact sha=409c9626c7d0 -->
   ```yaml
   service:
     telemetry:
@@ -3201,19 +3220,16 @@ outside Kubernetes: see
         encoding: json
   ```
 
-  On Kubernetes, the pods of the OpenTelemetry Collectors and of the OpenTelemetry Operator also have the pod annotation
-  `resource.opentelemetry.io/datadog.log.source: go`. `defaultCRConfig.podAnnotations` in [`values.yaml`][values] and in
-  `upstream/values.yaml` sets it for the `daemon` and `cluster` OpenTelemetry Collectors, and
-  `collectors.host-profiler.podAnnotations` for the DDOT Full-Host Profiler, which doesn't inherit `defaultCRConfig`:
-
-  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.defaultCRConfig.podAnnotations snippet-path=.defaultCRConfig.podAnnotations mode=exact sha=105deba9a441 -->
+  <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/upstream/values.yaml path=.defaultCRConfig.podAnnotations snippet-path=.defaultCRConfig.podAnnotations mode=exact sha=105deba9a441 -->
   ```yaml
   defaultCRConfig:
     podAnnotations:
       resource.opentelemetry.io/datadog.log.source: go
   ```
 
-  `opentelemetry-operator.manager.podAnnotations` sets it for the OpenTelemetry Operator:
+- **Requirement for the OpenTelemetry Operator:** the log source is `go`, in
+  `opentelemetry-operator.manager.podAnnotations`. It already writes JSON: it uses the production mode of
+  controller-runtime's `zap` logger unless its `--zap-devel` flag is set.
 
   <!-- snippet-source: file=guides/kubernetes/configuration/opentelemetry-kube-stack/ddot/values.yaml path=.["opentelemetry-operator"].manager.podAnnotations snippet-path=.["opentelemetry-operator"].manager.podAnnotations mode=exact sha=105deba9a441 -->
   ```yaml
@@ -3223,38 +3239,40 @@ outside Kubernetes: see
         resource.opentelemetry.io/datadog.log.source: go
   ```
 
-  The `k8s_attributes` processor of the `daemon` OpenTelemetry Collector reads this annotation (`otel_annotations: true`,
-  set by the chart's `kubernetesAttributes` preset) and sets the `datadog.log.source` resource attribute, as for the
-  application pods of [C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs). Both the OpenTelemetry
-  Collector and the OpenTelemetry Operator are Go programs that log through `zap`.
-
-- **Why:** the default encoding is `console`
-  ([`otelconftelemetry/factory.go`](https://github.com/open-telemetry/opentelemetry-collector/blob/main/service/telemetry/otelconftelemetry/factory.go)),
-  a text line such as `<timestamp> error otelconftelemetry/logger.go:69 <message> {<fields>}`. The `daemon`
-  OpenTelemetry Collector tails these lines from the standard output, and Datadog parses neither the level nor the
-  message: every line gets the status `info`, including the errors, and each line of a stack trace becomes its own log.
-  Observed on 2026-12-22 with upstream OpenTelemetry Collector Contrib 0.166.0
-  ([cyrille-leclerc/retail-store-sample-app#8](https://github.com/cyrille-leclerc/retail-store-sample-app/pull/8)).
-  In JSON, Datadog takes the message from the `msg` key, or `message` for the OpenTelemetry Operator, turns the other
-  keys into attributes, and keeps a stack trace in its log record.
-
-  The status needs the log source as well. Without a `datadog.log.source`, these logs get `source:otlp_log_ingestion`,
-  and no pipeline maps the `level` key to the status: every line keeps the status `info`, including `"level":"error"`
-  and the OpenTelemetry Operator's `"level":"ERROR"`. With `datadog.log.source: go`, Datadog's Go logs pipeline maps
-  `level` to the status (`warn`, `error`). Tested on 2026-12-22 with upstream OpenTelemetry Collector Contrib 0.166.0
-  and a test pod that wrote both formats, with and without the annotation. No Datadog logs integration pipeline exists
-  for the OpenTelemetry Collector or the OpenTelemetry Operator: `go` is a workaround, which OTEL-3549 tracks. Once a
-  dedicated pipeline exists, replace `go` with its source in the three `podAnnotations` keys above, in the Docker
-  Compose label of the DDOT Collector service, and in this rule.
-- **Limits:** the Kubernetes client library of the OpenTelemetry Collector, `client-go`, logs through `klog` in its own
-  text format, such as `E1222 21:58:40.266755 1 retrywatcher.go:176] "Watch failed"`, whatever this setting. These
-  lines keep the status `info`, also with `source:go`. The Go logs pipeline doesn't map the `stacktrace` and `error` keys
-  to `error.stack` and `error.message` either (OTEL-3549). The OpenTelemetry Operator already writes JSON: it uses the
-  production mode of controller-runtime's `zap` logger unless its `--zap-devel` flag is set.
-- **Conflicts:** keep an existing `json` encoding, and an existing `level`. Change `console` to `json` unless a tool
-  that reads the OpenTelemetry Collector's logs requires `console`: then keep it, and tell the user. Keep an existing
-  `datadog.log.source` annotation on the pods of the OpenTelemetry Collectors or of the OpenTelemetry Operator when a
-  Datadog pipeline parses its source. Otherwise, set it to `go`.
+- **How the annotation works:** the `k8s_attributes` processor of the `daemon` OpenTelemetry Collector reads it
+  (`otel_annotations: true`, set by the chart's `kubernetesAttributes` preset) and sets the `datadog.log.source` resource
+  attribute, as for the application pods of
+  [C-03](#c-03-enrich-the-telemetry-with-the-resource-attributes-datadog-needs).
+- **Why:** without a `datadog.log.source`, these logs get `source:otlp_log_ingestion`, and no pipeline sets their status:
+  every line keeps the status `info`, including the errors.
+  - **DDOT Collector:** its lines look like `2026-12-23 15:10:48 UTC | OTELCOL | WARN | (<file>:<line> in <function>) |
+    <message>`. The Datadog Agent logs pipeline ([`agent.yaml` in integrations-core][dd-agent-logs-pipeline]) parses
+    this format, and the Go logs pipeline doesn't. The DDOT Collector 7.87.0 writes the same lines with
+    `encoding: json`, and with `DD_LOG_FORMAT_JSON=true` (tested on 2026-12-23). OTEL-3555 tracks it. Once it's fixed,
+    set `encoding: json` on the DDOT Collector too, and check which source gives the right status.
+  - **Upstream OpenTelemetry Collector:** the default encoding is `console`
+    ([`otelconftelemetry/factory.go`](https://github.com/open-telemetry/opentelemetry-collector/blob/main/service/telemetry/otelconftelemetry/factory.go)),
+    a text line that Datadog doesn't parse, and each line of a stack trace becomes its own log. In JSON, Datadog takes
+    the message from the `msg` key, turns the other keys into attributes, and keeps a stack trace in its log record.
+    With `datadog.log.source: go`, the Go logs pipeline maps `level` to the status (`warn`, `error`). Tested on
+    2026-12-22 with upstream OpenTelemetry Collector Contrib 0.166.0
+    ([cyrille-leclerc/retail-store-sample-app#8](https://github.com/cyrille-leclerc/retail-store-sample-app/pull/8)).
+  - **`go` is a workaround:** no Datadog logs integration pipeline exists for the upstream OpenTelemetry Collector or the
+    OpenTelemetry Operator. OTEL-3549 tracks it. Once it exists, replace `go` with its source in the `podAnnotations` keys
+    above and in this rule.
+- **Limits:** the Kubernetes client library of the OpenTelemetry Collectors, `client-go`, logs through `klog` in its own
+  text format, such as `E1222 21:58:40.266755 1 retrywatcher.go:176] "Watch failed"`, whatever these settings. These
+  lines keep the status `info`, with `go` and with `agent`. The Go logs pipeline doesn't map the `stacktrace` and `error`
+  keys to `error.stack` and `error.message` either (OTEL-3549).
+- **Moving an upstream OpenTelemetry Collector to the DDOT Collector:** the DDOT Collector 7.87.0 ignores these settings of
+  `service.telemetry.logs`, without an error: `encoding`, `output_paths`, `initial_fields`, and `disable_caller`
+  (OTEL-3555, tested on 2026-12-23). It applies `level` and `processors`. When the existing configuration has one of
+  the ignored settings, tell the user: a tool that parses the JSON lines, or reads the file of `output_paths`, stops
+  working. Change `datadog.log.source` from `go` to `agent` in the same change as the image.
+- **Conflicts:** keep an existing `json` encoding, and an existing `level`. For an upstream OpenTelemetry Collector, change
+  `console` to `json` unless a tool that reads its logs requires `console`: then keep it, and tell the user. Change `go`
+  to `agent` on a DDOT Collector: earlier versions of [`values.yaml`][values] set `go`. Keep another existing
+  `datadog.log.source` annotation when a Datadog pipeline parses its source and the format of these logs.
 
 ## OpenTelemetry Operator and `Instrumentation` rules
 
@@ -6158,9 +6176,57 @@ in the pods ([S-06](#s-06-enable-optional-datadog-features-per-workload)).
 
 ### A-05: Log in JSON
 
-- **Recommended:** `DD_LOG_FORMAT_JSON=true` in `spec.override.nodeAgent.env` and `spec.override.clusterAgent.env`, so
-  that the `daemon` OpenTelemetry Collector, which tails the container logs, parses the Datadog Agent's logs. See the
-  `datadog-json-*` operators of `collectors.daemon.config.receivers.file_log` in [`values.yaml`][values].
+- **Recommended:** two settings on the pods of the Datadog Agent and of the Datadog Cluster Agent, whose logs the
+  `daemon` OpenTelemetry Collector tails. [`datadog-agent.yaml`](datadog-agent.yaml) sets both, in
+  `spec.override.nodeAgent` and `spec.override.clusterAgent`:
+  - the pod annotation `resource.opentelemetry.io/datadog.log.source: agent`, which selects the Datadog Agent logs
+    pipeline of Datadog;
+  - `DD_LOG_FORMAT_JSON=true`, so that Datadog turns the fields of each line, such as `file` and `func`, into log
+    attributes.
+
+  ```yaml
+  spec:
+    override:
+      nodeAgent:
+        annotations:
+          resource.opentelemetry.io/datadog.log.source: agent
+        env:
+          - name: DD_LOG_FORMAT_JSON
+            value: "true"
+      clusterAgent:
+        annotations:
+          resource.opentelemetry.io/datadog.log.source: agent
+        env:
+          - name: DD_LOG_FORMAT_JSON
+            value: "true"
+  ```
+
+  Set the same annotation on the Datadog Operator, in the values of its Helm chart. The [`install`][install-script]
+  script passes it with `--set-string`:
+
+  ```yaml
+  podAnnotations:
+    resource.opentelemetry.io/datadog.log.source: agent
+  ```
+
+- **Why:** without a log source, these logs get `source:otlp_log_ingestion`, and every line has the status `info`,
+  including the errors. The Datadog Agent logs pipeline
+  ([`agent.yaml` in integrations-core][dd-agent-logs-pipeline]) maps `level` to the status. Tested on 2026-12-23 with
+  test pods that wrote each format, through the DDOT Collector. With `agent`, all these lines get the right status:
+  - the JSON lines of the Datadog Agent, the Datadog Cluster Agent, and the Agent Data Plane;
+  - the text lines that `system-probe-lite` writes even with `DD_LOG_FORMAT_JSON=true`;
+  - the JMXFetch lines, which the versions before 7.86.0 wrap in the `msg` field
+    ([datadog-agent#57387](https://github.com/DataDog/datadog-agent/issues/57387));
+  - the JSON lines of the Datadog Operator. The pipeline doesn't list a source for the Datadog Operator, so `agent` is
+    a workaround there: replace it when the pipeline, or a new one, does.
+- **Limits:** the pipeline sets the status in Datadog only. The `daemon` OpenTelemetry Collector forwards the lines
+  unparsed, without an OpenTelemetry severity. The pipeline doesn't map the `stacktrace` key of the Datadog Operator to
+  `error.stack`.
+- **Conflicts:** an earlier version of [`values.yaml`][values] parsed these logs in the OpenTelemetry Collector, with
+  operators whose IDs start with `datadog-json-`, in `collectors.daemon.config.receivers.file_log.operators`. Once the
+  annotations are set, remove these operators. Also remove the `container` operator of that list when nothing else is
+  left in it: the chart's `logsCollection` preset adds it by default. Keep them when the same OpenTelemetry Collector
+  also sends the logs to another backend, or filters them by severity.
 
 ### A-06: Use the same Kubernetes cluster name as the OpenTelemetry Collectors
 
@@ -6511,6 +6577,7 @@ does not appear.
 [retail-store-compose-dry-run-7]: https://github.com/cyrille-leclerc/retail-store-sample-app/pull/7
 [retail-store-compose-findings]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/zz-migration-debug-output/skill-findings.md
 [retail-store-assert-traces]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/src/e2e/scripts/assert-traces.sh
+[dd-agent-logs-pipeline]: https://github.com/DataDog/integrations-core/blob/master/datadog_cluster_agent/assets/logs/agent.yaml
 [storedog-k8s-dry-run-2]: https://github.com/cyrille-leclerc/storedog/pull/2
 [dd-apm-skills-249]: https://github.com/datadog-labs/agent-skills/pull/249
 [dd-apm-skills-257]: https://github.com/datadog-labs/agent-skills/pull/257

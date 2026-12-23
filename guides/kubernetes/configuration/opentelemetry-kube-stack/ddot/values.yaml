@@ -47,11 +47,11 @@ kube-state-metrics:
 # not supported by the resource detection processor, set k8s.cluster.name via
 # a resource/cluster processor (see README).
 defaultCRConfig:
-  # datadog.log.source of the OpenTelemetry Collector's logs: go, so that Datadog's Go logs pipeline maps the JSON
-  # "level" key to the status. Without a source, every line gets the status info. Replace go once a dedicated logs
-  # pipeline exists: OTEL-3549 (C-17 of ddot/ADAPT-EXISTING-CONFIG.md).
+  # datadog.log.source of the DDOT Collector's logs: agent. The DDOT Collector writes the text format of the Datadog
+  # Agent, which Datadog's Datadog Agent logs pipeline parses. Without a source, every line gets the status info
+  # (C-17 of ADAPT-EXISTING-CONFIG.md). It ignores service.telemetry.logs.encoding: OTEL-3555.
   podAnnotations:
-    resource.opentelemetry.io/datadog.log.source: go
+    resource.opentelemetry.io/datadog.log.source: agent
   env:
     - name: DD_API_KEY
       valueFrom:
@@ -114,10 +114,6 @@ defaultCRConfig:
       # Loop the OpenTelemetry Collector's internal metrics through the OTLP receiver for unified tagging.
       # Logs are picked up by the daemon's filelog receiver — no loopback (avoids dup).
       telemetry:
-        # JSON log lines on the standard output, instead of the default console encoding: Datadog reads the level and
-        # the message of each line, and a stack trace stays in its log record (C-17 of ddot/ADAPT-EXISTING-CONFIG.md).
-        logs:
-          encoding: json
         metrics:
           readers:
             - periodic:
@@ -408,66 +404,6 @@ collectors:
       receivers:
         file_log:
           start_at: beginning
-          # Parse the JSON logs of the Datadog Agent and Operator, in the datadog namespace (see datadog-agent.yaml).
-          # The operators only apply to that namespace: they do nothing without the Datadog Agent.
-          # FIXME the Datadog Agent's JMXFetch lines are wrapped as {"msg": "<yyyy-MM-dd HH:mm:ss> UTC | JMX |
-          # <LEVEL> | ..."} without a level field: their level would need a `regex_parser` on the
-          # message, see https://github.com/DataDog/datadog-agent/issues/57387.
-          operators:
-            # The preset's container parser (Helm replaces lists, so it's repeated here).
-            - type: container
-              id: container-parser
-              max_log_size: 102400
-            - type: json_parser
-              id: datadog-json-parser
-              if: 'resource["k8s.namespace.name"] == "datadog" and body matches "^\\s*\\{"'
-              parse_from: body
-              parse_to: attributes.datadog_log
-              severity:
-                parse_from: attributes.datadog_log.level
-                mapping:
-                  fatal: critical
-              # JMXFetch lines have no level field: send them as is, without logging an error.
-              on_error: send_quiet
-            - type: move
-              id: datadog-json-msg
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["msg"] != nil'
-              from: attributes.datadog_log.msg
-              to: body
-            - type: move
-              id: datadog-json-code-file
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["file"] != nil'
-              from: attributes.datadog_log.file
-              to: attributes["code.file.path"]
-            - type: move
-              id: datadog-json-code-line
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["line"] != nil'
-              from: attributes.datadog_log.line
-              to: attributes["code.line.number"]
-            - type: move
-              id: datadog-json-code-func
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["func"] != nil'
-              from: attributes.datadog_log.func
-              to: attributes["code.function.name"]
-            # Drop `level`, already the severity, and the Datadog Agent's `time` and the Operator's `ts`:
-            # the container parser's CRI timestamp is more precise (ns vs. s and ms).
-            - type: remove
-              id: datadog-json-level
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["level"] != nil'
-              field: attributes.datadog_log.level
-            - type: remove
-              id: datadog-json-time
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["time"] != nil'
-              field: attributes.datadog_log.time
-            - type: remove
-              id: datadog-json-ts
-              if: 'attributes["datadog_log"] != nil and attributes["datadog_log"]["ts"] != nil'
-              field: attributes.datadog_log.ts
-            # Keep the other fields (`agent`, `logger`, the Operator's extra fields) as attributes.
-            - type: flatten
-              id: datadog-json-flatten
-              if: 'attributes["datadog_log"] != nil'
-              field: attributes.datadog_log
 
         host_metrics:
           scrapers:
@@ -663,7 +599,8 @@ collectors:
     # config, presets, and targetAllocator from being merged into this OpenTelemetry Collector.
     inheritDefaultCRConfig: false
 
-    # Same log source as defaultCRConfig.podAnnotations, which this OpenTelemetry Collector doesn't inherit (OTEL-3549).
+    # datadog.log.source: go, for its JSON logs. The DDOT Collector uses agent instead, for its text logs (C-17).
+    # Replace go once a dedicated logs pipeline exists: OTEL-3549.
     podAnnotations:
       resource.opentelemetry.io/datadog.log.source: go
 

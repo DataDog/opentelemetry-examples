@@ -628,6 +628,8 @@ export K8S_CLUSTER_NAME="my-k8s-cluster" # empty string on EKS/GKE/AKS
 helm repo add datadog https://helm.datadoghq.com
 helm repo update
 OPERATOR_HELM_ARGS=(--set apiKeyExistingSecret=datadog-secret --set-string site="$DD_SITE")
+# Log source of the Datadog Operator's logs (A-05 of ADAPT-EXISTING-CONFIG.md)
+OPERATOR_HELM_ARGS+=(--set-string "podAnnotations.resource\.opentelemetry\.io/datadog\.log\.source=agent")
 if [[ -n "$K8S_CLUSTER_NAME" ]]; then
   OPERATOR_HELM_ARGS+=(--set-string clusterName="$K8S_CLUSTER_NAME")
 fi
