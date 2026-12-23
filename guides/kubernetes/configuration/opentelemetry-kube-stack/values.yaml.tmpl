@@ -393,12 +393,6 @@ collectors:
       # ddflare (only used by the Datadog Agent's flare in connected mode).
       - name: DD_OTELCOLLECTOR_CONVERTER_FEATURES
         value: "infraattributes,pprof,zpages"
-      # The tagger of infraattributes reads the pods of the node from the kubelet. Without this address, it can fail
-      # to find the kubelet: "Impossible to reach Kubelet through HTTPS", observed on k3s.
-      - name: DD_KUBERNETES_KUBELET_HOST
-        valueFrom:
-          fieldRef:
-            fieldPath: status.hostIP
 {{- end}}
 
     # Chart's daemon defaults set lower limits; raise to match defaultCRConfig.
