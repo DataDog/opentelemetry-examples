@@ -6,7 +6,7 @@ reference `values.yaml` for the chart, configured to send Kubernetes and applica
 
 ## What this deploys
 
-![Deployment architecture: the OpenTelemetry Kube Stack deploys the DDOT SDKs, OpenTelemetry Collectors, and host profiler, next to a Datadog Agent acting as an enabler of the DDOT SDKs](assets/deployment-architecture-diagram_k8s_ddot-with-dd-agent.svg.png)
+![Deployment architecture: the OpenTelemetry Kube Stack Helm chart deploys the DDOT SDKs, the OpenTelemetry Collectors, and the DDOT Full-Host Profiler, next to a Datadog Agent acting as an enabler of the DDOT SDKs](assets/deployment-architecture-diagram_k8s_ddot-with-dd-agent.svg.png)
 
 The `opentelemetry-kube-stack` chart installs the OpenTelemetry Operator and renders one `OpenTelemetryCollector` CR for
 each entry under `collectors:`. This values file configures two of them:
@@ -65,8 +65,8 @@ To export to another observability backend in addition to Datadog, or to modify 
 [Customize the installation](INSTALL.md#customize-the-installation).
 
 Already running an OpenTelemetry Collector, the OpenTelemetry Operator, OpenTelemetry SDKs, or a Datadog Agent? See
-[Install or adapt DDOT with a coding agent](ADAPT-EXISTING-CONFIG.md) to adapt them instead of reinstalling. The guide
-is written so that coding agents can follow it too.
+[Install or adapt OpenTelemetry for Datadog with a coding agent](ADAPT-EXISTING-CONFIG.md) to adapt them instead of
+reinstalling. The guide is written so that coding agents can follow it too.
 
 ### Instrument Kubernetes workloads with DDOT SDKs
 
@@ -172,7 +172,7 @@ Scale up for large Kubernetes clusters.
 Verified against:
 
 - `opentelemetry-kube-stack` chart `>= 0.29.0`
-- DDOT Collector image `datadog/ddot-collector:7.86.0` (pinned in values.yaml under
+- DDOT Collector image `datadog/ddot-collector:7.87.0` (pinned in values.yaml under
   `opentelemetry-operator.manager.collectorImage`)
 
 For operator metrics troubleshooting, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

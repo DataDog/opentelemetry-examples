@@ -38,10 +38,11 @@ collectors:
 
   daemon:
     # The daemon OpenTelemetry Collector runs the upstream OpenTelemetry Collector Contrib, because the DDOT Collector
-    # (datadog/ddot-collector:7.86.0) doesn't include the delta_to_cumulative processor of the metrics/prometheus
-    # pipeline: it fails to start with `'processors' unknown type: "delta_to_cumulative"`. The processor isn't in
-    # comp/otelcol/collector-contrib/impl/manifest.yaml of DataDog/datadog-agent, at 7.86.0 or on main (2026-12-14),
-    # nor is the forward connector. OTEL-3519 tracks adding both. Once it's fixed, remove this image to go back to the
+    # (datadog/ddot-collector:7.87.0) doesn't include the delta_to_cumulative processor of the metrics/prometheus
+    # pipeline: it fails to start with `'processors' unknown type: "delta_to_cumulative"`. Neither this processor nor
+    # the forward connector is in comp/otelcol/collector-contrib/impl/manifest.yaml of DataDog/datadog-agent at 7.87.0.
+    # https://github.com/DataDog/datadog-agent/pull/63388 adds both, with the 7.88.0 milestone (OTEL-3519). Once the
+    # DDOT Collector in use includes them, remove this image to go back to the
     # DDOT Collector of opentelemetry-operator.manager.collectorImage in ddot/values.yaml.
     # Same version as the commented upstream OpenTelemetry Collector Contrib image of
     # opentelemetry-operator.manager.collectorImage in ddot/values.yaml.
@@ -86,8 +87,8 @@ collectors:
           # Datadog then lists that host a second time, without a Datadog Agent, next to the host of the Datadog Agent,
           # which already has this name as an alias, and files the host metrics under one host or the other. The
           # Datadog Agent of the node already sends the host metadata: turn it off. OTEL-3520 tracks documenting it.
-          # The DDOT Collector never reports the host it runs on: it only pushes host metadata from the resources that
-          # set datadog.host.use_as_metadata (Datadog Agent 7.86.0, Reporter in
+          # The datadog exporter of the DDOT Collector never reports the host it runs on: it only pushes host metadata
+          # from the resources that set datadog.host.use_as_metadata (Datadog Agent 7.87.0, Reporter in
           # comp/otelcol/otlp/components/exporter/datadogexporter/factory.go), so remove this setting with the image
           # above.
           # See https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/exporter/datadogexporter/examples/collector.yaml
@@ -131,5 +132,5 @@ collectors:
             processors: [delta_to_cumulative]
             exporters: [otlp_http/prometheus]
 
-          # Unchanged, and Datadog only: logs, traces/sampling, metrics/span_metrics (the APM trace metrics of the
+          # Unchanged, and Datadog only: logs, traces/sampling, metrics/span_metrics (the APM RED metrics of the
           # datadog/connector, which only the datadog exporter handles), and metrics/cadvisor.

@@ -25,6 +25,11 @@ resourceAttributesAction: insert
 
 opentelemetry-operator:
   manager:
+    # datadog.log.source of this pod's logs: go, so that Datadog's Go logs pipeline maps the JSON "level" key to the
+    # status. Without a source, every line gets the status info. Replace go once a dedicated logs pipeline exists:
+    # OTEL-3549 (C-17 of ddot/ADAPT-EXISTING-CONFIG.md).
+    podAnnotations:
+      resource.opentelemetry.io/datadog.log.source: go
     collectorImage:
       repository: otel/opentelemetry-collector-contrib
       tag: "0.166.0"
@@ -39,6 +44,11 @@ kube-state-metrics:
 # not supported by the resource detection processor, set k8s.cluster.name via
 # a resource/cluster processor (see README).
 defaultCRConfig:
+  # datadog.log.source of the OpenTelemetry Collector's logs: go, so that Datadog's Go logs pipeline maps the JSON
+  # "level" key to the status. Without a source, every line gets the status info. Replace go once a dedicated logs
+  # pipeline exists: OTEL-3549 (C-17 of ddot/ADAPT-EXISTING-CONFIG.md).
+  podAnnotations:
+    resource.opentelemetry.io/datadog.log.source: go
   env:
     - name: DD_API_KEY
       valueFrom:
@@ -115,6 +125,10 @@ defaultCRConfig:
       # Loop the OpenTelemetry Collector's internal metrics through the OTLP receiver for unified tagging.
       # Logs are picked up by the daemon's filelog receiver — no loopback (avoids dup).
       telemetry:
+        # JSON log lines on the standard output, instead of the default console encoding: Datadog reads the level and
+        # the message of each line, and a stack trace stays in its log record (C-17 of ddot/ADAPT-EXISTING-CONFIG.md).
+        logs:
+          encoding: json
         metrics:
           readers:
             - periodic:
@@ -611,7 +625,7 @@ collectors:
               - cumulative_to_delta
               - delta_to_rate/cadvisor
             exporters: [otlp_http]
-  # Datadog's distribution of the OpenTelemetry eBPF profiler
+  # DDOT Full-Host Profiler: Datadog's version of the OpenTelemetry eBPF profiler
   # see https://github.com/DataDog/datadog-agent/blob/main/cmd/host-profiler/deploy/README.md
   host-profiler:
     enabled: false
@@ -620,14 +634,18 @@ collectors:
     # and provide a cluster-wide view.
     mode: daemonset
 
-    # The ddot-ebpf image is a dedicated distribution: its binary may not
+    # The ddot-ebpf image is a dedicated build: its binary may not
     # include the shared defaultCRConfig components. Isolation keeps the shared
     # config, presets, and targetAllocator from being merged into this OpenTelemetry Collector.
     inheritDefaultCRConfig: false
 
+    # Same log source as defaultCRConfig.podAnnotations, which this OpenTelemetry Collector doesn't inherit (OTEL-3549).
+    podAnnotations:
+      resource.opentelemetry.io/datadog.log.source: go
+
     image:
       repository: datadog/ddot-ebpf
-      tag: 7.86.0
+      tag: 7.87.0
 
     env:
       - name: DD_API_KEY
@@ -769,8 +787,10 @@ collectors:
           profiles:
             exporters: [otlp_http]
         # Loop the host profiler's own metrics through its OTLP receiver: with inheritDefaultCRConfig: false, it
-        # doesn't inherit defaultCRConfig's telemetry settings.
+        # doesn't inherit defaultCRConfig's telemetry settings, so it also sets the JSON logs (C-17).
         telemetry:
+          logs:
+            encoding: json
           metrics:
             readers:
               - periodic:
@@ -785,21 +805,53 @@ instrumentation:
       value: "http,database,rpc,messaging"
     - name: OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE
       value: delta
+    # instrumentation.exporter.endpoint below is OTLP/HTTP, on port 4318. Several SDKs default to grpc: the upstream
+    # OpenTelemetry Java SDK autoconfigure (https://github.com/open-telemetry/opentelemetry-java/issues/6796), also
+    # behind the OpenTelemetry Spring Boot starter with OTEL_JAVA_GLOBAL_AUTOCONFIGURE_ENABLED=true, the upstream
+    # OpenTelemetry .NET SDK (https://github.com/open-telemetry/opentelemetry-dotnet/issues/2959), and the upstream
+    # OpenTelemetry Python distro. Setting the protocol here matches it to the endpoint for every SDK (S-03).
+    - name: OTEL_EXPORTER_OTLP_PROTOCOL
+      value: http/protobuf
   exporter:
     # Daemon OpenTelemetry Collector Service DNS. Update the OpenTelemetry Collector name and namespace
     # to match your install: http://<helm-release-name>-daemon-collector.<namespace>.svc.cluster.local:4318
     endpoint: http://opentelemetry-kube-stack-daemon-collector.opentelemetry-operator-system.svc.cluster.local:4318
   sampler:
     type: parentbased_always_on
+  # W3C Trace Context and W3C Baggage only (O-04 in ddot/ADAPT-EXISTING-CONFIG.md). This list is the default of the
+  # OpenTelemetry SDKs (https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/), and a
+  # subset of the OpenTelemetry Kube Stack Helm chart's default, which also has b3, b3multi, jaeger, xray, and
+  # ottrace (`instrumentation.propagators` in the chart's values.yaml, chart 0.29.0). The chart always writes
+  # `spec.propagators`, and the OpenTelemetry Operator injects it as OTEL_PROPAGATORS, so this key replaces the
+  # chart's list. Check the chart's default when you upgrade the chart.
+  propagators:
+    - tracecontext
+    - baggage
+  # The env of each language turns off the host resource detector of its upstream OpenTelemetry SDK. In a container,
+  # it sets host.name to the pod's hostname, which Datadog would show as a host. The OpenTelemetry Collectors set the
+  # host attributes instead (k8s.node.name, and the resource_detection processor). Keep these detectors for workloads
+  # that run directly on a host. The Python SDK has no host detector by default. The DDOT SDKs don't set host.name in
+  # containers.
   dotnet:
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-dotnet:1.20.0
+    env:
+      # Every resource detector is on by default, including HOST:
+      # https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/blob/v1.20.0/docs/config.md
+      - name: OTEL_DOTNET_AUTO_HOST_RESOURCE_DETECTOR_ENABLED
+        value: "false"
   java:
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2.34.0
+    env:
+      # https://opentelemetry.io/docs/languages/java/configuration/#properties-resource
+      - name: OTEL_JAVA_DISABLED_RESOURCE_PROVIDERS
+        value: io.opentelemetry.instrumentation.resources.HostResourceProvider
   nodejs:
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-nodejs:0.84.1
-    # Upstream Node.js auto-instrumentation 0.78.0 defaults trace export to gRPC; this endpoint uses OTLP/HTTP.
     env:
-      - name: OTEL_EXPORTER_OTLP_TRACES_PROTOCOL
-        value: http/protobuf
+      # The default list has every detector. This list drops host and os, and ends with env, so that
+      # OTEL_RESOURCE_ATTRIBUTES takes precedence:
+      # https://github.com/open-telemetry/opentelemetry-js-contrib/blob/auto-instrumentations-node-v0.84.1/packages/auto-instrumentations-node/README.md
+      - name: OTEL_NODE_RESOURCE_DETECTORS
+        value: container,process,serviceinstance,env
   python:
     image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python:0.67b1
