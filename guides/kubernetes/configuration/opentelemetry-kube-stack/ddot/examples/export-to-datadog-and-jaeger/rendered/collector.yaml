@@ -1013,6 +1013,10 @@ spec:
       secretKeyRef:
         key: api-key
         name: datadog-secret
+  - name: DD_KUBERNETES_KUBELET_HOST
+    valueFrom:
+      fieldRef:
+        fieldPath: status.hostIP
   - name: DD_SITE
     valueFrom:
       secretKeyRef:
