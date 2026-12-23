@@ -4967,9 +4967,10 @@ Report these as `blocked` when the user's setup depends on them:
   [`values.yaml`][values] ([Storedog dry run][storedog-dry-run-7], findings F10 and F15):
   - **Multi-line logs are split.** The `file_log` receiver ignores the `auto_multi_line_detection` and `multi_line`
     settings of the `ad.datadoghq.com/<container>.logs` annotations: three Ruby errors with their stack traces arrived
-    as nine log entries, with the DDOT Collector 7.86.0 and 7.87.0. Look for these settings, and for applications that print stack traces as plain text. Have the
-    application log in JSON, or add a `recombine` operator for the container. The `multi_line` example of
-    [Containers outside Kubernetes](#containers-outside-kubernetes) shows the operator; it isn't tested on Kubernetes.
+    as nine log entries, with the DDOT Collector 7.86.0 and 7.87.0. Look for these settings, and for applications that
+    print stack traces as plain text. Have the application log in JSON, or add a `recombine` operator for the
+    container. The `multi_line` example of [Containers outside Kubernetes](#containers-outside-kubernetes) shows the
+    operator; it isn't tested on Kubernetes.
   - **The existing log files are sent once more.** At its first start, the `file_log` receiver reads the files from the
     beginning, including the lines that the Datadog Agent already sent. The log monitors and the log-based metrics can
     count them twice. It happens once: the reference stores the read positions (`storeCheckpoints: true`).
