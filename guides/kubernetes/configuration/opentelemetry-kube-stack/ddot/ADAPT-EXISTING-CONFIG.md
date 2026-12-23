@@ -3727,6 +3727,21 @@ environment when the SDK is installed and configured manually.
   logs inactive. When selecting SDK log export, import an OpenTelemetry API during bootstrap, before
   emitting logs, and verify delivery. OTEL-3485 tracks
   this limitation; remove the import workaround once the selected SDK initializes the providers without it.
+- **Python: also turn off the client-side stats of `ddtrace` when a Datadog Agent is reachable.** With
+  `OTEL_TRACES_SPAN_METRICS_ENABLED=false`, `ddtrace` 4.18.0 still sends its own APM RED metrics to the Datadog Agent,
+  under the Datadog APM operation names of the Datadog SDK: `trace.flask.request.hits` and `trace.postgres.query.hits`
+  kept arriving next to the `trace.http.server.request.hits` that the DDOT Collector computes. Observed on 2026-12-23
+  with Storedog's `discounts` service, in Docker Compose and on Kubernetes ([Storedog dry run][storedog-dry-run-7]). The
+  same requests are then counted under two names, and the monitors on the old names look healthy after the migration.
+  Set this variable in the workload's container `env`; the old metrics stopped with it in both environments:
+
+  ```yaml
+  - name: DD_TRACE_STATS_COMPUTATION_ENABLED
+    value: "false"
+  ```
+
+  This is a workaround: when you update the `ddtrace` version, remove the variable on one workload, and check that
+  `trace.flask.request.hits`, or the metric of your framework, doesn't come back.
 - **Node.js: register the `TracerProvider` of the DDOT SDK.** The DDOT SDK for Node.js registers the OpenTelemetry
   metrics and logs APIs by itself, with `DD_METRICS_OTEL_ENABLED` and `DD_LOGS_OTEL_ENABLED`, but not the tracing API.
   Until the application registers its `TracerProvider`, the spans that the application creates with the OpenTelemetry
@@ -5390,6 +5405,11 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
       ([Java tracer configuration][dd-java-config]).
 
     Until these are ready, keep the workload on the Datadog SDK.
+
+    In a Next.js application, only the server spans of the `http` integration keep the route, such as
+    `GET /[...pages]`. The Datadog APM resource of the `next` server spans becomes the method only, such as `GET`.
+    Observed with `dd-trace` 6.23.0 and Next.js 12.3.7 (2026-12-23, [Storedog dry run][storedog-dry-run-7], finding
+    F14).
   - **Custom instrumentation:** list the code that creates or changes spans without the OpenTelemetry API, for example
     the Datadog API, such as `@Trace` and `datadog.trace.api` in Java, the OpenTracing API through `dd-trace-ot` or
     `GlobalTracer`, `Datadog::Tracing` in Ruby, and patches of the internals of the SDK, such as a replacement of the
@@ -5553,7 +5573,37 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   - report them as `skipped`, with the reason, and keep them on the Datadog SDK, sending to the Datadog Agent. Keep
     the Datadog Agent, its APM port, 8126, and its path for them, such as the sockets or `DD_AGENT_HOST`;
   - check their propagation configuration, as the next requirement describes, so that their traces stay connected
-    with the migrated workloads.
+    with the migrated workloads;
+  - when they start the traces, keep every trace in them, as the next requirement describes.
+- **Requirement: keep every trace in the workloads that start the traces and stay on a Datadog SDK.** Otherwise, the
+  APM RED metrics of the migrated workloads are too low. The Datadog Agent gives these workloads a sampling rate, and
+  their decision travels with the trace. The DDOT SDKs follow it and don't export the dropped traces, so the `datadog`
+  connector never counts their requests. A typical case is a proxy with `nginx-datadog` in front of the migrated
+  services. The Datadog Agent still counts every request of the workload that starts the traces, so its own RED metrics
+  don't show the problem. Set both variables in its environment:
+
+  ```yaml
+  - name: DD_TRACE_SAMPLE_RATE
+    value: "1"
+  # Traces per second, for each instance. Setting a sample rate turns on this limit, 100 by default
+  - name: DD_TRACE_RATE_LIMIT
+    value: "100000"
+  ```
+
+  Measured on 2026-12-23 with `nginx-datadog` in front of Storedog, against the access log of the proxy
+  ([Storedog dry run][storedog-dry-run-7]):
+
+  | Settings of the proxy | Traffic | Requests counted for the `ads` service |
+  |---|---|---|
+  | None: rate of the Datadog Agent, 61.5% | Low | 168 of 254 |
+  | `DD_TRACE_SAMPLE_RATE=1` | Low | 89 of 89 |
+  | `DD_TRACE_SAMPLE_RATE=1` | Up to 347 requests per second | 2,041 of 4,735 |
+  | Both variables | Up to 510 requests per second | 13,894 of 13,894 |
+
+  These settings raise the volume of ingested spans: tell the user, and reduce it in the OpenTelemetry Collector,
+  after the connector (C-02). On the canary workload, compare the RED metrics with a request count from another
+  source, such as the access log of the proxy, at the peak traffic. Wait two minutes after the time window: the last
+  metrics arrive late.
 - **Requirement:** every propagation configuration includes the W3C Trace Context (`tracecontext`) and W3C Baggage
   (`baggage`) styles, in the DDOT SDKs and in the Datadog SDKs of the workloads that aren't migrated yet:
   `DD_TRACE_PROPAGATION_STYLE`, `DD_TRACE_PROPAGATION_STYLE_EXTRACT`, `DD_TRACE_PROPAGATION_STYLE_INJECT`,
@@ -6225,6 +6275,18 @@ Report these as `blocked` when the user's setup depends on them:
   with JSON log lines ([S-10](#s-10-send-each-log-line-to-datadog-once)). This guide doesn't yet document the other
   enrichments (FIXME of [S-13](#s-13-migrate-workloads-from-the-datadog-sdks)). Keep the Datadog Agent tailing the
   pod logs of the workloads that depend on these, and report the move of their logs as `blocked`.
+
+  Tell the user about two other effects of the move, observed on 2026-12-23 with the reference
+  [`values.yaml`][values] ([Storedog dry run][storedog-dry-run-7], findings F10 and F15):
+  - **Multi-line logs are split.** The `file_log` receiver ignores the `auto_multi_line_detection` and `multi_line`
+    settings of the `ad.datadoghq.com/<container>.logs` annotations: three Ruby errors with their stack traces arrived
+    as nine log entries, with the DDOT Collector 7.87.0. Look for these settings, and for applications that print
+    stack traces as plain text. Have the application log in JSON, or add a `recombine` operator for the container. The
+    `multi_line` example of [Containers outside Kubernetes](#containers-outside-kubernetes) shows the operator; it
+    isn't tested on Kubernetes.
+  - **The existing log files are sent once more.** At its first start, the `file_log` receiver reads the files from the
+    beginning, including the lines that the Datadog Agent already sent. The log monitors and the log-based metrics can
+    count them twice. It happens once: the reference stores the read positions (`storeCheckpoints: true`).
 - **Live Debugger for Go on arm64 with Linux >= 6.18:** Go probes fail to load with
   `invalid bpf_context access off=328 size=8` ([datadog-agent#57314][dd-agent-57314]). Use x86_64 nodes or an older
   arm64 kernel.
@@ -6514,6 +6576,7 @@ does not appear.
 [storedog-k8s-dry-run-2]: https://github.com/cyrille-leclerc/storedog/pull/2
 [dd-apm-skills-249]: https://github.com/datadog-labs/agent-skills/pull/249
 [dd-apm-skills-257]: https://github.com/datadog-labs/agent-skills/pull/257
+[storedog-dry-run-7]: https://github.com/cyrille-leclerc/storedog/pull/7
 [retail-store-compose-apm]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/db1449d0e6f90b07e99b8590eaf0d11a989d32ae/out/compose/snapshot/datadog-apm.md
 [retail-store-stats-before]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/zz-migration-debug-output/before/docker-stats.txt
 [retail-store-stats-after]: https://github.com/cyrille-leclerc/retail-store-sample-app/blob/8222789a3eb296258e389aca531707c371032859/zz-migration-debug-output/after/docker-stats.txt
