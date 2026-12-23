@@ -4433,7 +4433,8 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
 
     In a Next.js application, only the server spans of the `http` integration keep the route, such as
     `GET /[...pages]`. The Datadog APM resource of the `next` server spans becomes the method only, such as `GET`.
-    Observed with `dd-trace` 6.23.0 and Next.js 12.3.7 (2026-12-23).
+    Observed with `dd-trace` 6.23.0 and Next.js 12.3.7 (2026-12-23, [Storedog dry run][storedog-dry-run-7], finding
+    F14).
   - **Custom instrumentation:** list the code that creates or changes spans without the OpenTelemetry API, for example
     the Datadog API, such as `@Trace` and `datadog.trace.api` in Java, the OpenTracing API through `dd-trace-ot` or
     `GlobalTracer`, `Datadog::Tracing` in Ruby, and patches of the internals of the SDK, such as a replacement of the
@@ -4614,15 +4615,16 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
     value: "100000"
   ```
 
-  Measured on 2026-12-23 with `nginx-datadog` in front of Storedog, and the DDOT Collector 7.86.0, against the access
-  log of the proxy ([Storedog dry run][storedog-dry-run-7]):
+  Measured on 2026-12-23 with `nginx-datadog` in front of Storedog, against the access log of the proxy
+  ([Storedog dry run][storedog-dry-run-7]). The missing requests don't depend on the DDOT Collector version: their
+  traces never reach it.
 
-  | Settings of the proxy | Traffic | Requests counted for the `ads` service |
-  |---|---|---|
-  | None: rate of the Datadog Agent, 61.5% | Low | 168 of 254 |
-  | `DD_TRACE_SAMPLE_RATE=1` | Low | 89 of 89 |
-  | `DD_TRACE_SAMPLE_RATE=1` | Up to 347 requests per second | 2,041 of 4,735 |
-  | Both variables | Up to 469 requests per second | 7,631 of 7,624 (edges of the time window) |
+  | Settings of the proxy | Traffic | DDOT Collector | Requests counted for the `ads` service |
+  |---|---|---|---|
+  | None: rate of the Datadog Agent, 61.5% | Low | 7.86.0 | 168 of 254 |
+  | `DD_TRACE_SAMPLE_RATE=1` | Low | 7.86.0 | 89 of 89 |
+  | `DD_TRACE_SAMPLE_RATE=1` | Up to 347 requests per second | 7.86.0 | 2,041 of 4,735 |
+  | Both variables | Up to 510 requests per second | 7.87.0 | 13,894 of 13,894 |
 
   These settings raise the volume of ingested spans: tell the user, and reduce it in the OpenTelemetry Collector,
   after the connector (C-02). On the canary workload, compare the RED metrics with a request count from another
@@ -4962,10 +4964,10 @@ Report these as `blocked` when the user's setup depends on them:
   pod logs of the workloads that depend on these, and report the move of their logs as `blocked`.
 
   Tell the user about two other effects of the move, observed on 2026-12-23 with the reference
-  [`values.yaml`][values]:
+  [`values.yaml`][values] ([Storedog dry run][storedog-dry-run-7], findings F10 and F15):
   - **Multi-line logs are split.** The `file_log` receiver ignores the `auto_multi_line_detection` and `multi_line`
     settings of the `ad.datadoghq.com/<container>.logs` annotations: three Ruby errors with their stack traces arrived
-    as nine log entries. Look for these settings, and for applications that print stack traces as plain text. Have the
+    as nine log entries, with the DDOT Collector 7.86.0 and 7.87.0. Look for these settings, and for applications that print stack traces as plain text. Have the
     application log in JSON, or add a `recombine` operator for the container. The `multi_line` example of
     [Containers outside Kubernetes](#containers-outside-kubernetes) shows the operator; it isn't tested on Kubernetes.
   - **The existing log files are sent once more.** At its first start, the `file_log` receiver reads the files from the
