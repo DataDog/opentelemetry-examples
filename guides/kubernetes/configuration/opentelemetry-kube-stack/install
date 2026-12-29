@@ -373,7 +373,7 @@ can_apply_standard_host_profiler_policy() {
         echo "WARNING: Skipping the standard Host Profiler policy because other Kubernetes egress policies exist in $HOST_PROFILER_NAMESPACE: $(paste -sd ' ' - <<<"$candidates")." >&2
         return 1
     fi
-    echo "WARNING: The standard Host Profiler policy allows DNS (TCP/UDP 53), TCP 443, and TCP 10250 to any destination. Verify that your CNI enforces NetworkPolicy." >&2
+    echo "WARNING: The standard Host Profiler policy allows DNS (TCP/UDP 53), TCP 443, TCP 6443, and TCP 10250 to any destination. Verify that your CNI enforces NetworkPolicy." >&2
 }
 
 HOST_PROFILER_NETWORK_POLICY_FILE=""

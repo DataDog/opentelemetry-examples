@@ -148,7 +148,7 @@ The host profiler is opt-in because its pods need more privileges than the other
 Set `DD_HOST_PROFILER_NETWORK_POLICY` to choose its egress policy:
 
 - `none`: The installer adds no policy.
-- `standard`: Applies `ddot/host-profiler-network-policy.yaml`. It allows TCP 443 to any destination and requires a CNI that enforces Kubernetes NetworkPolicy.
+- `standard`: Applies `ddot/host-profiler-network-policy.yaml`. It requires a CNI that enforces Kubernetes NetworkPolicy. The policy allows TCP 443 and 6443 to any destination. TCP 6443 covers clusters that evaluate egress after the Kubernetes Service translates TCP 443 to the API server's backend port.
 - `cilium`: Applies `ddot/host-profiler-cilium-network-policy.yaml`. It scopes Datadog intake egress by hostname and requires Cilium with DNS policy support.
 - `auto` (default on new installs): With no remembered or existing policy, the installer selects Cilium if Kubernetes discovery lists `CiliumNetworkPolicy`, or standard if discovery succeeds without listing it. It checks admission with a server-side dry-run before applying the selected manifest (the Cilium manifest requires `cilium.io/v2`). API discovery and dry-run do not verify traffic enforcement. If discovery or apply fails, the installer warns and does not try another kind.
 
