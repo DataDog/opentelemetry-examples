@@ -639,7 +639,8 @@ collectors:
     # config, presets, and targetAllocator from being merged into this OpenTelemetry Collector.
     inheritDefaultCRConfig: false
 
-    # Same log source as defaultCRConfig.podAnnotations, which this OpenTelemetry Collector doesn't inherit (OTEL-3549).
+    # datadog.log.source: go, for its JSON logs. The DDOT Collector uses agent instead, for its text logs (C-17).
+    # Replace go once a dedicated logs pipeline exists: OTEL-3549.
     podAnnotations:
       resource.opentelemetry.io/datadog.log.source: go
 
