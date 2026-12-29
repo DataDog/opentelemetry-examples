@@ -156,7 +156,14 @@ On reruns, the installer uses the saved mode unless you set `DD_HOST_PROFILER_NE
 
 In `auto`, the installer remembers the kind of policy it finds or successfully applies. It leaves policies unchanged if
 it finds both kinds, finds a policy that conflicts with the remembered kind, or remembers Cilium and its policy API is unavailable.
-To switch, remove the previous installer policy if it still exists and select the new mode explicitly.
+To switch, delete the previous installer policy if it still exists, then rerun the installer with the new mode explicitly set:
+
+```sh
+# Remove the standard policy:
+kubectl delete networkpolicy -n opentelemetry-operator-system opentelemetry-kube-stack-host-profiler-egress
+# Or remove the Cilium policy:
+kubectl delete ciliumnetworkpolicy -n opentelemetry-operator-system opentelemetry-kube-stack-host-profiler-egress
+```
 
 In `auto`, the installer skips applying the standard policy if it finds any other Kubernetes egress policy in
 `opentelemetry-operator-system` or can't list policies there. Kubernetes combines policy allows, so adding the standard
