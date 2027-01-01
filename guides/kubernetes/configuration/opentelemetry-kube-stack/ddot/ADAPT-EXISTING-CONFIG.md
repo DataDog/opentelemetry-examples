@@ -1258,6 +1258,7 @@ services:
     pid: host # the OTLP receiver doesn't start without it when /proc is mounted
     environment:
       DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT: 0.0.0.0:4318
+      DD_OTLP_CONFIG_LOGS_ENABLED: "true" # OTLP logs are off by default
 ```
 
 With `/proc` mounted and without `pid: host`, the OTLP receiver doesn't start, and the Datadog Agent only logs `failed to
@@ -1273,6 +1274,7 @@ services:
     environment:
       HOST_PROC: /proc # instead of pid: host
       DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT: 0.0.0.0:4318
+      DD_OTLP_CONFIG_LOGS_ENABLED: "true" # OTLP logs are off by default
 ```
 
 Both start the receiver with 7.87.0. With `HOST_PROC=/proc`, the system metrics (CPU, memory, load, disk, I/O, and
@@ -3789,6 +3791,41 @@ when enabling DDOT.
   existing handler when the application also needs its console output. Use the `otelslog` release that matches the
   OpenTelemetry modules of `otelc`, v0.21.0 for `otelc` v1.3.0: a later one can upgrade the OpenTelemetry API without the
   SDK. Send each log line once ([S-10](#s-10-send-each-log-line-to-datadog-once)).
+
+  Add the module next to `go.mod`, before `go tool otelc pin`:
+
+  ```sh
+  go get go.opentelemetry.io/contrib/bridges/otelslog@v0.21.0
+  ```
+
+  Then set the handler at the start of `main`, in the file that holds it, such as `main.go`. It needs no
+  `LoggerProvider` in the code: the handler uses the one that `otelc` registers. Replace the `slog.NewJSONHandler` of
+  this example with the application's existing handler, and `pricing` with the service name:
+
+  ```go
+  package main
+
+  import (
+      "log/slog"
+      "os"
+
+      "go.opentelemetry.io/contrib/bridges/otelslog"
+  )
+
+  func main() {
+      slog.SetDefault(slog.New(slog.NewMultiHandler(
+          slog.NewJSONHandler(os.Stdout, nil), // the existing handler, for the console output
+          otelslog.NewHandler("pricing"),      // exports the records over OTLP
+      )))
+      // The rest of main
+  }
+  ```
+
+  [`slog.NewMultiHandler`](https://pkg.go.dev/log/slog#NewMultiHandler) needs Go 1.26, as `otelc` does. Without the
+  console output, use `slog.New(otelslog.NewHandler("pricing"))`. When the application passes its own `*slog.Logger`
+  around, build that logger with the same handlers. Tested on 2027-01-01 with `otelc` v1.3.0 and a local OTLP receiver:
+  the records of `slog.Info` and `slog.InfoContext` arrived once on `/v1/logs`, with the trace ID inside a request, and
+  the console output stayed.
 - **Conflicts:** don't use the `instrumentation.opentelemetry.io/inject-go` annotation. Its project,
   [opentelemetry-go-instrumentation](https://github.com/open-telemetry/opentelemetry-go-instrumentation), is
   archived and merged into OBI. The annotation needs the `enable-go-instrumentation` feature gate of the
