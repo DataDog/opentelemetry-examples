@@ -1711,6 +1711,10 @@ services:
     ports: !reset []
 ```
 
+Restart one service at a time, and expect its callers to fail while it restarts: a caller that doesn't handle the error
+can crash, and stays down without a `restart` policy. After each service, check that all the services still run, with
+`docker compose ps`, and that a request through the front service succeeds, before you go on.
+
 Once the last service is switched, remove the old OpenTelemetry Collector service from the Compose files, and start
 the DDOT Collector without the temporary file, for example with
 `docker compose -f docker-compose.yml -f docker-compose.ddot.yml up -d --remove-orphans ddot-collector`.
@@ -3453,8 +3457,10 @@ variables in the workload container instead of an `Instrumentation` custom resou
   framework then create a server span for each request, for example `net/http` and `gin-gonic/gin`, and the APM RED
   metrics count each request twice. Import only the integrations the application needs, next to
   `github.com/DataDog/dd-trace-go/v2/orchestrion` and `github.com/DataDog/dd-trace-go/v2/ddtrace/tracer`, such as
-  `github.com/DataDog/dd-trace-go/contrib/gin-gonic/gin/v2` and `github.com/DataDog/dd-trace-go/contrib/database/sql/v2`,
-  and check `orchestrion.tool.go` again after each `orchestrion pin`, which imports `all/v2` again, also with
+  `github.com/DataDog/dd-trace-go/contrib/gin-gonic/gin/v2` and `github.com/DataDog/dd-trace-go/contrib/database/sql/v2`.
+  Without `all/v2`, also import `github.com/DataDog/dd-trace-go/contrib/log/slog/v2` for the trace IDs in the `log/slog`
+  lines, and `github.com/DataDog/dd-trace-go/v2/profiler` for the Continuous Profiler, when the application uses them.
+  Check `orchestrion.tool.go` again after each `orchestrion pin`, which imports `all/v2` again, also with
   `-validate`. Removing the `net/http` import alone doesn't help while `all/v2` stays. Observed again with a Gin
   service of the AWS retail store sample application in Docker Compose, with `dd-trace-go` v2.12.0 (2026-12-16). The
   `gorm` integration reports the GORM spans under a separate `gorm.db` service, and the `database/sql` integration
@@ -4145,8 +4151,9 @@ the shared `Instrumentation` resource changes only when the user wants the featu
   `DD_METRICS_OTEL_ENABLED=true` and without `DD_RUNTIME_METRICS_ENABLED`, and without a Datadog Agent; without it, the
   same build sent none (2026-12-18). Check that `go.goroutine.count` arrives after the change.
   [dd-trace-go#6132](https://github.com/DataDog/dd-trace-go/issues/6132) tracks exporting the runtime metrics over OTLP
-  without it. Once it's fixed, remove the import and this item, and keep the version rule of the previous item. With
-  no Datadog Agent to receive DogStatsD, the import is the only delivery path: propose it, and report the runtime
+  without it. With Orchestrion's `net/http` integration, the SDK also traces its own metric exports, and sends a client
+  span `POST /v1/metrics` for each one. Once it's fixed, remove the import and this item, and keep the version rule of
+  the previous item. With no Datadog Agent to receive DogStatsD, the import is the only delivery path: propose it, and report the runtime
   metrics as `blocked` if the user declines (Compatibility below).
 - **Go: tell the transport by the metric name.** Over OTLP, the Go runtime metrics have the OpenTelemetry semantic
   convention names, such as `go.goroutine.count` and `go.memory.used`
@@ -4822,6 +4829,16 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   | DDOT SDK for Go | None: logs are only exported after the application sets up the OpenTelemetry logger provider | Keep `DD_LOGS_OTEL_ENABLED=true` |
   | Datadog SDK for Ruby, which has no DDOT SDK | None: not Ruby's `Logger` | Keep `DD_LOGS_OTEL_ENABLED=true` |
   | Datadog SDK for PHP, which has no DDOT SDK | Monolog, only when the application attaches the OpenTelemetry Monolog handler to a logger | Keep `DD_LOGS_OTEL_ENABLED=true`, unless that handler and a standard output handler are both attached |
+
+  **.NET, `AddJsonConsole`: export these logs over OTLP.** The lines of the JSON console formatter have their text in
+  `Message` and their trace ID inside `Scopes`. When a Datadog Agent tails them, they arrive in Datadog with an empty
+  message and no trace ID, also with `IncludeScopes` (observed on 2027-01-01 with the .NET tracer 3.61.1 on .NET 10).
+  Set `DD_LOGS_OTEL_ENABLED=true`, and make the Datadog Agent skip the same lines with a rule in the log annotation or
+  label of the container. Each record then arrived once, with its message and its trace ID:
+
+  ```json
+  [{"source": "csharp", "service": "<service>", "log_processing_rules": [{"type": "exclude_at_match", "name": "ilogger_sent_over_otlp", "pattern": "^\\{\"EventId\":"}]}]
+  ```
 
   For example, a Java application that logs with Log4j 2 to the standard output keeps tailing it, with
   `DD_LOGS_INJECTION=true`, and keeps `DD_LOGS_OTEL_ENABLED=true` for the logs it emits with the OpenTelemetry Logs
@@ -6507,8 +6524,9 @@ Verify all of the following:
 1. **Activation:** process arguments, startup logs, or SDK diagnostics prove that one intended loader, profiler,
    runtime agent such as a Java agent, or compiled integration is active. The startup configuration line,
    `DATADOG TRACER CONFIGURATION`, is on the standard output for Java, Node.js, and Go. The .NET tracer writes it to
-   `/var/log/datadog/dotnet/dotnet-tracer-managed-*.log`, and `ddtrace` doesn't log it by default: check its version
-   with `python -c 'import ddtrace; print(ddtrace.__version__)'`. `ddtrace-run --info` reports `Writing traces to` the
+   `/var/log/datadog/dotnet/dotnet-tracer-managed-*.log`. `ddtrace` 4.18.0 logged it by default in an application that
+   sets its root logger to `INFO`, and earlier versions didn't: when it's missing, check the version with
+   `python -c 'import ddtrace; print(ddtrace.__version__)'`. `ddtrace-run --info` reports `Writing traces to` the
    Datadog Agent URL, also when the DDOT SDK exports OTLP, observed with `ddtrace` 4.17.2. In the line, the OTLP export
    shows as `"OTEL_TRACES_EXPORTER":"otlp"` for Java, `"otlp_traces_export_enabled":true` for Node.js, observed with
    `dd-trace` 6.23.0, and `"_dd.sdk.otlp_export":"true"` for Go. Its `agent_url` on port 8126 is for the
