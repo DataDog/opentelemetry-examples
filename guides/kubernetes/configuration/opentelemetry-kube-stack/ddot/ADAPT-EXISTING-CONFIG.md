@@ -1249,13 +1249,14 @@ The volumes and variables come from [Docker Agent][dd-docker-agent] and
 [Docker Agent][dd-docker-agent]: without it, on cgroup v2, the Datadog Agent logs `Usage of cgroupv2 detected but the
 Agent does not seem to run in host cgroup namespace`, observed with `gcr.io/datadoghq/agent:7.86.0` (2026-12-16).
 When this Datadog Agent also receives OTLP (`DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT`), add `pid: host` to its
-service. With `/proc` mounted and without `pid: host`, the OTLP receiver doesn't start, and the Datadog Agent only logs
-`failed to register process metrics: process does not exist`
-([datadog-agent#32947](https://github.com/DataDog/datadog-agent/issues/32947)). Observed on 2027-01-01 with 7.80.0, 7.85.5,
-and 7.87.0. `pid: host` was tested with 7.85.5. It gives the container a view of the processes of the host: when a policy
-forbids it, send the OTLP to an OpenTelemetry Collector instead. Check `agent status` in the container: the `OTLP` section
-must show `Collector status: Running`. `Status: Enabled` only means that the receiver is configured. Remove `pid: host` when
-the issue is fixed, unless another feature needs it.
+service, as in the `docker run` command of [Docker Agent][dd-docker-agent]. With `/proc` mounted and without `pid: host`,
+the OTLP receiver doesn't start, and the Datadog Agent only logs `failed to register process metrics: process does not
+exist` ([datadog-agent#32947](https://github.com/DataDog/datadog-agent/issues/32947)). Observed on 2027-01-01 with 7.80.0,
+7.85.5, and 7.87.0. `pid: host` gives the container a view of the processes of the host. When a policy forbids it, set
+`HOST_PROC=/proc` in the Datadog Agent instead, another workaround that Datadog documents
+([OTLP ingest in the Datadog Agent][dd-otlp-ingest]), and check the host metrics: its effect on them isn't tested. Both
+start the receiver with 7.87.0. Check `agent status` in the container: the `OTLP` section must show
+`Collector status: Running`. `Status: Enabled` only means that the receiver is configured.
 To tag the container logs with the service identity, set the Docker labels of
 Unified Service Tagging on each service, `com.datadoghq.tags.service`, `com.datadoghq.tags.env`, and
 `com.datadoghq.tags.version`, from the same variables as `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`
