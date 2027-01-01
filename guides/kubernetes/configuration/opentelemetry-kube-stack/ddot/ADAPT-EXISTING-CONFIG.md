@@ -5942,7 +5942,10 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   traces and metrics and made no request to `/v1/logs`. Without it, the `ILogger` logs reached Datadog with their trace
   IDs.
   When the logs go over OTLP, remove the call, which is a change to the application code, and check that its console
-  output stays the same. Or keep it, and tail the standard output.
+  output stays the same. Or keep it, and tail the standard output. The DDOT SDK for .NET isn't affected. Remove this
+  workaround when
+  [opentelemetry-dotnet-instrumentation#5890](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/issues/5890)
+  is fixed in the version that you use.
 
 - **Requirement: send each log line once** ([S-10](#s-10-send-each-log-line-to-datadog-once)). The `daemon`
   OpenTelemetry Collector of both reference configurations, `values.yaml` and `upstream/values.yaml`, tails the logs of
