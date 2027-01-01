@@ -46,14 +46,14 @@ spec:
     resourceAttributes:
       deployment.environment.name: staging
   java:
-    image: datadog/dd-otel-autoinstrumentation-java:1.69.1-preview
+    image: datadog/dd-otel-autoinstrumentation-java:1.70.0-preview
   nodejs:
-    image: datadog/dd-otel-autoinstrumentation-js:6.30.0-preview
+    image: datadog/dd-otel-autoinstrumentation-js:6.32.0-preview
   python:
     env:
     - name: DD_LOGS_OTEL_ENABLED
       value: "false"
-    image: datadog/dd-otel-autoinstrumentation-python:4.17.2-preview
+    image: datadog/dd-otel-autoinstrumentation-python:4.18.0-preview
   dotnet:
     env:
     - name: CORECLR_PROFILER
@@ -64,5 +64,5 @@ spec:
       value: /otel-auto-instrumentation-dotnet
     - name: DD_LOGS_OTEL_ENABLED
       value: "false"
-    image: datadog/dd-otel-autoinstrumentation-dotnet:3.59.0-preview
+    image: datadog/dd-otel-autoinstrumentation-dotnet:3.61.1-preview
 
