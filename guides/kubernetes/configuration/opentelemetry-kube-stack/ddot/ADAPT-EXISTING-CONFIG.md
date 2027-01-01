@@ -1264,8 +1264,8 @@ With `/proc` mounted and without `pid: host`, the OTLP receiver doesn't start, a
 register process metrics: process does not exist`
 ([datadog-agent#32947](https://github.com/DataDog/datadog-agent/issues/32947)). Observed on 2027-01-01 with 7.80.0,
 7.85.5, and 7.87.0. `pid: host` gives the container a view of the processes of the host. When a policy forbids it, use
-another workaround that Datadog documents ([OTLP ingest in the Datadog Agent][dd-otlp-ingest]), and check the host
-metrics, because its effect on them isn't tested:
+another workaround that Datadog documents ([OTLP ingest in the Datadog Agent][dd-otlp-ingest]). With it, the Datadog
+Agent sees only the processes of its own container:
 
 ```yaml
 services:
@@ -1275,7 +1275,14 @@ services:
       DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT: 0.0.0.0:4318
 ```
 
-Both start the receiver with 7.87.0. Check `agent status` in the container: the `OTLP` section must show
+Both start the receiver with 7.87.0. With `HOST_PROC=/proc`, the system metrics (CPU, memory, load, disk, I/O, and
+network) and the container metrics keep the same series as with `pid: host`, but the process collection of the
+Datadog Agent returned 14 processes instead of 171. Don't use it when the user relies on the processes of the host in
+Datadog. Compared on 2027-01-01 with the checks of `gcr.io/datadoghq/agent:7.87.0`, in Docker on one Linux virtual
+machine. Keep the `/proc` mount: without it, the receiver starts, but the host network metrics and the processes are
+missing.
+
+Check `agent status` in the container: the `OTLP` section must show
 `Collector status: Running`. `Status: Enabled` only means that the receiver is configured. Remove `HOST_PROC` once the
 issue is fixed in the version that you use. Keep `pid: host`, which Datadog's `docker run` command includes.
 
