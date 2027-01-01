@@ -3654,6 +3654,30 @@ when enabling DDOT.
     ([compile-time instrumentation](https://opentelemetry.io/docs/zero-code/go/compile-time/));
   - without access to the build, eBPF instrumentation with
     [OBI](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation).
+- **Requirement: with `otelc`, set `host.name` in containerized workloads.** `otelc` v1.3.0 always detects the host, so
+  `host.name` is the name of the pod or container, and no setting turns this off
+  ([`newResource`](https://github.com/open-telemetry/opentelemetry-go-compile-contrib/blob/03c228f/pkg/runtime/setup.go#L134-L143)).
+  `OTEL_RESOURCE_ATTRIBUTES` takes precedence over the detected value. On Kubernetes, without the OpenTelemetry
+  Operator, add `host.name=$(OTEL_RESOURCE_ATTRIBUTES_NODE_NAME)` to the `OTEL_RESOURCE_ATTRIBUTES` of
+  [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator), which already defines this node name
+  variable. In Docker, Docker Compose, or Amazon ECS, set `host.name` to the name of the host that runs the containers.
+  Checked in the exported resource, not in Datadog (2026-12-31). OTEL-3575 tracks it. Once `otelc` can turn the detector
+  off, use that setting instead, as for the other languages in
+  [S-14](#s-14-configure-the-upstream-opentelemetry-sdks).
+- **Secrets in the command line:** `otelc` v1.3.0 also always sends the arguments of the process, in
+  `process.command_args`. Don't pass secrets as command-line arguments to these applications (OTEL-3575).
+- **Export errors with `otelc`:** they're hidden by default, because its runtime logs are off unless `OTEL_LOG_LEVEL` is
+  set ([configuration](https://github.com/open-telemetry/opentelemetry-go-compile-instrumentation/blob/main/docs/configuration.md)).
+  An application whose exports all fail prints nothing. Set `OTEL_LOG_LEVEL=error` to check the export. Errors then
+  appear as `OpenTelemetry SDK error` on the standard error. OTEL-3576 tracks documenting it upstream.
+- **Logs with `otelc`:** it sets up the `LoggerProvider`, but its `log/slog` instrumentation only adds the trace and span
+  IDs to the log lines, and doesn't export them
+  ([otelcslog](https://github.com/open-telemetry/opentelemetry-go-compile-contrib/blob/03c228f/instrumentation/log/slog/otelcslog/README.md)).
+  To export the `slog` logs over OTLP, add the handler of
+  [`otelslog`](https://pkg.go.dev/go.opentelemetry.io/contrib/bridges/otelslog) in the application code, next to the
+  existing handler when the application also needs its console output. Use the `otelslog` release that matches the
+  OpenTelemetry modules of `otelc`, v0.21.0 for `otelc` v1.3.0: a later one can upgrade the OpenTelemetry API without the
+  SDK. Send each log line once ([S-10](#s-10-send-each-log-line-to-datadog-once)).
 - **Conflicts:** don't use the `instrumentation.opentelemetry.io/inject-go` annotation. Its project,
   [opentelemetry-go-instrumentation](https://github.com/open-telemetry/opentelemetry-go-instrumentation), is
   archived and merged into OBI. The annotation needs the `enable-go-instrumentation` feature gate of the
@@ -5867,9 +5891,10 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   | Node.js | `OTEL_NODE_RESOURCE_DETECTORS=container,process,serviceinstance,env`: the default list has every detector, and this one drops `host` and `os`. `env` comes last, so that `OTEL_RESOURCE_ATTRIBUTES` takes precedence. The OpenTelemetry Operator's Node.js image starts `register.cjs` of `auto-instrumentations-node`, which reads this variable ([Dockerfile](https://github.com/open-telemetry/opentelemetry-operator/blob/v0.165.0/autoinstrumentation/nodejs/Dockerfile)) | [auto-instrumentations-node](https://github.com/open-telemetry/opentelemetry-js-contrib/blob/auto-instrumentations-node-v0.84.1/packages/auto-instrumentations-node/README.md) |
   | .NET | `OTEL_DOTNET_AUTO_HOST_RESOURCE_DETECTOR_ENABLED=false`: every resource detector is on by default, including `HOST` | [.NET configuration](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/blob/v1.20.0/docs/config.md) |
   | Python | None: the SDK only runs its `service_instance` and `otel` detectors by default, unless `OTEL_EXPERIMENTAL_RESOURCE_DETECTORS` adds `host` | [`_build_resource_detectors`](https://github.com/open-telemetry/opentelemetry-python/blob/v1.46.0/opentelemetry-sdk/src/opentelemetry/sdk/resources/__init__.py) |
-  | Go | In the application code: don't add `resource.WithHost()` or `resource.WithHostID()` to the resource of a containerized workload | [Go resources](https://opentelemetry.io/docs/languages/go/resources/) |
+  | Go | In the application code: don't add `resource.WithHost()` or `resource.WithHostID()` to the resource of a containerized workload. With `otelc`, which has no setting to turn its host detector off, set `host.name` in `OTEL_RESOURCE_ATTRIBUTES` ([O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go)) | [Go resources](https://opentelemetry.io/docs/languages/go/resources/) |
 
-  Check the resource of a span after the change: it has `k8s.node.name` and no `host.name` from the SDK.
+  Check the resource of a span after the change: it has `k8s.node.name` and no `host.name` from the SDK. With `otelc`,
+  `host.name` is the value you set, not the name of the pod or container.
 - **Runtime metrics:** Datadog maps the OpenTelemetry runtime metrics to its runtime metrics views by their names:
   don't rename them ([OpenTelemetry runtime metrics][dd-otel-runtime-metrics]). By language:
   - **Java:** the upstream OpenTelemetry Java agent 2.x exports the stable `jvm.*` metrics by default, such as `jvm.memory.used` and
