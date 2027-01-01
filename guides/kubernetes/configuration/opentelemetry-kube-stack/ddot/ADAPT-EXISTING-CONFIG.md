@@ -4276,10 +4276,14 @@ the shared `Instrumentation` resource changes only when the user wants the featu
   `DD_METRICS_OTEL_ENABLED=true` and without `DD_RUNTIME_METRICS_ENABLED`, and without a Datadog Agent; without it, the
   same build sent none (2026-12-18). Check that `go.goroutine.count` arrives after the change.
   [dd-trace-go#6132](https://github.com/DataDog/dd-trace-go/issues/6132) tracks exporting the runtime metrics over OTLP
-  without it. With Orchestrion's `net/http` integration, the SDK also traces its own metric exports, and sends a client
-  span `POST /v1/metrics` for each one. Once it's fixed, remove the import and this item, and keep the version rule of
+  without it. Once it's fixed, remove the import and this item, and keep the version rule of
   the previous item. With no Datadog Agent to receive DogStatsD, the import is the only delivery path: propose it, and report the runtime
   metrics as `blocked` if the user declines (Compatibility below).
+- **Go compiled with Orchestrion: extra spans for the exports.** With the `net/http` integration, the SDK also traces
+  its own OTLP exports of metrics and logs, over HTTP: one client span `POST` to `/v1/metrics` or `/v1/logs` for each
+  export. Its trace exports create none. Observed on 2027-01-01 with `dd-trace-go` v2.12.0 and Orchestrion v1.15.0.
+  Tell the user to expect them. Remove this item once
+  [orchestrion#998](https://github.com/DataDog/orchestrion/issues/998) is fixed in the version that you use.
 - **Go: tell the transport by the metric name.** Over OTLP, the Go runtime metrics have the OpenTelemetry semantic
   convention names, such as `go.goroutine.count` and `go.memory.used`
   ([`runtime_metrics.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/ddtrace/opentelemetry/metric/runtime_metrics.go)). Through DogStatsD, they have the
