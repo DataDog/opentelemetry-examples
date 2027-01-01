@@ -3707,7 +3707,7 @@ when enabling DDOT.
   - **Kubernetes, through an OpenTelemetry Collector:** without the OpenTelemetry Operator, add
     `host.name=$(OTEL_RESOURCE_ATTRIBUTES_NODE_NAME)` to the `OTEL_RESOURCE_ATTRIBUTES` of
     [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator), which already defines this
-    variable. The exported resource had this value (2026-12-31). The host that Datadog shows isn't checked.
+    variable. The exported OpenTelemetry resource had this value (2026-12-31). The host that Datadog shows isn't checked.
   - **Kubernetes, through a Datadog Agent:** use the exact name that `agent hostname` prints in the Datadog Agent's
     pod. On a non-cloud cluster, it's `<node name>-<cluster name>` when the Datadog Agent has a cluster name:
     `host.name=$(OTEL_RESOURCE_ATTRIBUTES_NODE_NAME)-$(OTEL_RESOURCE_ATTRIBUTES_K8S_CLUSTER_NAME)`. Tested on
@@ -3754,6 +3754,22 @@ when enabling DDOT.
   set ([configuration](https://github.com/open-telemetry/opentelemetry-go-compile-instrumentation/blob/main/docs/configuration.md)).
   An application whose exports all fail prints nothing. Set `OTEL_LOG_LEVEL=error` to check the export. Errors then
   appear as `OpenTelemetry SDK error` on the standard error. OTEL-3576 tracks documenting it upstream.
+
+  On Kubernetes, in the manifest of the workload, under `spec.template.spec.containers[].env`:
+
+  ```yaml
+  - name: OTEL_LOG_LEVEL
+    value: error
+  ```
+
+  In Docker Compose, in `compose.yaml`, under `services.<service>.environment`:
+
+  ```yaml
+  services:
+    pricing:
+      environment:
+        OTEL_LOG_LEVEL: error
+  ```
 - **Logs with `otelc`:** it sets up the `LoggerProvider`, but its `log/slog` instrumentation only adds the trace and span
   IDs to the log lines, and doesn't export them
   ([otelcslog](https://github.com/open-telemetry/opentelemetry-go-compile-contrib/blob/03c228f/instrumentation/log/slog/otelcslog/README.md)).
@@ -3854,7 +3870,15 @@ environment when the SDK is installed and configured manually.
   `import opentelemetry.metrics` to the entry module, before the application emits logs, then check that
   `cpython.gc.collections` arrives. Observed on 2027-01-01 with `ddtrace` 4.18.0, Flask, and the DDOT Collector: the
   same image sent the `cpython.*` and `process.*` runtime metrics with the import, and none without it. OTEL-3485
-  tracks this limitation; remove the import once the selected SDK initializes the providers without it.
+  tracks this limitation; remove the import once the selected SDK initializes the providers without it. At the top of the
+  entry module, such as `app.py`:
+
+  ```python
+  # Starts the OpenTelemetry logs and metrics of ddtrace 4.17.2 to 4.18.0
+  import opentelemetry.metrics
+  ```
+
+  When the module also has `import ddtrace.auto`, keep that line first.
 - **Python: also turn off the client-side stats of `ddtrace` when a Datadog Agent is reachable.** With
   `OTEL_TRACES_SPAN_METRICS_ENABLED=false`, `ddtrace` 4.18.0 still sends its own APM RED metrics to the Datadog Agent,
   under the Datadog APM operation names of the Datadog SDK: `trace.flask.request.hits` and `trace.postgres.query.hits`
@@ -6115,8 +6139,8 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   | Python | None: the SDK only runs its `service_instance` and `otel` detectors by default, unless `OTEL_EXPERIMENTAL_RESOURCE_DETECTORS` adds `host` | [`_build_resource_detectors`](https://github.com/open-telemetry/opentelemetry-python/blob/v1.46.0/opentelemetry-sdk/src/opentelemetry/sdk/resources/__init__.py) |
   | Go | In the application code: don't add `resource.WithHost()` or `resource.WithHostID()` to the resource of a containerized workload. With `otelc`, which has no setting to turn its host detector off, set `host.name` in `OTEL_RESOURCE_ATTRIBUTES` ([O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go)) | [Go resources](https://opentelemetry.io/docs/languages/go/resources/) |
 
-  Check the resource of a span after the change: it has no `host.name` from the SDK and, on Kubernetes through an
-  OpenTelemetry Collector, it has `k8s.node.name`. With `otelc`,
+  Check the OpenTelemetry resource of a span after the change: it has no `host.name` from the SDK and, on Kubernetes
+  through an OpenTelemetry Collector, it has `k8s.node.name`. With `otelc`,
   `host.name` matches the value that you set in `OTEL_RESOURCE_ATTRIBUTES`.
 - **Runtime metrics:** Datadog maps the OpenTelemetry runtime metrics to its runtime metrics views by their names:
   don't rename them ([OpenTelemetry runtime metrics][dd-otel-runtime-metrics]). By language:
