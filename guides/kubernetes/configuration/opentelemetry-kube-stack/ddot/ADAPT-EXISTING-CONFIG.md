@@ -50,7 +50,7 @@ Choose the path from what already runs in the environment:
 
 ### Choose DDOT or upstream OpenTelemetry for each component
 
-Datadog recommends DDOT: the DDOT Collector is in Public Preview, and DDOT SDKs are in Preview
+Datadog recommends DDOT: the DDOT Collector is generally available on Kubernetes, and DDOT SDKs are in Preview
 ([DDOT Collector][dd-ddot-collector], [DDOT SDKs][dd-ddot-sdks]). Each DDOT component replaces its upstream
 equivalent, and works with the upstream equivalents of the others: DDOT SDKs work with an upstream OpenTelemetry
 Collector, and upstream OpenTelemetry SDKs work with the DDOT Collector. Choose each component separately,
@@ -148,7 +148,8 @@ answer's consequence. Answer the questions that the repository and the cluster a
 
 Also tell the user these differences, which no question above covers:
 
-- **Maturity:** the DDOT Collector is in Public Preview, and DDOT SDKs are in Preview. Switching between the DDOT
+- **Maturity:** the DDOT Collector is generally available on Kubernetes only: it isn't generally available in other
+  container environments, such as Docker Compose or Amazon ECS. DDOT SDKs are in Preview. Switching between the DDOT
   Collector and an upstream OpenTelemetry Collector changes the image and replaces the export with
   [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
   [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling), or back
@@ -303,7 +304,8 @@ npx skills add https://github.com/datadog-labs/agent-skills --skill dd-apm --ful
 ```
 
 Statuses to give when recommending DDOT components: the [DDOT SDKs][dd-ddot-sdks] are in Preview, the
-[DDOT Collector][dd-ddot-collector], which runs without the Datadog Agent, is in Public Preview, the
+[DDOT Collector][dd-ddot-collector], which runs without the Datadog Agent, is generally available on Kubernetes
+only (it isn't generally available in other container environments, such as Docker Compose or Amazon ECS), the
 [Agent's Collector][dd-agents-collector] (the DDOT Collector bundled in the Datadog Agent) is generally available, and
 the [DDOT Full-Host Profiler][dd-full-host-profiler], which [`INSTALL.md`](INSTALL.md) can install, is in Limited
 Availability. Update this paragraph when a status changes.
@@ -644,8 +646,9 @@ when the request doesn't say
 ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)):
 
 1. **The DDOT Collector, deployed as a service of the environment,** for example a Docker Compose service, or an Amazon
-   ECS task or sidecar container. When the user or a policy chooses upstream, or when the DDOT Collector can't be
-   used, an upstream OpenTelemetry Collector, such as OpenTelemetry Collector Contrib or an [OCB][otel-ocb] build, is
+   ECS task or sidecar container. The DDOT Collector is generally available on Kubernetes only: tell the user that it
+   isn't generally available in these environments when you recommend it. When the user or a policy chooses upstream,
+   or when the DDOT Collector can't be used, an upstream OpenTelemetry Collector, such as OpenTelemetry Collector Contrib or an [OCB][otel-ocb] build, is
    the solution. It exports with
    [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and
    [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling), which this guide covers
@@ -2799,7 +2802,7 @@ outside Kubernetes: see
      kubectl rollout status deployment/<helm-release-name>-cluster-collector --namespace <namespace>
      ```
 
-  The DDOT Collector is in Public Preview. Moving back to an upstream OpenTelemetry Collector reverts steps 1 and 2,
+  Moving back to an upstream OpenTelemetry Collector reverts steps 1 and 2,
   and replaces the Datadog exporter and the Datadog connector with [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter) and [C-16](#c-16-compute-apm-red-metrics-with-the-span-metrics-connector-before-any-sampling), in the same change. The
   Datadog exporter and the Datadog connector are also components of OpenTelemetry Collector Contrib, so they keep
   working there until the user approves that replacement (conflicts of C-15).
