@@ -850,7 +850,7 @@ instrumentation:
     - baggage
   dotnet:
     # image: otel/autoinstrumentation-dotnet:1.20.0
-    image: datadog/dd-otel-autoinstrumentation-dotnet:3.59.0-preview
+    image: datadog/dd-otel-autoinstrumentation-dotnet:3.61.1-preview
     # Unlike the other languages, .NET needs more setup to instrument an application:
     # - The CORECLR_PROFILER_PATH env variable must be set (matching other languages)
     # - The .NET Tracer's DD_DOTNET_TRACER_HOME env variable must be set
@@ -873,15 +873,15 @@ instrumentation:
         value: "false"
   java:
     # image: otel/autoinstrumentation-java:2.34.0
-    image: datadog/dd-otel-autoinstrumentation-java:1.69.1-preview
+    image: datadog/dd-otel-autoinstrumentation-java:1.70.0-preview
   nodejs:
     # image: otel/autoinstrumentation-nodejs:0.84.1
     # 6.28.0 or later keeps the log injection (DD_LOGS_INJECTION) on with DD_LOGS_OTEL_ENABLED=true:
     # https://github.com/DataDog/dd-trace-js/pull/11714
-    image: datadog/dd-otel-autoinstrumentation-js:6.30.0-preview
+    image: datadog/dd-otel-autoinstrumentation-js:6.32.0-preview
   python:
     # image: otel/autoinstrumentation-python:0.67b1
-    image: datadog/dd-otel-autoinstrumentation-python:4.17.2-preview
+    image: datadog/dd-otel-autoinstrumentation-python:4.18.0-preview
     env:
       # Logs are collected from the standard output: with DD_LOGS_OTEL_ENABLED=true, the DDOT SDK for Python would also
       # export the logging module's logs over OTLP, and they would reach Datadog twice.
