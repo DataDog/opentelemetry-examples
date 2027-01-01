@@ -284,6 +284,7 @@ rules to the DDOT components:
 | S-10 | Every choice | Apply its requirements. [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) lists the logs that each upstream OpenTelemetry SDK exports. |
 | S-11 | Workloads on upstream OpenTelemetry SDKs | Skip. Keep the `tags.datadoghq.com/*` labels while a Datadog Agent collects the workload's logs or metrics ([S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)). |
 | S-13 | Workloads on upstream OpenTelemetry SDKs | Skip. [S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks) migrates in the other direction. |
+| S-16, S-17 | Every choice | Apply S-16 to the workloads that export straight to Datadog, on Kubernetes and outside it, and S-17 whenever you check an export. |
 | A-01 | An upstream OpenTelemetry Collector, with a Datadog Agent that workloads need | Keep `orchestratorExplorer` in the Datadog Agent: its equivalent in the OpenTelemetry Collectors needs the Datadog exporter. Apply the rest of A-01. |
 | A-01 to A-06 | A Datadog Agent that no workload needs | Apply: the Datadog Agent stays, recommended, with the features that the OpenTelemetry Collectors already collect turned off ([Datadog Agent when no workload needs it](#choose-ddot-or-upstream-opentelemetry-for-each-component)). In A-01, `orchestratorExplorer` and `eventCollection` have no equivalent with the export over OTLP: the equivalent of `orchestratorExplorer` needs the Datadog exporter. Keep them. When the user or a policy excludes the Datadog Agent, tell the user that the Orchestrator Explorer and the Kubernetes events stop when it goes. |
 | [Known gaps](#known-gaps), [Verify and report](#verify-and-report) | Every choice | Apply, with the upstream entries for the upstream choices. |
@@ -666,6 +667,10 @@ when the request doesn't say
 3. **OTLP ingest in the Datadog Agent,** when the bundled DDOT Collector isn't an option
    ([OTLP ingest in the Datadog Agent][dd-otlp-ingest-setup]).
 
+When neither an OpenTelemetry Collector nor a Datadog Agent can run, or when the user prefers it for a trial, the SDKs
+export straight to Datadog, with the API key in each service
+([S-16](#s-16-send-otlp-from-the-sdks-straight-to-datadog)).
+
 The reasons are the same as on Kubernetes: the OpenTelemetry Collector stays interchangeable between the DDOT
 Collector and an upstream OpenTelemetry Collector, and keeps the same receivers and processors. Only the image and the
 export change ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)).
@@ -687,8 +692,10 @@ export change ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kub
   `environment` of a Docker Compose service or the `environment` of an Amazon ECS container definition:
   [S-01](#s-01-enable-the-ddot-sdks) to [S-07](#s-07-enable-runtime-metrics-where-supported),
   [S-09](#s-09-configure-a-java-agent-bundled-in-the-container-image),
-  [S-10](#s-10-send-each-log-line-to-datadog-once), and
-  [S-13](#s-13-migrate-workloads-from-the-datadog-sdks);
+  [S-10](#s-10-send-each-log-line-to-datadog-once),
+  [S-13](#s-13-migrate-workloads-from-the-datadog-sdks),
+  [S-16](#s-16-send-otlp-from-the-sdks-straight-to-datadog) without an OpenTelemetry Collector, and
+  [S-17](#s-17-see-the-export-errors-of-the-sdks);
 - the compile-time instrumentation of Go, [O-06](#o-06-instrument-go-applications-at-compile-time), which doesn't need
   the OpenTelemetry Operator. For
   [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) and
@@ -945,6 +952,10 @@ OpenTelemetry Collector:
 ```text
 OTEL_EXPORTER_OTLP_ENDPOINT=http://<COLLECTOR_HOST>:4318
 ```
+
+Without an OpenTelemetry Collector or a Datadog Agent, the SDK exports straight to Datadog, with another endpoint and a
+header that holds the API key: apply
+[S-16](#s-16-send-otlp-from-the-sdks-straight-to-datadog).
 
 **Advanced configuration:** use a signal-specific endpoint only when that signal has a different destination.
 Signal-specific endpoints override the shared endpoint. For OTLP/HTTP, include the signal path, such as `/v1/traces`,
@@ -3007,7 +3018,8 @@ outside Kubernetes: see
 - **Target:** an upstream OpenTelemetry Collector
   ([Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component)).
   It replaces [C-01](#c-01-export-to-datadog-with-the-datadog-exporter). The DDOT Collector exports with the
-  Datadog exporter of C-01.
+  Datadog exporter of C-01. SDKs that export to the same intake without an OpenTelemetry Collector follow
+  [S-16](#s-16-send-otlp-from-the-sdks-straight-to-datadog).
 - **Recommendation:** with an upstream OpenTelemetry Collector, export to Datadog's OTLP intake with the
   `otlp_http` exporter. Datadog recommends it for the OpenTelemetry Collectors that you manage yourself
   ([Datadog OpenTelemetry Collector setup][dd-collector-setup]). On the `app.ddog-gov.com` and `us2.ddog-gov.com`
@@ -3766,7 +3778,8 @@ when enabling DDOT.
 - **Export errors with `otelc`:** they're hidden by default, because its runtime logs are off unless `OTEL_LOG_LEVEL` is
   set ([configuration](https://github.com/open-telemetry/opentelemetry-go-compile-instrumentation/blob/main/docs/configuration.md)).
   An application whose exports all fail prints nothing. Set `OTEL_LOG_LEVEL=error` to check the export. Errors then
-  appear as `OpenTelemetry SDK error` on the standard error. OTEL-3576 tracks documenting it upstream.
+  appear as `OpenTelemetry SDK error` on the standard error. OTEL-3576 tracks documenting it upstream. For the other
+  SDKs, see [S-17](#s-17-see-the-export-errors-of-the-sdks).
 
   On Kubernetes, in the manifest of the workload, under `spec.template.spec.containers[].env`:
 
@@ -6425,6 +6438,228 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   and `env`, a `version`, the expected Datadog APM operation names, connected traces with the workloads it calls and the ones that
   call it, and its logs once, linked to their traces.
 
+### S-16: Send OTLP from the SDKs straight to Datadog
+
+- **Target:** the workloads whose SDK, DDOT or upstream, exports to Datadog's OTLP intake with neither an OpenTelemetry
+  Collector nor a Datadog Agent in between. It applies on Kubernetes and outside it. An OpenTelemetry Collector that
+  exports to the same intake follows [C-15](#c-15-export-to-datadogs-otlp-intake-with-the-otlp-http-exporter).
+- **Recommendation: in production, send through an OpenTelemetry Collector or a Datadog Agent.** They add the host and
+  Kubernetes attributes, process the signals, sample in one place, and hold the API key for every workload
+  ([OTLP intake][dd-otlp-intake]). Export straight to Datadog when neither can run, such as in a serverless
+  environment, for a trial or a first setup, or when the user prefers it. Moving to an OpenTelemetry Collector later
+  changes the endpoint and removes the header.
+- **Sites without an OTLP intake:** on `ddog-gov.com` and `us2.ddog-gov.com`, this rule can't apply. Send through an
+  OpenTelemetry Collector with the Datadog exporter and the Datadog connector
+  ([C-01](#c-01-export-to-datadog-with-the-datadog-exporter),
+  [C-02](#c-02-compute-apm-red-metrics-with-the-datadog-connector-before-any-sampling)), or through a Datadog Agent.
+- **Serverless and managed platforms:** some have their own endpoint and settings. Check
+  [OTLP intake for serverless](https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest/serverless/) and
+  [managed platforms](https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest/managed_platforms/) first.
+- **Requirement:** in the environment of each workload, set the endpoint, the protocol, and one header string:
+
+  ```text
+  OTEL_EXPORTER_OTLP_ENDPOINT=https://otlp.<DD_SITE>
+  OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+  OTEL_EXPORTER_OTLP_HEADERS=dd-api-key=<API key>,compute_stats=true
+  OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=delta
+  ```
+
+  - `<DD_SITE>` is the [Datadog site](https://docs.datadoghq.com/getting_started/site/) of the API key:
+    `datadoghq.com`, `us3.datadoghq.com`, `us5.datadoghq.com`, `datadoghq.eu`, `ap1.datadoghq.com`,
+    `ap2.datadoghq.com`, or `uk1.datadoghq.com`.
+  - The SDK appends `/v1/traces`, `/v1/metrics`, and `/v1/logs` to the endpoint.
+  - The traces intake accepts `http/protobuf` and `http/json`, and no gRPC ([OTLP traces
+    intake][dd-otlp-intake-traces]). Some SDKs default to `grpc` ([S-03](#s-03-use-a-compatible-otlp-transport)).
+  - `compute_stats=true` makes the traces intake compute the APM RED metrics, which it doesn't do by default
+    ([OTLP traces intake][dd-otlp-intake-traces]). The metrics and logs intakes ignore it, so one header string serves
+    the three signals. Use the variables of one signal, such as `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, only when the
+    signals go to different destinations.
+  - The metrics intake drops cumulative counters and histograms, and still answers with a success
+    ([OTLP metrics intake][dd-otlp-intake-metrics], [S-04](#s-04-export-delta-metrics)).
+  - Never pass a Datadog application key to a workload: it can read and change the data of the
+    organization, and the export doesn't need it.
+- **Requirement: compute the RED metrics once.** Set `compute_stats=true` only on this path. Remove the whole header
+  when the endpoint becomes an OpenTelemetry Collector or a Datadog Agent, which compute the RED metrics themselves. A
+  DDOT SDK also needs `OTEL_TRACES_SPAN_METRICS_ENABLED=false` ([S-01](#s-01-enable-the-ddot-sdks)). Otherwise, the
+  requests are counted twice.
+- **Requirement: keep the API key out of the files of the repository.** The SDK replaces no variable inside
+  `OTEL_EXPORTER_OTLP_HEADERS`, so the deployment must give it the complete string:
+
+  **Kubernetes,** under `spec.template.spec.containers[].env` of the workload. Kubernetes replaces `$(NAME)` with a
+  variable that the same list defines earlier. It leaves `${NAME}` as it is, and it replaces nothing in a ConfigMap. The
+  variable isn't named `DD_API_KEY`, because the DDOT SDKs read that name:
+
+  ```yaml
+  - name: OTLP_DD_API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: datadog-secret
+        key: api-key
+  - name: OTEL_EXPORTER_OTLP_HEADERS # after OTLP_DD_API_KEY
+    value: dd-api-key=$(OTLP_DD_API_KEY),compute_stats=true
+  - name: OTEL_EXPORTER_OTLP_ENDPOINT
+    value: https://otlp.<DD_SITE>
+  ```
+
+  Put these entries in place of the endpoint of
+  [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator), and keep its other variables. The
+  Secret must be in the namespace of the workload. Check it with `kubectl get secret datadog-secret -n <namespace>`.
+  When it's missing, give the user this command, which keeps the key out of the list of processes:
+
+  ```sh
+  printf '%s' "$DD_API_KEY" \
+    | kubectl create secret generic datadog-secret -n <namespace> --from-file=api-key=/dev/stdin
+  ```
+
+  **Docker Compose,** in `compose.yaml`. Docker Compose reads `DD_API_KEY` and `DD_SITE` from the shell, or from the
+  `.env` file next to `compose.yaml`, which Git must ignore:
+
+  ```yaml
+  services:
+    checkout:
+      environment:
+        OTEL_EXPORTER_OTLP_ENDPOINT: https://otlp.${DD_SITE:-datadoghq.com}
+        OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+        OTEL_EXPORTER_OTLP_HEADERS: dd-api-key=${DD_API_KEY:-},compute_stats=true
+        OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE: delta
+  ```
+
+  Don't add `env_file: .env` to the service when that file also holds an application key. Without a key, the application
+  starts, and the intake answers 403.
+
+  **systemd,** in the unit of the service. systemd replaces no variable in `Environment=`, so load the header from a
+  file that only root reads. The `-` lets the service start when the file is missing:
+
+  ```ini
+  [Service]
+  Environment=OTEL_EXPORTER_OTLP_ENDPOINT=https://otlp.<DD_SITE>
+  Environment=OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+  Environment=OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=delta
+  EnvironmentFile=-/etc/<service>/otel-headers.env
+  ```
+
+  Give the user the command that writes this file without printing the key:
+
+  ```sh
+  sudo install -d -m 0755 /etc/<service>
+  printf 'OTEL_EXPORTER_OTLP_HEADERS=dd-api-key=%s,compute_stats=true\n' "$DD_API_KEY" \
+    | sudo install -m 0600 /dev/stdin /etc/<service>/otel-headers.env
+  ```
+
+  **`docker run`:** write the same line to a file that Git ignores, and pass it with
+  `docker run --env-file otel-headers.env <image>`. An `ENV` instruction of a Dockerfile can't hold the header: Docker
+  replaces `${DD_API_KEY}` when it builds the image, with an empty value or with a key that stays in the image.
+
+  **Amazon ECS:** store the whole header string in the secret store, and map it with `secrets` in the container
+  definition
+  ([Amazon ECS secrets](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/specifying-sensitive-data.html)).
+- **Host:** nothing adds the host to the telemetry on this path, and Datadog documents no fallback hostname
+  ([Known gaps](#known-gaps)).
+  - **Kubernetes:** set `k8s.node.name`, from `spec.nodeName`, as
+    [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) does ([hostname tagging over
+    OTLP][dd-otlp-hostname-tagging]).
+  - **Docker and Docker Compose:** the telemetry has no host by default. When Datadog already shows the machine as a
+    host, add `host.name=<that name>` to `OTEL_RESOURCE_ATTRIBUTES`. Otherwise leave it out, and report it.
+  - **systemd:** add `host.name=%H` to `OTEL_RESOURCE_ATTRIBUTES` in the unit. systemd replaces `%H` with the host name.
+  - In containers, turn off the host detectors of the upstream OpenTelemetry SDKs
+    ([S-14](#s-14-configure-the-upstream-opentelemetry-sdks)).
+- **Logs:** on this path, nothing collects the standard output unless another collector of the host or the Kubernetes
+  cluster does. Check for one first, and send each line once ([S-10](#s-10-send-each-log-line-to-datadog-once)).
+  - **DDOT SDKs:** set `DD_LOGS_OTEL_ENABLED=true`. The DDOT SDKs for Java, Node.js, and Go don't export the logs of the
+    logging libraries, so these logs don't reach Datadog on this path. Tell the user before the change.
+  - **Upstream OpenTelemetry SDKs:** set `OTEL_LOGS_EXPORTER=otlp`. S-14 lists the logs that each SDK exports.
+- **Size of the requests:** the intake answers 413 above 15 MiB for traces, and above 5.1 MiB for metrics and for logs,
+  uncompressed ([OTLP intake][dd-otlp-intake]). Lower `OTEL_BSP_MAX_EXPORT_BATCH_SIZE` for traces, or
+  `OTEL_BLRP_MAX_EXPORT_BATCH_SIZE` for logs ([SDK environment variables][otel-sdk-env-vars]).
+- **Metric tags:** Datadog already maps `service.name`, `deployment.environment.name`, and `service.version` to tags. To
+  turn the other resource attributes into tags too, append `dd-otel-metric-config`, with its JSON value URL-encoded, to
+  the header string: `,dd-otel-metric-config=%7B%22resource_attributes_as_tags%22%3Atrue%7D`
+  ([OTLP metrics intake][dd-otlp-intake-metrics]). It can raise the number of custom metrics sharply: add it only when
+  the user asks.
+- **Sampling:** no OpenTelemetry Collector can sample after the RED metrics are computed. Lowering the volume in the
+  SDK, for example with `DD_TRACE_SAMPLE_RATE` in a DDOT SDK, isn't tested with `compute_stats=true`: compare the RED
+  metrics with a known number of requests first.
+- **Tested** by 2027-01-01, in Docker and Docker Compose, without a Datadog Agent. The traces, the RED metrics, and the
+  metrics reached Datadog:
+  - DDOT SDKs: `dd-java-agent` 1.70.0, `dd-trace` 6.31.0 and 6.32.0, `ddtrace` 4.17.3, the .NET tracer 3.60.0, and
+    `dd-trace-go` v2.12.0 with Orchestrion v1.15.0. With the DDOT SDKs for Node.js and Go, no logs and no host arrived.
+  - Upstream OpenTelemetry SDKs: the upstream OpenTelemetry Java agent, `opentelemetry-distro` 0.67b2 for Python, and
+    the .NET automatic instrumentation 1.21.0. For each service, 20 requests gave 20 hits, and its logs arrived once,
+    linked to their traces, without a host.
+  - On Kubernetes, only the header was checked, on k3s: `$(OTLP_DD_API_KEY)` is replaced when the variable comes earlier
+    in the list. The systemd unit isn't tested.
+- **Verify:** turn on the export errors first ([S-17](#s-17-see-the-export-errors-of-the-sdks)): a refused export is
+  silent in several SDKs. Then find each signal in Datadog ([Verify and report](#verify-and-report)).
+
+### S-17: See the export errors of the SDKs
+
+- **Target:** every workload, with a DDOT SDK or an upstream OpenTelemetry SDK, whatever the destination.
+- **Requirement: before you read "no error" as a success, turn on the export errors.** Several SDKs print nothing when
+  every export fails. Set the variable of this table for the time of the check, then remove it:
+
+  | SDK | To see the errors | What a refused export (403) prints |
+  |---|---|---|
+  | DDOT SDK for Java, `dd-java-agent` 1.70.0 | Nothing to set, on the standard error. It prints one warning, then none for 5 minutes, whatever the signal ([`OtlpHttpSender`](https://github.com/DataDog/dd-trace-java/blob/v1.70.0/dd-trace-core/src/main/java/datadog/trace/core/otlp/common/OtlpHttpSender.java)): read the log from the start | `OTLP export to …/v1/traces failed with status 403: Forbidden (Will not log warnings for 5 minutes)` |
+  | DDOT SDK for Node.js, `dd-trace` 6.32.0 | `OTEL_LOG_LEVEL=debug`, for failed connections only | Nothing, even with `DD_TRACE_DEBUG=true` ([dd-trace-js#11973](https://github.com/DataDog/dd-trace-js/issues/11973), OTEL-3577) |
+  | DDOT SDK for Python, `ddtrace` 4.18.0 | A logging handler in the application, such as `logging.basicConfig()`. Without it, only the trace errors print | `failed to send, dropping 1 traces to intake at …/v1/traces: Error code: 403 Forbidden`, and `Failed to export metrics batch code: 403, reason: Forbidden` |
+  | DDOT SDK for .NET 3.61.1 | Read `/var/log/datadog/dotnet/dotnet-tracer-managed-*.log`. The standard output shows nothing | `Failed to submit traces with status code 403 and message: Forbidden`, and `Metrics export failed`. No message named the logs, and the test didn't check that the SDK sent any |
+  | DDOT SDK for Go, `dd-trace-go` v2.12.0 | `DD_LOGGING_RATE=0`. Otherwise, it groups the errors, and prints the first one after a minute ([`log.go`](https://github.com/DataDog/dd-trace-go/blob/v2.12.0/internal/log/log.go)) | `OTLP: lost 2 spans: HTTP 403: Forbidden`, and `failed to upload metrics: … 403 Forbidden` |
+  | Upstream OpenTelemetry Java agent | Nothing to set. Standard error | `Failed to export 1 spans. Server responded with HTTP status code 403` |
+  | Upstream OpenTelemetry SDK for Node.js | `OTEL_LOG_LEVEL=info`. Without it, nothing ([opentelemetry-js#7541](https://github.com/open-telemetry/opentelemetry-js/issues/7541), OTEL-3578) | `OTLPExporterError: Forbidden`, without the code |
+  | Upstream OpenTelemetry SDK for Python | A logging handler in the application, such as `logging.basicConfig()` | `Failed to export spans batch code: 403, reason: Forbidden` |
+  | Upstream OpenTelemetry .NET automatic instrumentation 1.21.0 | `OTEL_DOTNET_AUTO_LOGGER=console`, or read `/var/log/opentelemetry/dotnet/otel-dotnet-auto-*-Managed-*.log` ([configuration](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/blob/v1.21.0/docs/config.md)). The standard output shows nothing by default | `HTTP request to …/v1/traces failed. Response: Forbidden.`, for each signal. A success prints `Export succeeded for …/v1/traces` |
+  | Upstream OpenTelemetry SDK for Go, started in code | Nothing to set. Standard error | `traces export: failed to send to …: 403 Forbidden` |
+  | Go compiled with `otelc` v1.3.0 | `OTEL_LOG_LEVEL=error` ([O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go)) | `OpenTelemetry SDK error` |
+
+  The messages were observed on 2027-01-01 against a local receiver that answers 403. Once the issues of a row are
+  closed in the version that you use, check that row again and update it.
+
+  On Kubernetes, in the manifest of the workload, under `spec.template.spec.containers[].env`, for example for Go with
+  the DDOT SDK:
+
+  ```yaml
+  - name: DD_LOGGING_RATE
+    value: "0"
+  ```
+
+  In Docker Compose, in a temporary `compose.override.yaml`:
+
+  ```yaml
+  services:
+    pricing:
+      environment:
+        DD_LOGGING_RATE: "0"
+  ```
+- **Requirement: wait 40 seconds after the test requests.** The SDKs retry a failed connection for about 30 seconds
+  before they report it. Then search the logs of the container, for example:
+
+  ```sh
+  docker compose logs <service> \
+    | grep -iE 'export|otlp|v1/(traces|metrics|logs)' \
+    | grep -iE 'fail|error|forbidden|refused|time(d )?out'
+  ```
+
+- **Read the error:**
+
+  | Symptom | Cause | Fix |
+  |---|---|---|
+  | 403 or `Forbidden`, on every signal | The API key and the endpoint belong to different Datadog sites, or the key is empty, or the header holds the name of the variable instead of the key | Match the site and the key, and check how the header is built ([S-16](#s-16-send-otlp-from-the-sdks-straight-to-datadog)) |
+  | 413 | The request is larger than the intake accepts | Smaller batches ([S-16](#s-16-send-otlp-from-the-sdks-straight-to-datadog)) |
+  | No error, and counters and histograms are missing in Datadog | Cumulative temporality: the intake answers with a success, then drops them | [S-04](#s-04-export-delta-metrics) |
+  | `gRPC status code 13`, an HTTP/2 error, or a connection reset | gRPC sent to an HTTP endpoint | [S-03](#s-03-use-a-compatible-otlp-transport) |
+  | Connection refused to an OpenTelemetry Collector or a Datadog Agent | The OTLP receiver is off, or listens on an address that the workload can't reach | [C-09](#c-09-receive-otlp-over-both-grpc-and-http), [S-12](#s-12-send-otlp-to-the-datadog-agent-instead-of-standalone-opentelemetry-collectors) |
+  | Connection refused to `localhost:8126`, with a DDOT SDK | No Datadog Agent: this isn't an OTLP export error | None ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)) |
+
+- **No error isn't yet a proof:**
+  - A signal that the SDK never sends gives no error either. Look for a proof of each signal, such as one
+    `Export succeeded for` line for each of `traces`, `metrics`, and `logs` with the upstream OpenTelemetry .NET automatic
+    instrumentation, the `debug` exporter of an OpenTelemetry Collector, or the data in Datadog ([Verify and
+    report](#verify-and-report)).
+  - With the DDOT SDK for Node.js, the output can't show a refused export: check what the OpenTelemetry Collector
+    receives, or Datadog. When neither is possible, report the export as `untested`.
+  - When an SDK for Python also exports its logs, it exports its own error messages too, so the errors continue while
+    the endpoint fails.
+
 ## Datadog Agent and Datadog Operator rules
 
 These rules use the Datadog Operator's `DatadogAgent` custom resource (`datadoghq.com/v2alpha1`), as in
@@ -6786,7 +7021,9 @@ Verify all of the following:
    precedence. Redact headers and credentials from retained evidence. For example, `.status.clusterAgent.generatedToken`
    of the `DatadogAgent` holds the token of the Datadog Cluster Agent: leave out `status` from saved manifests.
 3. **OpenTelemetry Collector receipt:** OpenTelemetry Collector telemetry and temporary debug output show the unique test data for every enabled
-   signal. A healthy receiver without the test record is insufficient. For the temporary debug output:
+   signal. A healthy receiver without the test record is insufficient. When nothing arrives, or when the SDKs export
+   straight to Datadog, turn on the export errors of the SDKs:
+   [S-17](#s-17-see-the-export-errors-of-the-sdks). For the temporary debug output:
    - Add a `debug` exporter with `verbosity: detailed` to the traces and metrics pipelines of the `daemon`
      OpenTelemetry Collector, and read its pod logs with `kubectl logs`.
    - First, exclude the `daemon` OpenTelemetry Collector's own log files from its `file_log` receiver, with
@@ -6959,6 +7196,7 @@ does not appear.
 [dd-datadog-exporter]: https://docs.datadoghq.com/opentelemetry/setup/collector_exporter/datadog_exporter/
 [dd-span-metrics-connector]: https://docs.datadoghq.com/opentelemetry/setup/collector_exporter/#span-metrics-connector
 [dd-otlp-intake]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest/
+[dd-otlp-intake-traces]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest/traces/
 [dd-otlp-intake-metrics]: https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest/metrics/
 [dd-otlp-hostname-tagging]: https://docs.datadoghq.com/opentelemetry/config/hostname_tagging/#opentelemetry-collector-exporting-to-datadog-over-otlp
 [dd-ingestion-mechanisms]: https://docs.datadoghq.com/tracing/trace_pipeline/ingestion_mechanisms/
