@@ -1045,7 +1045,7 @@ its container ([Remove instrumentation for specific services][dd-ssi-docker]). O
   variable instead. When a Datadog Agent runs next to it, set `DD_HOSTNAME` to the hostname of the Datadog Agent, so
   that the traces and the metrics that the DDOT Collector exports have the same host as the host and container
   metrics of the Datadog Agent. In containers, the DDOT SDKs don't set `host.name` in their OTLP resource
-  attributes, so the DDOT Collector's hostname applies. Observed with `datadog/ddot-collector:7.86.0`,
+  attributes, so the DDOT Collector's hostname applies. Observed with `datadog/ddot-collector:7.87.0`,
   `dd-java-agent` 1.69.1, `ddtrace` 4.17.2, and `dd-trace` 6.23.0, in Docker Compose (2026-12-14). With the
   upstream OpenTelemetry Collector Contrib, set `hostname` in the `datadog` exporter instead.
 
@@ -1073,7 +1073,7 @@ its container ([Remove instrumentation for specific services][dd-ssi-docker]). O
 
   The converter also adds the `dogtel` extension in standalone mode, whatever the variable: the
   `datadog/ddot-collector` image runs in standalone mode, with `DD_OTEL_STANDALONE=true`. Verified with
-  `datadog/ddot-collector:7.86.0` and Docker Compose (2026-12-14): with `pprof,zpages`, the converter adds the
+  `datadog/ddot-collector:7.87.0` and Docker Compose (2026-12-14): with `pprof,zpages`, the converter adds the
   `pprof`, `zpages`, and `dogtel` extensions, and nothing else.
 
   The converter then doesn't add `cumulative_to_delta`: declare it in each metrics pipeline that exports to a
@@ -1266,7 +1266,7 @@ services:
 
 Keep the logs in JSON with the trace and span IDs, so that they link to
 their traces ([S-10](#s-10-send-each-log-line-to-datadog-once)). Tested with the AWS retail store sample application
-in Docker Compose (2026-12-14), with `datadog/ddot-collector:7.86.0` and `gcr.io/datadoghq/agent:7.86.0`.
+in Docker Compose (2026-12-14), with `datadog/ddot-collector:7.87.0` and `gcr.io/datadoghq/agent:7.86.0`.
 
 **Collect them with the DDOT Collector.** To stay closest to the `daemon` OpenTelemetry
 Collector of Kubernetes, which tails the pod logs ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kubernetes)),
@@ -1274,7 +1274,7 @@ the DDOT Collector service can collect the container logs, the container metrics
 Datadog Agent then only serves the Datadog-specific features of the SDKs
 ([S-02](#s-02-point-optional-datadog-features-at-the-datadog-agent)), such as Remote Configuration and the DogStatsD
 metrics. Tested with the AWS retail store sample application in Docker
-Compose (2026-12-16), with `datadog/ddot-collector:7.86.0` and `gcr.io/datadoghq/agent:7.86.0`: traces, container
+Compose (2026-12-16), with `datadog/ddot-collector:7.87.0` and `gcr.io/datadoghq/agent:7.86.0`: traces, container
 logs with their trace IDs, and container and host metrics reached Datadog.
 
 **Prerequisite:** the `file_log` receivers read the files of Docker's `json-file` logging driver, the default, under
@@ -1579,7 +1579,7 @@ points:
   with several ports, such as OpenSearch with 9200 and 9600, gets one `file_log` receiver per port, each reading the
   same file. The option gives one endpoint per container, without a port. It was added in
   [opentelemetry-collector-contrib#48252](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/48252)
-  (2026-05), and `datadog/ddot-collector:7.86.0` has `docker_observer` v0.163.0. With the upstream OpenTelemetry
+  (2026-05), and `datadog/ddot-collector:7.87.0` has `docker_observer` v0.163.0. With the upstream OpenTelemetry
   Collector Contrib, check its version.
 - **`start_at: beginning` with `file_storage`:** `receiver_creator` starts the `file_log` receiver of a new container
   after the container has started. With `start_at: end`, the first lines of the container are lost, such as the
@@ -1629,7 +1629,7 @@ points:
   ([instructions for coding agents](#instructions-for-coding-agents), step 7): once OTEL-3528 is fixed, check the
   mapping of an ECS line again, and remove them when the Java pipeline maps `log.level`, `log.logger`, and
   `error.stack_trace` itself. Switching to the Logstash format isn't a workaround: keep it. Observed on 2026-12-16
-  with `datadog/ddot-collector:7.86.0` and `datadog.log.source=java`, with one line of each format.
+  with `datadog/ddot-collector:7.87.0` and `datadog.log.source=java`, with one line of each format.
 - **Operator expressions:** when you add operators, in their `if` expressions, the optional index `?[...]` doesn't
   parse: write `attributes["a"] != nil and attributes["a"]["b"] != nil`, or the optional field `?.b`. A wrong
   expression stops the `file_log` receivers: the first `startReceiver` error of `receiver_creator/logs` says
@@ -2221,7 +2221,7 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
   depends on the OpenTelemetry Collector distribution:
   - **DDOT Collector:** it includes neither the `forward` connector nor the `delta_to_cumulative` processor, and fails
     to start with `'connectors' unknown type: "forward"` or `'processors' unknown type: "delta_to_cumulative"`.
-    Observed with `datadog/ddot-collector:7.86.0` (2026-12-14). Neither component is in the DDOT Collector's
+    Observed with `datadog/ddot-collector:7.87.0` (2026-12-14). Neither component is in the DDOT Collector's
     [component manifest][ddot-manifest] at 7.87.0. OTEL-3519 tracked adding both:
     [datadog-agent#63388](https://github.com/DataDog/datadog-agent/pull/63388) added them on `main` on 2026-12-19,
     with the 7.88.0 milestone, and no release includes them as of 2026-12-22. Once the DDOT Collector version in use
@@ -2348,7 +2348,7 @@ FIXME verify that the `datadog` exporter and extension of the upstream OpenTelem
   tails the container logs: it would duplicate them.
 - **Shutdown:** when the OpenTelemetry Collector stops, its internal metrics reader can log
   `failed to upload metrics: Post "http://localhost:4318/v1/metrics": ... connection refused`: its own OTLP receiver
-  has already stopped. This message is harmless. Observed with `datadog/ddot-collector:7.86.0` in Docker Compose
+  has already stopped. This message is harmless. Observed with `datadog/ddot-collector:7.87.0` in Docker Compose
   (2026-12-16).
 
 ### C-09: Receive OTLP over both gRPC and HTTP
@@ -2775,7 +2775,7 @@ outside Kubernetes: see
      which the OpenTelemetry Kube Stack Helm chart sets. The DDOT Collector 7.86 reads them from the kubelet, and
      doesn't find it with this chart: it logs `Impossible to reach Kubelet through HTTPS`, and the telemetry loses tags
      such as `image_id`, `docker_image`, `short_image`, `kube_qos`, `pod_phase`, and `kube_ownerref_kind`. Observed on
-     2026-12-23 with `datadog/ddot-collector:7.86.0` on k3s, and fixed there by 7.87.0 without another change. To stay
+     2026-12-23 with `datadog/ddot-collector:7.87.0` on k3s, and fixed there by 7.87.0 without another change. To stay
      on 7.86, set `use_kubelet_collector: false` in the `dogtel` extension of the `daemon` OpenTelemetry Collector.
      Don't set `DD_KUBERNETES_KUBELET_HOST`.
   3. **The `env` list of each OpenTelemetry Collector.** With the OpenTelemetry Kube Stack Helm chart,
