@@ -805,7 +805,7 @@ switching the workload. Java has more minimums per feature
 | Datadog SDK | OTLP trace export | OpenTelemetry semantic conventions of HTTP (`DD_TRACE_OTEL_SEMANTICS_ENABLED`) | Runtime metrics over OTLP ([S-07](#s-07-enable-runtime-metrics-where-supported)) |
 |---|---|---|---|
 | `dd-java-agent` | 1.62.0 | 1.68.0 | 1.63.0 |
-| `ddtrace` (Python) | 4.8.0 | 4.17.0 | Not released yet: DogStatsD only ([dd-trace-py#21928](https://github.com/DataDog/dd-trace-py/pull/21928)) |
+| `ddtrace` (Python) | 4.8.0 | 4.17.0 | 4.18.0 |
 | `dd-trace` (Node.js) | 5.98.0 | 5.110.0 | 5.107.0 |
 | `dd-trace-go` v2 | 2.8.0 | 2.12.0, which also reads the shared `OTEL_EXPORTER_OTLP_ENDPOINT` ([O-06](#o-06-instrument-go-applications-at-compile-time)) | 2.10.0 |
 | .NET tracer | 3.41.0 | 3.55.0 | 3.44.0, on .NET 6 and later |
@@ -3839,9 +3839,10 @@ environment when the SDK is installed and configured manually.
     set ([distro `__init__.py`](https://github.com/open-telemetry/opentelemetry-python-contrib/blob/v0.67b2/opentelemetry-distro/src/opentelemetry/distro/__init__.py)).
     The OpenTelemetry Operator's Python injection sets `http/protobuf` when the workload doesn't
     ([python.go](https://github.com/open-telemetry/opentelemetry-operator/blob/v0.165.0/internal/instrumentation/python.go)).
-  - `ddtrace` 4.17.2, the DDOT SDK for Python, for logs and metrics; it exports traces over `http/protobuf`. Their export
-    to an HTTP endpoint fails without any error. The fix,
-    [dd-trace-py#21593](https://github.com/DataDog/dd-trace-py/pull/21593), is merged for a coming `ddtrace` release.
+  - `ddtrace` before 4.18.0, the DDOT SDK for Python, for logs and metrics; it exports traces over `http/protobuf`. Their
+    export to an HTTP endpoint fails without any error, as observed with 4.17.2. From 4.18.0, logs and metrics also
+    default to `http/protobuf` ([dd-trace-py#21593](https://github.com/DataDog/dd-trace-py/pull/21593),
+    [release notes](https://github.com/DataDog/dd-trace-py/releases/tag/v4.18.0)).
 
   The other SDKs, such as the `NodeSDK` and the Go `autoexport` package, default to `http/protobuf`: the setting
   changes nothing for them. When the defaults of all the SDKs above change to `http/protobuf`, the setting stays
@@ -4032,12 +4033,12 @@ the shared `Instrumentation` resource changes only when the user wants the featu
   Kafka JMX metrics, and custom JMXFetch configurations, always go through DogStatsD: keep UDP `8125` of the Datadog
   Agent reachable for them, or report them as `blocked`. Datadog maps the OpenTelemetry names for the service page and
   the default runtime dashboards ([OpenTelemetry runtime metrics][dd-otel-runtime-metrics]).
-- **Python:** with the current `ddtrace` releases, the runtime metrics go through DogStatsD, also with the DDOT SDK
-  ([OpenTelemetry API support][dd-otel-api]): keep the DogStatsD path to the Datadog Agent, UDP `8125` or its socket.
-  A coming `ddtrace` release exports them over OTLP, with `DD_RUNTIME_METRICS_ENABLED=true` and
+- **Python:** from `ddtrace` 4.18.0, the runtime metrics go over OTLP with `DD_RUNTIME_METRICS_ENABLED=true` and
   `DD_METRICS_OTEL_ENABLED=true`, under OpenTelemetry names such as `cpython.gc.*` and `process.cpu.time`
-  ([dd-trace-py#21928](https://github.com/DataDog/dd-trace-py/pull/21928)). Until it's released, keep the DogStatsD
-  path; then update this item.
+  ([dd-trace-py#21928](https://github.com/DataDog/dd-trace-py/pull/21928),
+  [release notes](https://github.com/DataDog/dd-trace-py/releases/tag/v4.18.0)). Before 4.18.0, they go through
+  DogStatsD, also with the DDOT SDK: keep the DogStatsD path to the Datadog Agent, UDP `8125` or its socket, until you
+  upgrade.
 - **.NET, Node.js, and Go:** the runtime metrics go over OTLP with `DD_RUNTIME_METRICS_ENABLED=true`, from the .NET
   tracer 3.44.0 (.NET 6 and later), `dd-trace` 5.107.0 for Node.js, and `dd-trace-go` v2.10.0
   ([OpenTelemetry runtime metrics][dd-otel-runtime-metrics]). These versions are later than the minimums for OTLP
@@ -5777,7 +5778,7 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   java:
     env:
       - name: OTEL_JAVA_DISABLED_RESOURCE_PROVIDERS
-        value: io.opentelemetry.instrumentation.resources.HostResourceProvider
+        value: io.opentelemetry.instrumentation.resources.HostResourceProvider,io.opentelemetry.instrumentation.resources.HostIdResourceProvider
   nodejs:
     env:
       - name: OTEL_NODE_RESOURCE_DETECTORS
@@ -5862,7 +5863,7 @@ the Datadog log integration pipelines, see `datadog.log.source` in
 
   | SDK | Setting | Source |
   |---|---|---|
-  | Upstream OpenTelemetry Java agent and Spring Boot starter | `OTEL_JAVA_DISABLED_RESOURCE_PROVIDERS=io.opentelemetry.instrumentation.resources.HostResourceProvider` | [SDK autoconfigure](https://opentelemetry.io/docs/languages/java/configuration/#properties-resource) |
+  | Upstream OpenTelemetry Java agent and Spring Boot starter | `OTEL_JAVA_DISABLED_RESOURCE_PROVIDERS=io.opentelemetry.instrumentation.resources.HostResourceProvider,io.opentelemetry.instrumentation.resources.HostIdResourceProvider` | [SDK autoconfigure](https://opentelemetry.io/docs/languages/java/configuration/#properties-resource) |
   | Node.js | `OTEL_NODE_RESOURCE_DETECTORS=container,process,serviceinstance,env`: the default list has every detector, and this one drops `host` and `os`. `env` comes last, so that `OTEL_RESOURCE_ATTRIBUTES` takes precedence. The OpenTelemetry Operator's Node.js image starts `register.cjs` of `auto-instrumentations-node`, which reads this variable ([Dockerfile](https://github.com/open-telemetry/opentelemetry-operator/blob/v0.165.0/autoinstrumentation/nodejs/Dockerfile)) | [auto-instrumentations-node](https://github.com/open-telemetry/opentelemetry-js-contrib/blob/auto-instrumentations-node-v0.84.1/packages/auto-instrumentations-node/README.md) |
   | .NET | `OTEL_DOTNET_AUTO_HOST_RESOURCE_DETECTOR_ENABLED=false`: every resource detector is on by default, including `HOST` | [.NET configuration](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/blob/v1.20.0/docs/config.md) |
   | Python | None: the SDK only runs its `service_instance` and `otel` detectors by default, unless `OTEL_EXPERIMENTAL_RESOURCE_DETECTORS` adds `host` | [`_build_resource_detectors`](https://github.com/open-telemetry/opentelemetry-python/blob/v1.46.0/opentelemetry-sdk/src/opentelemetry/sdk/resources/__init__.py) |
