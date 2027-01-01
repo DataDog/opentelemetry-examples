@@ -1248,15 +1248,37 @@ The volumes and variables come from [Docker Agent][dd-docker-agent] and
 [Docker log collection][dd-docker-logs]. `cgroup: host` is the Compose equivalent of the `--cgroupns host` option of
 [Docker Agent][dd-docker-agent]: without it, on cgroup v2, the Datadog Agent logs `Usage of cgroupv2 detected but the
 Agent does not seem to run in host cgroup namespace`, observed with `gcr.io/datadoghq/agent:7.86.0` (2026-12-16).
-When this Datadog Agent also receives OTLP (`DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT`), add `pid: host` to its
-service, as in the `docker run` command of [Docker Agent][dd-docker-agent]. With `/proc` mounted and without `pid: host`,
-the OTLP receiver doesn't start, and the Datadog Agent only logs `failed to register process metrics: process does not
-exist` ([datadog-agent#32947](https://github.com/DataDog/datadog-agent/issues/32947)). Observed on 2027-01-01 with 7.80.0,
-7.85.5, and 7.87.0. `pid: host` gives the container a view of the processes of the host. When a policy forbids it, set
-`HOST_PROC=/proc` in the Datadog Agent instead, another workaround that Datadog documents
-([OTLP ingest in the Datadog Agent][dd-otlp-ingest]), and check the host metrics: its effect on them isn't tested. Both
-start the receiver with 7.87.0. Check `agent status` in the container: the `OTLP` section must show
-`Collector status: Running`. `Status: Enabled` only means that the receiver is configured.
+
+**When this Datadog Agent also receives OTLP,** add `pid: host` to its service, as in the `docker run` command of
+[Docker Agent][dd-docker-agent]. In `compose.yaml`, add these keys to the `dd-agent` service above:
+
+```yaml
+services:
+  dd-agent:
+    pid: host # the OTLP receiver doesn't start without it when /proc is mounted
+    environment:
+      DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT: 0.0.0.0:4318
+```
+
+With `/proc` mounted and without `pid: host`, the OTLP receiver doesn't start, and the Datadog Agent only logs `failed to
+register process metrics: process does not exist`
+([datadog-agent#32947](https://github.com/DataDog/datadog-agent/issues/32947)). Observed on 2027-01-01 with 7.80.0,
+7.85.5, and 7.87.0. `pid: host` gives the container a view of the processes of the host. When a policy forbids it, use
+another workaround that Datadog documents ([OTLP ingest in the Datadog Agent][dd-otlp-ingest]), and check the host
+metrics, because its effect on them isn't tested:
+
+```yaml
+services:
+  dd-agent:
+    environment:
+      HOST_PROC: /proc # instead of pid: host
+      DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT: 0.0.0.0:4318
+```
+
+Both start the receiver with 7.87.0. Check `agent status` in the container: the `OTLP` section must show
+`Collector status: Running`. `Status: Enabled` only means that the receiver is configured. Remove `HOST_PROC` once the
+issue is fixed in the version that you use. Keep `pid: host`, which Datadog's `docker run` command includes.
+
 To tag the container logs with the service identity, set the Docker labels of
 Unified Service Tagging on each service, `com.datadoghq.tags.service`, `com.datadoghq.tags.env`, and
 `com.datadoghq.tags.version`, from the same variables as `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`
@@ -3685,7 +3707,7 @@ when enabling DDOT.
   - **Kubernetes, through an OpenTelemetry Collector:** without the OpenTelemetry Operator, add
     `host.name=$(OTEL_RESOURCE_ATTRIBUTES_NODE_NAME)` to the `OTEL_RESOURCE_ATTRIBUTES` of
     [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator), which already defines this
-    variable. Checked in the exported resource, not in Datadog (2026-12-31).
+    variable. The exported resource had this value (2026-12-31). The host that Datadog shows isn't checked.
   - **Kubernetes, through a Datadog Agent:** use the exact name that `agent hostname` prints in the Datadog Agent's
     pod. On a non-cloud cluster, it's `<node name>-<cluster name>` when the Datadog Agent has a cluster name:
     `host.name=$(OTEL_RESOURCE_ATTRIBUTES_NODE_NAME)-$(OTEL_RESOURCE_ATTRIBUTES_K8S_CLUSTER_NAME)`. Tested on
@@ -3694,6 +3716,31 @@ when enabling DDOT.
     provider.
   - **Docker, Docker Compose, or Amazon ECS:** use the name of the host that runs the containers, the same as the
     hostname of the Datadog Agent or the DDOT Collector when one runs there.
+
+  On Kubernetes, in the manifest of the workload, under `spec.template.spec.containers[].env`. Keep the other variables
+  and the other attributes of [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator), shown
+  here as `<other attributes of S-08>`. Kubernetes only expands a variable that the list defines earlier:
+
+  ```yaml
+  - name: OTEL_RESOURCE_ATTRIBUTES_NODE_NAME
+    valueFrom:
+      fieldRef:
+        fieldPath: spec.nodeName
+  - name: OTEL_RESOURCE_ATTRIBUTES
+    # Through an OpenTelemetry Collector. Through a Datadog Agent, set host.name to the output of `agent hostname`.
+    value: <other attributes of S-08>,host.name=$(OTEL_RESOURCE_ATTRIBUTES_NODE_NAME)
+  ```
+
+  In Docker Compose, in `compose.yaml`, under `services.<service>.environment`:
+
+  ```yaml
+  services:
+    pricing:
+      environment:
+        OTEL_SERVICE_NAME: pricing
+        # DD_HOSTNAME: the same value as in the service of the Datadog Agent or the DDOT Collector
+        OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=production,service.version=1.0.0,host.name=${DD_HOSTNAME}
+  ```
 
   This is a workaround for
   [opentelemetry-go-compile-contrib#353](https://github.com/open-telemetry/opentelemetry-go-compile-contrib/issues/353)
@@ -3989,6 +4036,40 @@ the shared `Instrumentation` resource changes only when the user wants the featu
   traces (observed on 2027-01-01 with `dd-trace-go` v2.12.0). Set the three variables to the values of `service.name`,
   `deployment.environment.name`, and `service.version`, only on the Go workloads that enable the profiler. This is a
   workaround: remove them once the profiler reads the OpenTelemetry variables.
+
+  On Kubernetes, in the manifest of the workload, under `spec.template.spec.containers[].env`. The values come from the
+  same pod annotations as in [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator):
+
+  ```yaml
+  - name: DD_PROFILING_ENABLED
+    value: "true"
+  - name: DD_SERVICE # same as OTEL_SERVICE_NAME
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.annotations['resource.opentelemetry.io/service.name']
+  - name: DD_ENV # same as deployment.environment.name
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.annotations['resource.opentelemetry.io/deployment.environment.name']
+  - name: DD_VERSION # same as service.version
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.annotations['resource.opentelemetry.io/service.version']
+  ```
+
+  In Docker Compose, in `compose.yaml`, under `services.<service>.environment`:
+
+  ```yaml
+  services:
+    pricing:
+      environment:
+        OTEL_SERVICE_NAME: pricing
+        OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=production,service.version=1.0.0
+        DD_PROFILING_ENABLED: "true"
+        DD_SERVICE: pricing # same as OTEL_SERVICE_NAME
+        DD_ENV: production # same as deployment.environment.name
+        DD_VERSION: 1.0.0 # same as service.version
+  ```
 - **Continuous Profiler with the DDOT SDK for .NET: no profiles on Linux arm64.** The .NET tracer 3.61.1 turns the
   profiler off there, even with `DD_PROFILING_ENABLED=true`
   ([`ProfilerSettings.cs`](https://github.com/DataDog/dd-trace-dotnet/blob/v3.61.1/tracer/src/Datadog.Trace/ContinuousProfiler/ProfilerSettings.cs)),
@@ -4840,17 +4921,43 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   | Datadog SDK for PHP, which has no DDOT SDK | Monolog, only when the application attaches the OpenTelemetry Monolog handler to a logger | Keep `DD_LOGS_OTEL_ENABLED=true`, unless that handler and a standard output handler are both attached |
 
   **.NET, `AddJsonConsole`: export these logs over OTLP.** The lines of the JSON console formatter have their text in
-  `Message` and their trace ID inside `Scopes`. This applies to the DDOT SDK and to the upstream OpenTelemetry SDK. With
-  the upstream SDK, set `OTEL_LOGS_EXPORTER=otlp` instead of `DD_LOGS_OTEL_ENABLED=true`, and read the `ClearProviders()`
-  limitation of [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) first: with the rule below, no log is left.
-  When a Datadog Agent tails them, they arrive in Datadog with an empty
+  `Message` and their trace ID inside `Scopes`. When a Datadog Agent tails them, they arrive in Datadog with an empty
   message and no trace ID, also with `IncludeScopes` (observed on 2027-01-01 with the .NET tracer 3.61.1 on .NET 10).
-  Set `DD_LOGS_OTEL_ENABLED=true`, and make the Datadog Agent skip the same lines with a rule in the log annotation or
-  label of the container. Each record then arrived once, with its message and its trace ID:
+  Export them over OTLP, and make the Datadog Agent skip the same lines. Each record then arrived once, with its message
+  and its trace ID, with the DDOT SDK and with the upstream OpenTelemetry SDK 1.21.0. With the upstream SDK, read the
+  `ClearProviders()` limitation of [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) first: an application that
+  calls it would then send no logs at all.
 
-  ```json
-  [{"source": "csharp", "service": "<service>", "log_processing_rules": [{"type": "exclude_at_match", "name": "ilogger_sent_over_otlp", "pattern": "^\\{\"EventId\":"}]}]
+  In Docker Compose, in `compose.yaml`, under `services.<service>`:
+
+  ```yaml
+  services:
+    shipping:
+      environment:
+        DD_LOGS_OTEL_ENABLED: "true" # DDOT SDK. With the upstream OpenTelemetry SDK: OTEL_LOGS_EXPORTER: otlp
+      labels:
+        com.datadoghq.ad.logs: '[{"source": "csharp", "service": "shipping", "log_processing_rules": [{"type": "exclude_at_match", "name": "ilogger_sent_over_otlp", "pattern": "^\\{\"EventId\":"}]}]'
   ```
+
+  On Kubernetes, in the manifest of the workload, under `spec.template`. Replace `shipping` in the annotation key with
+  the name of the container. This form isn't tested:
+
+  ```yaml
+  spec:
+    template:
+      metadata:
+        annotations:
+          ad.datadoghq.com/shipping.logs: '[{"source": "csharp", "service": "shipping", "log_processing_rules": [{"type": "exclude_at_match", "name": "ilogger_sent_over_otlp", "pattern": "^\\{\"EventId\":"}]}]'
+      spec:
+        containers:
+          - name: shipping
+            env:
+              - name: DD_LOGS_OTEL_ENABLED # DDOT SDK. With the upstream OpenTelemetry SDK: OTEL_LOGS_EXPORTER, otlp
+                value: "true"
+  ```
+
+  The rule comes from
+  [Advanced Log Collection](https://docs.datadoghq.com/agent/logs/advanced_log_collection/#filter-logs).
 
   For example, a Java application that logs with Log4j 2 to the standard output keeps tailing it, with
   `DD_LOGS_INJECTION=true`, and keeps `DD_LOGS_OTEL_ENABLED=true` for the logs it emits with the OpenTelemetry Logs
@@ -4870,7 +4977,25 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   with pino and a Datadog Agent in Docker Compose. It doesn't come from the migration, and the trace link still works:
   report it, and propose one of the fixes of
   [Hostname preprocessing](https://docs.datadoghq.com/containers/troubleshooting/log-collection/#hostname-preprocessing),
-  such as a `mask_sequences` rule that renames `"hostname"` in the log annotation or label of the container.
+  such as a `mask_sequences` rule that renames `"hostname"`. In Docker Compose, in `compose.yaml`, under
+  `services.<service>.labels`:
+
+  ```yaml
+  services:
+    web:
+      labels:
+        com.datadoghq.ad.logs: '[{"source": "nodejs", "service": "web", "log_processing_rules": [{"type": "mask_sequences", "name": "rename_hostname", "pattern": "\"hostname\":", "replace_placeholder": "\"container_hostname\":"}]}]'
+  ```
+
+  On Kubernetes, in the manifest of the workload, under `spec.template.metadata.annotations`. Replace `web` in the key
+  with the name of the container. This form isn't tested:
+
+  ```yaml
+  ad.datadoghq.com/web.logs: '[{"source": "nodejs", "service": "web", "log_processing_rules": [{"type": "mask_sequences", "name": "rename_hostname", "pattern": "\"hostname\":", "replace_placeholder": "\"container_hostname\":"}]}]'
+  ```
+
+  With this label in Docker Compose, the logs of pino arrived with the host of the Datadog Agent, and the container ID
+  in `container_hostname` (2027-01-01, Datadog Agent 7.85.5).
 - **Conflicts:** don't disable `file_log` for all the pods: it also collects the logs of the workloads that don't
   export logs over OTLP. Record the path chosen for each workload.
 - **Conflicts:** the `ad.datadoghq.com/logs_exclude: "true"` annotation only stops the Datadog Agent from collecting
@@ -5992,7 +6117,7 @@ the Datadog log integration pipelines, see `datadog.log.source` in
 
   Check the resource of a span after the change: it has no `host.name` from the SDK and, on Kubernetes through an
   OpenTelemetry Collector, it has `k8s.node.name`. With `otelc`,
-  `host.name` is the value you set, not the name of the pod or container.
+  `host.name` matches the value that you set in `OTEL_RESOURCE_ATTRIBUTES`.
 - **Runtime metrics:** Datadog maps the OpenTelemetry runtime metrics to its runtime metrics views by their names:
   don't rename them ([OpenTelemetry runtime metrics][dd-otel-runtime-metrics]). By language:
   - **Java:** the upstream OpenTelemetry Java agent 2.x exports the stable `jvm.*` metrics by default, such as `jvm.memory.used` and
