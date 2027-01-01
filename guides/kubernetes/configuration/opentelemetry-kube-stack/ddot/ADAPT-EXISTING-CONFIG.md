@@ -1248,6 +1248,14 @@ The volumes and variables come from [Docker Agent][dd-docker-agent] and
 [Docker log collection][dd-docker-logs]. `cgroup: host` is the Compose equivalent of the `--cgroupns host` option of
 [Docker Agent][dd-docker-agent]: without it, on cgroup v2, the Datadog Agent logs `Usage of cgroupv2 detected but the
 Agent does not seem to run in host cgroup namespace`, observed with `gcr.io/datadoghq/agent:7.86.0` (2026-12-16).
+When this Datadog Agent also receives OTLP (`DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT`), add `pid: host` to its
+service. With `/proc` mounted and without `pid: host`, the OTLP receiver doesn't start, and the Datadog Agent only logs
+`failed to register process metrics: process does not exist`
+([datadog-agent#32947](https://github.com/DataDog/datadog-agent/issues/32947)). Observed on 2027-01-01 with 7.80.0, 7.85.5,
+and 7.87.0. `pid: host` was tested with 7.85.5. It gives the container a view of the processes of the host: when a policy
+forbids it, send the OTLP to an OpenTelemetry Collector instead. Check `agent status` in the container: the `OTLP` section
+must show `Collector status: Running`. `Status: Enabled` only means that the receiver is configured. Remove `pid: host` when
+the issue is fixed, unless another feature needs it.
 To tag the container logs with the service identity, set the Docker labels of
 Unified Service Tagging on each service, `com.datadoghq.tags.service`, `com.datadoghq.tags.env`, and
 `com.datadoghq.tags.version`, from the same variables as `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`
@@ -4831,7 +4839,10 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
   | Datadog SDK for PHP, which has no DDOT SDK | Monolog, only when the application attaches the OpenTelemetry Monolog handler to a logger | Keep `DD_LOGS_OTEL_ENABLED=true`, unless that handler and a standard output handler are both attached |
 
   **.NET, `AddJsonConsole`: export these logs over OTLP.** The lines of the JSON console formatter have their text in
-  `Message` and their trace ID inside `Scopes`. When a Datadog Agent tails them, they arrive in Datadog with an empty
+  `Message` and their trace ID inside `Scopes`. This applies to the DDOT SDK and to the upstream OpenTelemetry SDK. With
+  the upstream SDK, set `OTEL_LOGS_EXPORTER=otlp` instead of `DD_LOGS_OTEL_ENABLED=true`, and read the `ClearProviders()`
+  limitation of [S-14](#s-14-configure-the-upstream-opentelemetry-sdks) first: with the rule below, no log is left.
+  When a Datadog Agent tails them, they arrive in Datadog with an empty
   message and no trace ID, also with `IncludeScopes` (observed on 2027-01-01 with the .NET tracer 3.61.1 on .NET 10).
   Set `DD_LOGS_OTEL_ENABLED=true`, and make the Datadog Agent skip the same lines with a rule in the log annotation or
   label of the container. Each record then arrived once, with its message and its trace ID:
@@ -5923,6 +5934,14 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   | Python 0.67b1 | Python's `logging` module: a `LoggingHandler` on the root logger, unless `OTEL_PYTHON_LOG_AUTO_INSTRUMENTATION=false` | [opentelemetry-instrumentation-logging](https://github.com/open-telemetry/opentelemetry-python-contrib/blob/v0.67b1/instrumentation/opentelemetry-instrumentation-logging/src/opentelemetry/instrumentation/logging/__init__.py). The [OpenTelemetry Operator documentation](https://opentelemetry.io/docs/platforms/kubernetes/operator/automatic/) still says that Python logs are disabled by default |
   | .NET 1.20.0 | `ILogger`, with `Microsoft.Extensions.Logging` 8.0.0 or later, before 12.0.0. Not on .NET Framework | [.NET configuration](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/blob/v1.20.0/docs/config.md) |
   | Go SDK | Only what the application sets up: the Go SDK has no automatic log instrumentation, and the application bridges its logging library, such as `slog`, to the OpenTelemetry Logs API | [Go logs](https://opentelemetry.io/docs/languages/go/instrumentation/#logs) |
+
+  **.NET: an application that calls `ClearProviders()` exports no log.** `builder.Logging.ClearProviders()` also
+  removes the log provider that the upstream OpenTelemetry .NET automatic instrumentation adds, and nothing warns
+  about it. Observed with 1.21.0 on .NET 10 in two Docker Compose tests on 2027-01-01: with the call, the SDK exported
+  traces and metrics and made no request to `/v1/logs`. Without it, the `ILogger` logs reached Datadog with their trace
+  IDs.
+  When the logs go over OTLP, remove the call, which is a change to the application code, and check that its console
+  output stays the same. Or keep it, and tail the standard output.
 
 - **Requirement: send each log line once** ([S-10](#s-10-send-each-log-line-to-datadog-once)). The `daemon`
   OpenTelemetry Collector of both reference configurations, `values.yaml` and `upstream/values.yaml`, tails the logs of
