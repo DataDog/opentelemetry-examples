@@ -1305,9 +1305,9 @@ services:
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=${DD_ENV:-production},service.version=${DD_VERSION_ADS:-1.0.0}
 ```
 
-These labels also name the service on the logs that another collector of the same Docker host sends, when it reads
-them. When each line arrives twice, look for a second collector, such as an OpenTelemetry Collector of another project
-(observed on 2027-01-01).
+These labels also name the service on the logs that another log-collection component of the same Docker host sends, when
+it reads them. When each line arrives twice, look for a second log-collection component, such as the OpenTelemetry
+Collector or the Datadog Agent of another project (observed on 2027-01-01 with an OpenTelemetry Collector).
 
 Keep the logs in JSON with the trace and span IDs, so that they link to
 their traces ([S-10](#s-10-send-each-log-line-to-datadog-once)). Tested with the AWS retail store sample application
