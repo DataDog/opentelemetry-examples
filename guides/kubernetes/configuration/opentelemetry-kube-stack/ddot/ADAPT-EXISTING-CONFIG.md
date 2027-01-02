@@ -285,6 +285,7 @@ rules to the DDOT components:
 | S-11 | Workloads on upstream OpenTelemetry SDKs | Skip. Keep the `tags.datadoghq.com/*` labels while a Datadog Agent collects the workload's logs or metrics ([S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks)). |
 | S-13 | Workloads on upstream OpenTelemetry SDKs | Skip. [S-15](#s-15-migrate-workloads-from-the-datadog-sdks-or-the-ddot-sdks-to-the-upstream-opentelemetry-sdks) migrates in the other direction. |
 | S-16, S-17 | Every choice | Apply S-16 to the workloads that export straight to Datadog, on Kubernetes and outside it, and S-17 whenever you check an export. |
+| S-18 to S-22 | Every choice | Apply the rule of the workload's language when the OpenTelemetry Operator doesn't instrument it, with the SDK that the user chose. |
 | A-01 | An upstream OpenTelemetry Collector, with a Datadog Agent that workloads need | Keep `orchestratorExplorer` in the Datadog Agent: its equivalent in the OpenTelemetry Collectors needs the Datadog exporter. Apply the rest of A-01. |
 | A-01 to A-06 | A Datadog Agent that no workload needs | Apply: the Datadog Agent stays, recommended, with the features that the OpenTelemetry Collectors already collect turned off ([Datadog Agent when no workload needs it](#choose-ddot-or-upstream-opentelemetry-for-each-component)). In A-01, `orchestratorExplorer` and `eventCollection` have no equivalent with the export over OTLP: the equivalent of `orchestratorExplorer` needs the Datadog exporter. Keep them. When the user or a policy excludes the Datadog Agent, tell the user that the Orchestrator Explorer and the Kubernetes events stop when it goes. |
 | [Known gaps](#known-gaps), [Verify and report](#verify-and-report) | Every choice | Apply, with the upstream entries for the upstream choices. |
@@ -695,7 +696,9 @@ export change ([C-14](#c-14-choose-where-the-opentelemetry-collector-runs-on-kub
   [S-10](#s-10-send-each-log-line-to-datadog-once),
   [S-13](#s-13-migrate-workloads-from-the-datadog-sdks),
   [S-16](#s-16-send-otlp-from-the-sdks-straight-to-datadog) without an OpenTelemetry Collector, and
-  [S-17](#s-17-see-the-export-errors-of-the-sdks);
+  [S-17](#s-17-see-the-export-errors-of-the-sdks), and the rule that installs the SDK of each language,
+  [S-18](#s-18-install-the-java-sdks-without-the-opentelemetry-operator) to
+  [S-22](#s-22-install-the-go-sdks-without-the-opentelemetry-operator);
 - the compile-time instrumentation of Go, [O-06](#o-06-instrument-go-applications-at-compile-time), which doesn't need
   the OpenTelemetry Operator. For
   [S-08](#s-08-configure-the-sdks-of-workloads-without-the-opentelemetry-operator) and
@@ -787,13 +790,13 @@ alongside the OpenTelemetry setup to enable Datadog-specific capabilities. The b
 Datadog Agent-backed features require it, as described in
 [Configure destinations and preserve optional features](#4-configure-destinations-and-preserve-optional-features).
 
-| Language | Setup documentation |
-|---|---|
-| Java | [Java tracing setup][java-setup] |
-| Node.js | [Node.js tracing setup][node-setup] |
-| Python | [Python tracing setup][python-setup] |
-| .NET | [.NET tracing setup][dotnet-setup] |
-| Go | [Go tracing setup][go-setup] and [Orchestrion][orchestrion] |
+| Language | Setup documentation | Without the OpenTelemetry Operator |
+|---|---|---|
+| Java | [Java tracing setup][java-setup] | [S-18](#s-18-install-the-java-sdks-without-the-opentelemetry-operator) |
+| Node.js | [Node.js tracing setup][node-setup] | [S-19](#s-19-install-the-nodejs-sdks-without-the-opentelemetry-operator) |
+| Python | [Python tracing setup][python-setup] | [S-20](#s-20-install-the-python-sdks-without-the-opentelemetry-operator) |
+| .NET | [.NET tracing setup][dotnet-setup] | [S-21](#s-21-install-the-net-sdks-without-the-opentelemetry-operator) |
+| Go | [Go tracing setup][go-setup] and [Orchestrion][orchestrion] | [S-22](#s-22-install-the-go-sdks-without-the-opentelemetry-operator) |
 
 Ruby, PHP, and the Datadog modules of web servers and proxies, for example `nginx-datadog`, have no DDOT SDK;
 keep their existing SDK and exporter. Verify that their traces stay connected with the migrated workloads
@@ -4394,7 +4397,9 @@ APMAPI-2883 tracks the remaining .NET sampling verification.
 - **Requirement:** when the OpenTelemetry Operator doesn't inject the OpenTelemetry configuration into a workload,
   add these variables to the `env` of the application container, replacing the `<...>` placeholders. This is
   typically the case when the OpenTelemetry SDKs are managed manually: the SDK is included in the container image of
-  the service, and its OpenTelemetry configuration is managed in the Kubernetes deployment. The variables form the
+  the service, and its OpenTelemetry configuration is managed in the Kubernetes deployment. To include the SDK in the
+  image, see [S-18](#s-18-install-the-java-sdks-without-the-opentelemetry-operator) to
+  [S-22](#s-22-install-the-go-sdks-without-the-opentelemetry-operator). The variables form the
   following groups:
   - **OpenTelemetry SDK configuration**, for all OpenTelemetry SDKs: the `daemon` OpenTelemetry Collector endpoint
     ([O-04](#o-04-point-the-sdks-at-the-daemon-opentelemetry-collector)), the delta temporality
@@ -6150,7 +6155,12 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   ([Unified Service Tagging with OpenTelemetry][dd-unified-service-tagging-otel]). Set the service identity with
   `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES`
   ([Move compatible configuration to environment variables](#3-move-compatible-configuration-to-environment-variables)).
-- **Install the SDK in the image,** when the OpenTelemetry Operator can't inject it, from the OpenTelemetry
+- **Install the SDK in the image,** when the OpenTelemetry Operator can't inject it. The Dockerfile lines and the code are in
+  [S-18](#s-18-install-the-java-sdks-without-the-opentelemetry-operator) for Java,
+  [S-19](#s-19-install-the-nodejs-sdks-without-the-opentelemetry-operator) for Node.js,
+  [S-20](#s-20-install-the-python-sdks-without-the-opentelemetry-operator) for Python,
+  [S-21](#s-21-install-the-net-sdks-without-the-opentelemetry-operator) for .NET, and
+  [S-22](#s-22-install-the-go-sdks-without-the-opentelemetry-operator) for Go. They come from the OpenTelemetry
   zero-code documentation: [upstream OpenTelemetry Java agent](https://opentelemetry.io/docs/zero-code/java/agent/),
   [Node.js](https://opentelemetry.io/docs/zero-code/js/), [Python](https://opentelemetry.io/docs/zero-code/python/),
   [.NET](https://opentelemetry.io/docs/zero-code/dotnet/), [Go](https://opentelemetry.io/docs/zero-code/go/)
@@ -6659,6 +6669,501 @@ the Datadog log integration pipelines, see `datadog.log.source` in
     receives, or Datadog. When neither is possible, report the export as `untested`.
   - When an SDK for Python also exports its logs, it exports its own error messages too, so the errors continue while
     the endpoint fails.
+
+### S-18: Install the Java SDKs without the OpenTelemetry Operator
+
+- **Target:** the Java workloads that the OpenTelemetry Operator doesn't instrument, in any environment. Install one
+  SDK per process, DDOT or upstream, as the user chose
+  ([Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component)).
+- **DDOT SDK for Java:** download `dd-java-agent`, with a fixed version, in the last stage of the Dockerfile, after the
+  build steps. Every JVM that starts after this `ENV` loads it, Maven and Gradle included:
+
+  ```dockerfile
+  ARG DD_JAVA_AGENT_VERSION=1.70.0
+  ADD --chmod=755 https://repo1.maven.org/maven2/com/datadoghq/dd-java-agent/${DD_JAVA_AGENT_VERSION}/dd-java-agent-${DD_JAVA_AGENT_VERSION}.jar /otel/javaagent.jar
+  ENV JAVA_TOOL_OPTIONS="-javaagent:/otel/javaagent.jar"
+  ```
+
+  Then set the variables of [S-01](#s-01-enable-the-ddot-sdks). When the image already contains `dd-java-agent`, apply
+  [S-09](#s-09-configure-a-java-agent-bundled-in-the-container-image) instead.
+- **Upstream OpenTelemetry Java agent:** the same lines, with another file. It needs Java 8 or later:
+
+  ```dockerfile
+  ARG OTEL_JAVAAGENT_VERSION=2.34.0
+  ADD --chmod=755 https://repo1.maven.org/maven2/io/opentelemetry/javaagent/opentelemetry-javaagent/${OTEL_JAVAAGENT_VERSION}/opentelemetry-javaagent-${OTEL_JAVAAGENT_VERSION}.jar /otel/javaagent.jar
+  ENV JAVA_TOOL_OPTIONS="-javaagent:/otel/javaagent.jar"
+  ```
+
+  Then set the variables of [S-14](#s-14-configure-the-upstream-opentelemetry-sdks). Source:
+  [upstream OpenTelemetry Java agent](https://opentelemetry.io/docs/zero-code/java/agent/).
+- **Requirement: keep `--chmod=755`.** `ADD` gives a downloaded file the mode `600`, so only root reads it. In an image
+  that runs as another user, the JVM then stops at startup with `Error opening zip file or JAR manifest missing`. With
+  `--chmod=644`, it stops too, because `ADD` also gives this mode to the `/otel` folder that it creates. Observed on
+  2027-01-02 with Docker 29.9.2.
+- **Without a Dockerfile,** download the same file to the host, and set `JAVA_TOOL_OPTIONS` in the environment of the
+  service, such as its systemd unit.
+- **Conflicts:** when `JAVA_TOOL_OPTIONS` already has a value, append to it. Remove any expansion of
+  `${JAVA_TOOL_OPTIONS}` on the `java` command line, which loads the Java agent twice
+  ([S-09](#s-09-configure-a-java-agent-bundled-in-the-container-image)).
+- **Conflicts:** an application with the OpenTelemetry Spring Boot starter, or that builds its SDK in code, already has
+  an upstream SDK. Keep it, and configure it with [S-14](#s-14-configure-the-upstream-opentelemetry-sdks). Before you
+  load `dd-java-agent`, disable that SDK ([S-09](#s-09-configure-a-java-agent-bundled-in-the-container-image)).
+- **Verify:** the log of the container has one `Picked up JAVA_TOOL_OPTIONS:` line, with one `-javaagent`. Tested on
+  2027-01-02 with Java 21, as a user other than root: traces and `jvm.*` metrics reached a local OTLP receiver from
+  both SDKs, and the `java.util.logging` logs from the upstream one.
+
+### S-19: Install the Node.js SDKs without the OpenTelemetry Operator
+
+- **Target:** the Node.js workloads that the OpenTelemetry Operator doesn't instrument, in any environment. Install one
+  SDK per process, DDOT or upstream, as the user chose
+  ([Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component)).
+- **Requirement: check the version of Node.js first,** in `engines.node`, `.nvmrc`, or the `FROM node:` line.
+  `dd-trace` 6.32.0 needs Node.js 22 or later, and `@opentelemetry/auto-instrumentations-node` 0.85.0 needs 22.15.0 or
+  later. For an older Node.js, [Install or reuse one SDK](#2-install-or-reuse-one-sdk) gives the release line of
+  `dd-trace`. For the upstream SDK, take the newest version whose `engines.node` accepts it:
+  `npm view @opentelemetry/auto-instrumentations-node@<version> engines.node`.
+- **DDOT SDK for Node.js:** add the package with the package manager of the application, with a fixed version:
+
+  ```sh
+  npm install --save-exact dd-trace@6.32.0
+  ```
+
+  Load it before the code of the application, with `NODE_OPTIONS`, in the last stage of the Dockerfile:
+
+  ```dockerfile
+  # CommonJS
+  ENV NODE_OPTIONS="--require dd-trace/init"
+  ```
+
+  ```dockerfile
+  # ECMAScript modules: "type": "module", .mjs files, or TypeScript compiled to ECMAScript modules
+  ENV NODE_OPTIONS="--import dd-trace/initialize.mjs"
+  ```
+
+  Then set the variables of [S-01](#s-01-enable-the-ddot-sdks), and register the `TracerProvider` as S-01 describes
+  when the application creates spans with the OpenTelemetry API: otherwise, these spans are lost. Source:
+  [Node.js tracing setup](https://docs.datadoghq.com/tracing/trace_collection/dd_libraries/nodejs/).
+- **Upstream OpenTelemetry SDK for Node.js:** add both packages, from the same release. The second one is for
+  ECMAScript modules:
+
+  ```sh
+  npm install --save-exact @opentelemetry/auto-instrumentations-node@0.85.0 @opentelemetry/instrumentation@0.303.0
+  ```
+
+  ```dockerfile
+  # CommonJS
+  ENV NODE_OPTIONS="--require @opentelemetry/auto-instrumentations-node/register"
+  ```
+
+  ```dockerfile
+  # ECMAScript modules
+  ENV NODE_OPTIONS="--experimental-loader=@opentelemetry/instrumentation/hook.mjs --require @opentelemetry/auto-instrumentations-node/register"
+  ```
+
+  With ECMAScript modules, keep the loader, although Node.js prints an `ExperimentalWarning` for it
+  ([ESM support](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/esm-support.md)). Observed on
+  2027-01-02 with Express and pino: without it, the `pino` logs weren't exported, and the server spans had no route.
+  Then set the variables of [S-14](#s-14-configure-the-upstream-opentelemetry-sdks).
+- **Requirement:** in the Dockerfile, put `ENV NODE_OPTIONS` after `npm ci` and the build steps: before them, `npm`
+  itself tries to load a package that isn't installed yet. The process must start in the folder that holds
+  `node_modules`, from `WORKDIR` or the systemd `WorkingDirectory=`. Otherwise it stops with
+  `Cannot find module 'dd-trace/init'`, or the upstream equivalent.
+- **Requirement:** set the `OTEL_*` and `DD_*` variables in the deployment. A `.env` file that the application loads
+  with `dotenv` arrives after the SDK starts.
+- **Next.js** loads its instrumentation from `register()` in `instrumentation.ts`: follow its
+  [OpenTelemetry guide](https://nextjs.org/docs/app/guides/open-telemetry) for the upstream SDK. Pass no exporter,
+  endpoint, or OpenTelemetry resource in the code, because each one takes precedence over its variable.
+- **Conflicts:** when `NODE_OPTIONS` already has a value, append to it, and keep one SDK in it.
+- **Logs:** the DDOT SDK exports no logs of pino, winston, or bunyan
+  ([S-10](#s-10-send-each-log-line-to-datadog-once)). The upstream SDK exports the ones that S-14 lists. Neither
+  exports the output of `console`.
+- **Verify:** tested on 2027-01-02 with Node.js 24, Express, and pino, with CommonJS and ECMAScript modules: traces and
+  runtime metrics reached a local OTLP receiver from both SDKs, and the logs from the upstream one.
+
+### S-20: Install the Python SDKs without the OpenTelemetry Operator
+
+- **Target:** the Python workloads that the OpenTelemetry Operator doesn't instrument, in any environment. Install one
+  SDK per process, DDOT or upstream, as the user chose
+  ([Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component)).
+- **DDOT SDK for Python:** in the manifest that the build installs from, such as `requirements.txt`.
+  [S-01](#s-01-enable-the-ddot-sdks) explains the `opentelemetry-*` lines, and when to remove them:
+
+  ```text
+  ddtrace[opentelemetry]==4.18.0
+  opentelemetry-api<1.46
+  opentelemetry-sdk<1.46
+  opentelemetry-exporter-otlp<1.46
+  ```
+
+  Load it at the top of the module that the start command loads first, before any other import. The start command stays
+  the same:
+
+  ```python
+  import ddtrace.auto
+  import opentelemetry.metrics  # starts the OpenTelemetry logs and metrics of ddtrace (S-01)
+  ```
+
+  When the service already starts with `ddtrace-run`, keep this command and leave out `import ddtrace.auto`: both load
+  the same SDK. Then set the variables of [S-01](#s-01-enable-the-ddot-sdks).
+- **Upstream OpenTelemetry SDK for Python:** for example, for an application that uses Flask and Requests:
+
+  ```text
+  opentelemetry-distro==0.67b2
+  opentelemetry-exporter-otlp-proto-http==1.46.2
+  opentelemetry-instrumentation-flask==0.67b2
+  opentelemetry-instrumentation-requests==0.67b2
+  # Logs of the logging module
+  opentelemetry-instrumentation-logging==0.67b2
+  # Runtime metrics
+  opentelemetry-instrumentation-system-metrics==0.67b2
+  ```
+
+  Each `0.x` release goes with one `1.x` release, such as 0.67b2 with 1.46.2: take them from the same one. To find the
+  instrumentation packages, run `opentelemetry-bootstrap -a requirements` where the dependencies of the application are
+  installed. Add the ones of the libraries that the application itself uses. Leave out `-a install`, which installs
+  packages without recording them. Source:
+  [Python zero-code instrumentation](https://opentelemetry.io/docs/zero-code/python/).
+
+  At the top of the first module, before any other import:
+
+  ```python
+  from opentelemetry.instrumentation.auto_instrumentation import initialize
+
+  initialize()  # starts the SDK from the OTEL_* variables, and instruments the installed libraries
+  ```
+
+  Or change the start command to `opentelemetry-instrument <command>`, without these lines. Then set the variables of
+  [S-14](#s-14-configure-the-upstream-opentelemetry-sdks).
+- **Where the first lines go:**
+
+  | Framework | Module |
+  |---|---|
+  | Django | `manage.py`, and `wsgi.py` or `asgi.py`. With the upstream SDK, after `os.environ.setdefault("DJANGO_SETTINGS_MODULE", …)`, which its instrumentation reads |
+  | Flask | The module that creates `Flask(…)`, or that defines `create_app()` |
+  | FastAPI | The module that `uvicorn` or `gunicorn` loads |
+
+- **Conflicts: servers that fork after loading the application,** such as `gunicorn --preload`, or uWSGI without
+  `lazy-apps`. With the upstream SDK, the threads that export the data don't survive the fork. Call `initialize()` in
+  the `post_fork` hook of `gunicorn.conf.py`, or turn on `lazy-apps`
+  ([fork process model](https://opentelemetry-python.readthedocs.io/en/latest/examples/fork-process-model/README.html)).
+- **Conflicts:** when the application loads a `.env` file that holds `OTEL_*` or `DD_*` variables, load it before the
+  SDK, and don't let it replace the variables of the deployment: `load_dotenv(override=False)`.
+- **Logs:** only the records at or above the level of the root logger are exported. It's `WARNING` by default: the
+  `INFO` logs need the `logging.basicConfig(level=logging.INFO)` of the application, or its equivalent
+  ([S-10](#s-10-send-each-log-line-to-datadog-once)).
+- **Verify:** tested on 2027-01-02 with Python 3.13, Flask, and gunicorn, with the lines at the top of the module:
+  traces, runtime metrics, and logs with their trace IDs reached a local OTLP receiver from both SDKs, and the console
+  output stayed.
+
+### S-21: Install the .NET SDKs without the OpenTelemetry Operator
+
+- **Target:** the .NET workloads that the OpenTelemetry Operator doesn't instrument, in any environment. Install one
+  SDK per process, DDOT or upstream, as the user chose
+  ([Choose DDOT or upstream OpenTelemetry for each component](#choose-ddot-or-upstream-opentelemetry-for-each-component)).
+- **DDOT SDK for .NET:** download the .NET tracer in its own stage, with a fixed version, and copy it to the last stage:
+
+  ```dockerfile
+  FROM debian:bookworm-slim AS datadog-dotnet
+  ARG DD_TRACE_DOTNET_VERSION=3.61.1
+  ARG TARGETARCH
+  RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl
+  RUN case "$TARGETARCH" in arm64) suffix=.arm64 ;; *) suffix= ;; esac \
+   && mkdir -p /opt/datadog \
+   && curl -fsSL "https://github.com/DataDog/dd-trace-dotnet/releases/download/v${DD_TRACE_DOTNET_VERSION}/datadog-dotnet-apm-${DD_TRACE_DOTNET_VERSION}${suffix}.tar.gz" | tar -xz -C /opt/datadog
+
+  # In the last stage, before USER
+  COPY --from=datadog-dotnet /opt/datadog /opt/datadog
+  RUN /opt/datadog/createLogPath.sh
+  ENV CORECLR_ENABLE_PROFILING=1 \
+      CORECLR_PROFILER={846F5F1C-F9AE-4B07-969E-05C26BC060D8} \
+      CORECLR_PROFILER_PATH=/opt/datadog/Datadog.Trace.ClrProfiler.Native.so \
+      DD_DOTNET_TRACER_HOME=/opt/datadog
+  ```
+
+  - On Alpine, use the `-musl` archive, `datadog-dotnet-apm-<version>-musl.tar.gz`, which exists for x64 only, and run
+    the script with `sh`. Not tested.
+  - `createLogPath.sh` creates the folder of the logs, `/var/log/datadog/dotnet`, for a user other than root.
+  - Then set the variables of [S-01](#s-01-enable-the-ddot-sdks). With the Continuous Profiler
+    ([S-06](#s-06-enable-optional-datadog-features-per-workload)), on x64 only, also set
+    `LD_PRELOAD=/opt/datadog/linux-x64/Datadog.Linux.ApiWrapper.x64.so`
+    ([.NET profiler](https://docs.datadoghq.com/profiler/enabling/dotnet/)). Not tested.
+
+  Source: [.NET tracing setup](https://docs.datadoghq.com/tracing/trace_collection/dd_libraries/dotnet-core/).
+- **Upstream OpenTelemetry .NET automatic instrumentation:** in the same way:
+
+  ```dockerfile
+  FROM debian:bookworm-slim AS otel-dotnet-auto
+  ARG OTEL_DOTNET_AUTO_VERSION=v1.21.0
+  # musl for an Alpine image
+  ARG OTEL_DOTNET_AUTO_LIBC=glibc
+  ARG TARGETARCH
+  RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip
+  RUN case "$TARGETARCH" in amd64) arch=x64 ;; *) arch=$TARGETARCH ;; esac \
+   && case "$OTEL_DOTNET_AUTO_LIBC" in musl) dir=linux-musl-$arch ;; *) dir=linux-$arch ;; esac \
+   && curl -fsSL -o /tmp/otel.zip "https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/releases/download/${OTEL_DOTNET_AUTO_VERSION}/opentelemetry-dotnet-instrumentation-linux-${OTEL_DOTNET_AUTO_LIBC}-${arch}.zip" \
+   && unzip -q /tmp/otel.zip -d /otel-dotnet-auto \
+   && ln -s "$dir" /otel-dotnet-auto/native
+
+  # In the last stage
+  COPY --from=otel-dotnet-auto /otel-dotnet-auto /otel-dotnet-auto
+  ENV OTEL_DOTNET_AUTO_HOME=/otel-dotnet-auto \
+      CORECLR_ENABLE_PROFILING=1 \
+      CORECLR_PROFILER={918728DD-259F-4A6A-AC2B-B85E1B658318} \
+      CORECLR_PROFILER_PATH=/otel-dotnet-auto/native/OpenTelemetry.AutoInstrumentation.Native.so \
+      DOTNET_STARTUP_HOOKS=/otel-dotnet-auto/net/OpenTelemetry.AutoInstrumentation.StartupHook.dll
+  ```
+
+  Then set the variables of [S-14](#s-14-configure-the-upstream-opentelemetry-sdks), and these ones in the environment
+  of the workload:
+
+  ```text
+  OTEL_DOTNET_AUTO_LOGS_INCLUDE_FORMATTED_MESSAGE=true
+  OTEL_DOTNET_AUTO_TRACES_ADDITIONAL_SOURCES=<ActivitySource name>,<ActivitySource name>
+  OTEL_DOTNET_AUTO_METRICS_ADDITIONAL_SOURCES=<Meter name>,<Meter name>
+  ```
+
+  - Without the first one, each log shows its template, such as `Request starting {Protocol} {Method}`, without the
+    values.
+  - The other two name the `ActivitySource` and `Meter` objects that the application creates: search the code for
+    `new ActivitySource(` and `new Meter(`. Without them, these spans and metrics aren't exported. The DDOT SDK exports
+    them without a list.
+
+  Source:
+  [configuration](https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation/blob/v1.21.0/docs/config.md).
+- **Without a Dockerfile,** extract the same archive on the host, and set the same variables in the environment of the
+  service, such as its systemd unit.
+- **Conflicts: both SDKs use the `CORECLR_*` variables, so only one can run.** To move to the DDOT SDK, also remove
+  `DOTNET_STARTUP_HOOKS` and the `OTEL_DOTNET_AUTO_*` variables: the hook would start a second SDK. When
+  `DOTNET_STARTUP_HOOKS` has another hook, keep it, and put the OpenTelemetry one before it, with `:` between them.
+- **Conflicts:** an application that builds its SDK with `OpenTelemetry.Extensions.Hosting` already has an upstream
+  SDK. Keep it, without the automatic instrumentation. Remove from `AddOtlpExporter(…)` the endpoint, protocol, and
+  headers that the variables set. To move it to the DDOT SDK, first remove this SDK from the code.
+- **Verify:** tested on 2027-01-02 with .NET 10 on arm64, as a user other than root: traces, metrics, and `ILogger`
+  logs reached a local OTLP receiver from both SDKs, and from the upstream one on Alpine too. x64 isn't tested with
+  these files.
+
+### S-22: Install the Go SDKs without the OpenTelemetry Operator
+
+- **Target:** the Go workloads, in any environment. The SDK is always part of the binary: the OpenTelemetry Operator
+  only injects its configuration. Build each binary with one SDK, DDOT or upstream, as the user chose.
+- **Recommendation: instrument at compile time,** without a change to the code of the application, with Orchestrion for
+  the DDOT SDK ([O-06](#o-06-instrument-go-applications-at-compile-time)) or `otelc` for the upstream SDK
+  ([O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go)). Start the SDK in the code instead when
+  the version of Go is too old for these tools, when they don't support the libraries of the application, or when the
+  application already registers its own `TracerProvider`.
+- **DDOT SDK, compiled with Orchestrion:** pin the versions in `go.mod`:
+
+  ```sh
+  go get -tool github.com/DataDog/orchestrion@v1.15.0
+  go get github.com/DataDog/dd-trace-go/v2@v2.12.0
+  go get github.com/DataDog/dd-trace-go/contrib/net/http/v2@v2.12.0
+  go get github.com/DataDog/dd-trace-go/contrib/log/slog/v2@v2.12.0
+  ```
+
+  Next to `go.mod`, write `orchestrion.tool.go` with the integrations of the libraries that the application uses, here
+  `net/http` and `log/slog`. O-06 explains why not to import all of them:
+
+  ```go
+  //go:build tools
+
+  package tools
+
+  import (
+      _ "github.com/DataDog/orchestrion"
+
+      _ "github.com/DataDog/dd-trace-go/contrib/log/slog/v2"
+      _ "github.com/DataDog/dd-trace-go/contrib/net/http/v2"
+      _ "github.com/DataDog/dd-trace-go/v2/ddtrace/tracer"
+      _ "github.com/DataDog/dd-trace-go/v2/orchestrion"
+  )
+  ```
+
+  In the `main` package, add a file such as `runtimemetrics.go`, for the runtime metrics over OTLP
+  ([S-07](#s-07-enable-runtime-metrics-where-supported)):
+
+  ```go
+  package main
+
+  import _ "github.com/DataDog/dd-trace-go/v2/ddtrace/opentelemetry/metric"
+  ```
+
+  In the Dockerfile, build with Orchestrion, after `go mod tidy`:
+
+  ```dockerfile
+  RUN go tool orchestrion go build -o /out/app .
+  ```
+- **Upstream SDK, compiled with `otelc`:**
+
+  ```sh
+  go get -tool go.opentelemetry.io/otelc/tool/cmd/otelc@v1.3.0
+  go tool otelc pin
+  go mod tidy
+  ```
+
+  `otelc pin` writes `otel.instrumentation.go`, with one import for each supported library: commit it. With a web
+  framework, keep the instrumentation of the framework or the one of `net/http`, because each one creates a server
+  span. In the Dockerfile:
+
+  ```dockerfile
+  RUN go tool otelc go build -o /out/app .
+  ```
+
+  For the host name, the logs, and the export errors, apply
+  [O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go).
+- **SDK started in the code:** both SDKs use the same `setupOTel` function, in a file such as `otel.go` of the `main`
+  package, and neither holds a setting: they read the variables. Use one of these two files.
+
+  **DDOT SDK for Go:**
+
+  ```go
+  package main
+
+  import (
+      "context"
+
+      ddotel "github.com/DataDog/dd-trace-go/v2/ddtrace/opentelemetry"
+      ddotellog "github.com/DataDog/dd-trace-go/v2/ddtrace/opentelemetry/log"
+      _ "github.com/DataDog/dd-trace-go/v2/ddtrace/opentelemetry/metric" // the tracer installs the global MeterProvider, with the Go runtime metrics
+      "go.opentelemetry.io/contrib/propagators/autoprop"
+      "go.opentelemetry.io/otel"
+      "go.opentelemetry.io/otel/log/global"
+  )
+
+  // setupOTel starts the DDOT SDK for Go from DD_* and OTEL_* variables.
+  func setupOTel(ctx context.Context) (func(context.Context) error, error) {
+      tp := ddotel.NewTracerProvider() // starts the Datadog tracer
+      otel.SetTracerProvider(tp)
+      otel.SetTextMapPropagator(autoprop.NewTextMapPropagator()) // otelhttp and the other libraries extract with it
+      if err := ddotellog.Start(ctx); err != nil { // no-op unless DD_LOGS_OTEL_ENABLED=true
+          otel.Handle(err)
+      } else if lp := ddotellog.GetGlobalLoggerProvider(); lp != nil {
+          global.SetLoggerProvider(lp) // ddotellog.Start doesn't set it, and otelslog reads it
+      }
+      return func(context.Context) error {
+          err := ddotellog.Stop()
+          tp.Shutdown() // stops the tracer and flushes the spans and metrics
+          return err
+      }, nil
+  }
+  ```
+
+  **Upstream OpenTelemetry SDK for Go:**
+
+  ```go
+  package main
+
+  import (
+      "context"
+      "errors"
+      "fmt"
+      "os"
+
+      "go.opentelemetry.io/contrib/exporters/autoexport"
+      "go.opentelemetry.io/contrib/instrumentation/runtime"
+      "go.opentelemetry.io/contrib/propagators/autoprop"
+      "go.opentelemetry.io/otel"
+      "go.opentelemetry.io/otel/log/global"
+      sdklog "go.opentelemetry.io/otel/sdk/log"
+      sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+      "go.opentelemetry.io/otel/sdk/resource"
+      sdktrace "go.opentelemetry.io/otel/sdk/trace"
+  )
+
+  // setupOTel starts the SDK from OTEL_* variables.
+  func setupOTel(ctx context.Context) (func(context.Context) error, error) {
+      noop := func(context.Context) error { return nil }
+      if os.Getenv("OTEL_SDK_DISABLED") == "true" {
+          return noop, nil
+      }
+      // Report export errors on stderr even after slog.SetDefault redirects the log package.
+      otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
+          fmt.Fprintln(os.Stderr, "opentelemetry:", err)
+      }))
+      res, err := resource.New(ctx,
+          resource.WithFromEnv(), // OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES
+          resource.WithTelemetrySDK(),
+          resource.WithContainer(), // container.id, which tells replicas apart
+          resource.WithProcessPID(),
+      )
+      if errors.Is(err, resource.ErrPartialResource) {
+          otel.Handle(err) // for example, a malformed OTEL_RESOURCE_ATTRIBUTES entry; keep the rest
+      } else if err != nil {
+          return noop, err
+      }
+      spanExp, err := autoexport.NewSpanExporter(ctx)
+      if err != nil {
+          return noop, err
+      }
+      reader, err := autoexport.NewMetricReader(ctx)
+      if err != nil {
+          return noop, err
+      }
+      logExp, err := autoexport.NewLogExporter(ctx)
+      if err != nil {
+          return noop, err
+      }
+      tp := sdktrace.NewTracerProvider(sdktrace.WithBatcher(spanExp), sdktrace.WithResource(res))
+      mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader), sdkmetric.WithResource(res))
+      lp := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewBatchProcessor(logExp)), sdklog.WithResource(res))
+      global.SetLoggerProvider(lp)
+      otel.SetTracerProvider(tp)
+      otel.SetMeterProvider(mp)
+      if err := runtime.Start(); err != nil { // go.* runtime metrics
+          otel.Handle(err)
+      }
+      otel.SetTextMapPropagator(autoprop.NewTextMapPropagator())
+      return func(ctx context.Context) error {
+          return errors.Join(tp.Shutdown(ctx), mp.Shutdown(ctx), lp.Shutdown(ctx))
+      }, nil
+  }
+  ```
+
+  `resource.WithProcess()` is left out, because it also sends the arguments of the command, which can hold secrets.
+
+  Call it first in `main`, and stop it after the server, so that the last data is sent. Wrap the handler and the
+  clients with the instrumentation libraries, such as `otelhttp`, which work with both SDKs:
+
+  ```go
+  ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+  defer stop()
+  shutdown, err := setupOTel(ctx)
+  if err != nil {
+      slog.Error("OpenTelemetry setup failed", "error", err) // the application still starts
+  }
+  slog.SetDefault(slog.New(slog.NewMultiHandler( // Go 1.26
+      slog.NewJSONHandler(os.Stdout, nil), // the existing handler, for the console output
+      otelslog.NewHandler("<service name>"), // exports the records over OTLP
+  )))
+
+  client := http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport)}
+  srv := &http.Server{Addr: ":8080", Handler: otelhttp.NewHandler(mux, "server")}
+  go srv.ListenAndServe()
+
+  <-ctx.Done()
+  c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+  defer cancel()
+  srv.Shutdown(c)
+  shutdown(c)
+  ```
+
+  Leave out the `otelslog` handler when another component collects the standard output
+  ([S-10](#s-10-send-each-log-line-to-datadog-once)).
+- **Requirement:** with the DDOT SDK, set the variables of [S-01](#s-01-enable-the-ddot-sdks), and
+  `DD_TRACE_PROPAGATION_STYLE=tracecontext,baggage`: it doesn't read `baggage` from `OTEL_PROPAGATORS`
+  ([S-13](#s-13-migrate-workloads-from-the-datadog-sdks)). With the upstream SDK, set the variables of
+  [S-14](#s-14-configure-the-upstream-opentelemetry-sdks).
+- **To build both from the same source,** put `//go:build ddot` at the top of the files of the DDOT SDK, and
+  `//go:build !ddot` at the top of the files of the upstream one. Then build the DDOT SDK with `-tags ddot`. Don't
+  choose between them with an `OTEL_*` variable, because both read them.
+- **Conflicts:** `go get` can raise the version of Go in `go.mod`. The official `golang` images set
+  `GOTOOLCHAIN=local`, so the build fails when the image is older: update the image, or ask the user first.
+- **Logs:** with both compile-time tools, the logs of `log/slog` get their trace IDs, and aren't exported over OTLP.
+  Collect the standard output, or, with `otelc`, add the handler of
+  [O-08](#o-08-instrument-go-applications-with-the-opentelemetry-sdk-for-go).
+- **Verify:** the four builds were tested on 2027-01-02 with Go 1.26, `net/http`, and `log/slog`: traces and `go.*`
+  runtime metrics reached a local OTLP receiver from all of them, and the logs from the two that start the SDK in the
+  code. With Orchestrion, the exports of the metrics also created `POST` client spans
+  ([S-07](#s-07-enable-runtime-metrics-where-supported)).
 
 ## Datadog Agent and Datadog Operator rules
 
