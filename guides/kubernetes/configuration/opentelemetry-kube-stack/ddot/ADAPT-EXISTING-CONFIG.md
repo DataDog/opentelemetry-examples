@@ -6563,7 +6563,7 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   - **systemd:** add `host.name=%H` to `OTEL_RESOURCE_ATTRIBUTES` in the unit. systemd replaces `%H` with the host name.
   - In containers, turn off the host detectors of the upstream OpenTelemetry SDKs
     ([S-14](#s-14-configure-the-upstream-opentelemetry-sdks)).
-- **Logs:** on this path, nothing collects the standard output unless another collector of the host or the Kubernetes
+- **Logs:** on this path, nothing collects the standard output unless a log-collection component of the host or the Kubernetes
   cluster does. Check for one first, and send each line once ([S-10](#s-10-send-each-log-line-to-datadog-once)).
   - **DDOT SDKs:** set `DD_LOGS_OTEL_ENABLED=true`. The DDOT SDKs for Java, Node.js, and Go don't export the logs of the
     logging libraries, so these logs don't reach Datadog on this path. Tell the user before the change.
