@@ -6885,8 +6885,8 @@ the Datadog log integration pipelines, see `datadog.log.source` in
   - `createLogPath.sh` creates the folder of the logs, `/var/log/datadog/dotnet`, for a user other than root.
   - Then set the variables of [S-01](#s-01-enable-the-ddot-sdks). With the Continuous Profiler
     ([S-06](#s-06-enable-optional-datadog-features-per-workload)), on x64 only, also set
-    `LD_PRELOAD=/opt/datadog/linux-x64/Datadog.Linux.ApiWrapper.x64.so`
-    ([.NET profiler](https://docs.datadoghq.com/profiler/enabling/dotnet/)). Not tested.
+    `LD_PRELOAD=/opt/datadog/continuousprofiler/Datadog.Linux.ApiWrapper.x64.so`
+    ([enabling the profiler](https://docs.datadoghq.com/profiler/enabling/), .NET on Linux). Not tested.
 
   Source: [.NET tracing setup](https://docs.datadoghq.com/tracing/trace_collection/dd_libraries/dotnet-core/).
 - **Upstream OpenTelemetry .NET automatic instrumentation:** in the same way:
